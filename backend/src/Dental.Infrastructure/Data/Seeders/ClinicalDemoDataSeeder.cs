@@ -1,4 +1,5 @@
 using Dental.Application.Common;
+using Dental.Application.Interfaces;
 using Dental.Domain.Constants;
 using Dental.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,8 @@ namespace Dental.Infrastructure.Data.Seeders;
 /// </summary>
 public static partial class ClinicalDemoDataSeeder
 {
-    public static async Task SeedAsync(DentalDbContext db, ILogger logger, CancellationToken ct = default)
+    public static async Task SeedAsync(DentalDbContext db, ILogger logger, IKeyedIdentityHasher identityHasher,
+        CancellationToken ct = default)
     {
         if (await db.Patients.AnyAsync(ct)) return;
 
@@ -39,7 +41,8 @@ public static partial class ClinicalDemoDataSeeder
         await SeedWorkspacesAsync(db, dentist1, dentist2, assistant1, assistant2, adminId, now, ct);
 
         // 2. Hồ sơ bệnh nhân & quan hệ giám hộ (MOD_PAT)
-        var (p1, p2, p3, p4, p5) = await SeedPatientsAsync(db, patientUser1, patientUser2, patientUser3, receptionist1, now, ct);
+        var (p1, p2, p3, p4, p5) = await SeedPatientsAsync(db, patientUser1, patientUser2, patientUser3,
+            receptionist1, identityHasher, now, ct);
 
         // 3. Yêu cầu đặt lịch trực tuyến, Lịch hẹn, Hàng đợi tiếp đón, Ca khám (MOD_APP / MOD_CHK)
         var (appt1, appt2, v1, v2, v3, v4) = await SeedVisitsAndQueueAsync(db, p1, p2, p3, p4, p5, dentist1, dentist2, receptionist1, today, now, ct);

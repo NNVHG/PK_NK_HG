@@ -1,6 +1,4 @@
-using System.Security.Cryptography;
-using System.Text;
-using Dental.Domain.Constants;
+using Dental.Application.Interfaces;
 using Dental.Domain.Entities;
 using Dental.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +7,8 @@ namespace Dental.Infrastructure.Data.Seeders;
 
 public static partial class ClinicalDemoDataSeeder
 {
+    public const string GuardianDemoCitizenId = "074088005678";
+
     private static async Task SeedWorkspacesAsync(DentalDbContext db, User dentist1, User dentist2, User assistant1, User assistant2, int adminId, DateTime now, CancellationToken ct)
     {
         if (await db.Users.AnyAsync(u => u.WorkspaceVersion > 0 || u.WorkspaceRoomId != null || u.WorkspaceDentistId != null, ct)) return;
@@ -30,10 +30,10 @@ public static partial class ClinicalDemoDataSeeder
     }
 
     private static async Task<(Patient P1, Patient P2, Patient P3, Patient P4, Patient P5)> SeedPatientsAsync(
-        DentalDbContext db, User u1, User? u2, User? u3, User receptionist1, DateTime now, CancellationToken ct)
+        DentalDbContext db, User u1, User? u2, User? u3, User receptionist1, IKeyedIdentityHasher identityHasher,
+        DateTime now, CancellationToken ct)
     {
         const string cccd1 = "074088001234";
-        const string cccd2 = "074095005678";
         const string cccd4 = "074082009012";
         const string cccd5 = "074091003456";
 
@@ -41,23 +41,23 @@ public static partial class ClinicalDemoDataSeeder
         {
             FullName = "Nguyễn Văn An", DateOfBirth = new DateOnly(1988, 5, 12), Gender = "Nam",
             Phone = "0900000005", Email = "nguyenvanan@demo.vn", Address = "45 Lê Lợi, TP. Thủ Dầu Một, Bình Dương",
-            CitizenIdHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(cccd1))),
-            CitizenIdMasked = cccd1[..3] + "******" + cccd1[^3..],
+            CitizenIdHash = identityHasher.Hash(cccd1),
+            CitizenIdMasked = identityHasher.Mask(cccd1),
             DocumentType = IdentityDocumentType.CitizenId,
             HashScheme = IdentityHashScheme.HmacCanonical,
-            IdentityKeyVersion = IdentityDocumentConstants.CurrentHmacKeyVersion,
+            IdentityKeyVersion = identityHasher.CurrentVersion,
             CitizenIdVersion = 1,
             UserId = u1.UserId, IsActive = true, CreatedAt = now.AddDays(-10),
         };
         var p2 = new Patient
         {
-            FullName = "Trần Thị Bích", DateOfBirth = new DateOnly(1995, 10, 24), Gender = "Nữ",
+            FullName = "Trần Thị Bích", DateOfBirth = new DateOnly(1988, 10, 24), Gender = "Nữ",
             Phone = "0900000021", Email = "tranthibich@demo.vn", Address = "128 Cách Mạng Tháng Tám, Thuận An, Bình Dương",
-            CitizenIdHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(cccd2))),
-            CitizenIdMasked = cccd2[..3] + "******" + cccd2[^3..],
+            CitizenIdHash = identityHasher.Hash(GuardianDemoCitizenId),
+            CitizenIdMasked = identityHasher.Mask(GuardianDemoCitizenId),
             DocumentType = IdentityDocumentType.CitizenId,
             HashScheme = IdentityHashScheme.HmacCanonical,
-            IdentityKeyVersion = IdentityDocumentConstants.CurrentHmacKeyVersion,
+            IdentityKeyVersion = identityHasher.CurrentVersion,
             CitizenIdVersion = 1,
             UserId = u2?.UserId, IsActive = true, CreatedAt = now.AddDays(-5),
         };
@@ -71,11 +71,11 @@ public static partial class ClinicalDemoDataSeeder
         {
             FullName = "Phạm Đức Huy", DateOfBirth = new DateOnly(1982, 3, 30), Gender = "Nam",
             Phone = "0900000023", Email = "phamduchuy@demo.vn", Address = "72 Đại Lộ Bình Dương, Thủ Dầu Một",
-            CitizenIdHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(cccd4))),
-            CitizenIdMasked = cccd4[..3] + "******" + cccd4[^3..],
+            CitizenIdHash = identityHasher.Hash(cccd4),
+            CitizenIdMasked = identityHasher.Mask(cccd4),
             DocumentType = IdentityDocumentType.CitizenId,
             HashScheme = IdentityHashScheme.HmacCanonical,
-            IdentityKeyVersion = IdentityDocumentConstants.CurrentHmacKeyVersion,
+            IdentityKeyVersion = identityHasher.CurrentVersion,
             CitizenIdVersion = 1,
             UserId = u3?.UserId, IsActive = true, CreatedAt = now.AddDays(-2),
         };
@@ -83,11 +83,11 @@ public static partial class ClinicalDemoDataSeeder
         {
             FullName = "Hoàng Thị Mai", DateOfBirth = new DateOnly(1991, 7, 19), Gender = "Nữ",
             Phone = "0900000025", Address = "18 Yersin, Phú Cường, Thủ Dầu Một, Bình Dương",
-            CitizenIdHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(cccd5))),
-            CitizenIdMasked = cccd5[..3] + "******" + cccd5[^3..],
+            CitizenIdHash = identityHasher.Hash(cccd5),
+            CitizenIdMasked = identityHasher.Mask(cccd5),
             DocumentType = IdentityDocumentType.CitizenId,
             HashScheme = IdentityHashScheme.HmacCanonical,
-            IdentityKeyVersion = IdentityDocumentConstants.CurrentHmacKeyVersion,
+            IdentityKeyVersion = identityHasher.CurrentVersion,
             CitizenIdVersion = 1,
             UserId = null, IsActive = true, CreatedAt = now.AddDays(-1),
         };
@@ -108,8 +108,34 @@ public static partial class ClinicalDemoDataSeeder
             Notes = "Đã xác minh giấy khai sinh và CCCD người giám hộ tại quầy (dữ liệu mẫu).",
             CreatedAt = now.AddDays(-2),
         });
+        if (u2 is not null)
+            db.PatientGuardians.Add(CreateGuardianDemoLink(p2, receptionist1.UserId, now));
         await db.SaveChangesAsync(ct);
 
         return (p1, p2, p3, p4, p5);
+    }
+
+    public static PatientGuardian CreateGuardianDemoLink(Patient guardian, int receptionistId, DateTime now)
+    {
+        var ward = new Patient
+        {
+            FullName = "Trần Gia Linh (DEMO)",
+            DateOfBirth = DateOnly.FromDateTime(now.AddHours(7)).AddYears(-8),
+            Gender = "Nữ",
+            Phone = guardian.Phone,
+            IsActive = true,
+            CreatedAt = now,
+        };
+        return new PatientGuardian
+        {
+            GuardianPatient = guardian,
+            WardPatient = ward,
+            Relationship = "Mẹ",
+            IsActive = true,
+            AssignedByUserId = receptionistId,
+            AssignedAt = now,
+            Notes = "Quan hệ giám hộ tổng hợp cho dữ liệu demo.",
+            CreatedAt = now,
+        };
     }
 }

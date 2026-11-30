@@ -81,7 +81,7 @@ Hệ thống được xây dựng cho **Phòng khám Nha khoa Hoàng Gia** nhằ
                    │
                    ▼  TCP Port 5432 (Database: dental_clinic)
 ┌──────────────────────────────────────────────────────────┐
-│ Cơ sở dữ liệu: PostgreSQL 16 (Docker container dental_db)│
+│ Cơ sở dữ liệu: PostgreSQL (Docker hoặc cài trực tiếp)    │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -116,7 +116,7 @@ Các phần mềm nền tảng dưới đây cần được cài trước; `star
 | **1. Git** | `>= 2.30` | `git --version` | Dùng để tải kho mã nguồn: [git-scm.com](https://git-scm.com/). |
 | **2. .NET SDK** | **`10.0.x`** | `dotnet --version` | Cần SDK (không chỉ Runtime) vì dự án nhắm tới `net10.0`: [dotnet.microsoft.com](https://dotnet.microsoft.com/download/dotnet/10.0). |
 | **3. Node.js và npm** | Node.js `20.x` trở lên | `node -v` và `npm.cmd -v` | Cài bản LTS từ [nodejs.org](https://nodejs.org/). npm đi kèm Node.js. |
-| **4. Docker Desktop** | Bản hiện hành, Linux containers | `docker --version` và `docker info` | Cần để chạy PostgreSQL theo cách được khuyên dùng. Mở Docker Desktop và đợi Docker Engine sẵn sàng trước khi chạy dự án. |
+| **4. PostgreSQL** | **16** qua Docker Compose, hoặc máy chủ PostgreSQL cục bộ | `docker compose version` nếu dùng Docker | Với Docker, mở Docker Desktop và đợi Engine sẵn sàng. Cấu hình cài trực tiếp đã được kiểm chứng trên PostgreSQL 18.6. |
 | **5. PowerShell** | Windows PowerShell `5.1+` hoặc PowerShell `7+` | `$PSVersionTable.PSVersion` | `start-dev.ps1` dành cho Windows. |
 
 > Cổng `5000` (API) và `5173` (web) cần còn trống. Cổng `5432` được PostgreSQL local hoặc Docker sử dụng. Lần chạy đầu cần Internet để .NET restore package và npm tải package theo lock file.
@@ -125,7 +125,7 @@ Các phần mềm nền tảng dưới đây cần được cài trước; `star
 
 ## 4. Chạy nhanh trên Windows
 
-Sau khi cài các công cụ ở mục 3 và mở **Docker Desktop**, mở **PowerShell** rồi chạy lần lượt:
+Sau khi chuẩn bị các công cụ ở mục 3, mở **PowerShell**. Mở Docker Desktop nếu dùng Docker Compose, hoặc khởi động dịch vụ PostgreSQL nếu cài trực tiếp.
 
 ### Bước 1: Clone mã nguồn từ GitHub
 Mở PowerShell tại thư mục bạn muốn lưu đồ án (không cần tạo thư mục `PK_NK_HG` trước), rồi chạy:
@@ -153,18 +153,24 @@ if (-not (Test-Path -LiteralPath .\secrets.json)) {
 notepad .\secrets.json
 ```
 
-Điền chuỗi kết nối, khóa JWT và khóa HMAC. Xem [các trường cấu hình và cách tạo khóa](#61-tệp-bí-mật-cục-bộ) ở mục 6.1. Cơ sở dữ liệu có sẵn phải dùng lại khóa HMAC cũ để dữ liệu định danh vẫn đối soát được.
+Điền chuỗi kết nối, khóa JWT và khóa HMAC theo [mục 6.1](#61-tệp-bí-mật-cục-bộ). Kiểm tra tên máy chủ, cổng và tên CSDL trong chuỗi kết nối trước khi khởi động. Với CSDL có dữ liệu định danh, giữ phiên bản khóa HMAC đã dùng để đối soát dữ liệu cũ.
 
 ### Bước 3: Khởi động hệ thống
 
-Chạy ở thư mục gốc `PK_NK_HG`:
+Chạy ở thư mục gốc `PK_NK_HG`. Với PostgreSQL 16 qua Docker Compose:
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start-dev.ps1
 ```
 
-Script đọc `secrets.json` và cấp đúng nhóm biến môi trường cho API, Vite và Docker Compose. Sau khi kiểm tra công cụ và khôi phục NuGet, script chờ PostgreSQL sẵn sàng, cài frontend bằng `npm ci` nếu cần rồi mở hai cửa sổ API và web. API áp dụng các migration EF Core còn thiếu và nạp dữ liệu Development theo cấu hình.
+Với PostgreSQL cài trực tiếp đang chạy tại `localhost:5432`, dùng:
 
-Script không xóa database hoặc Docker volume hiện có. Đóng cửa sổ API/web để dừng ứng dụng; PostgreSQL vẫn chạy trong Docker.
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start-dev.ps1 -SkipDocker
+```
+
+Script đọc `secrets.json`, chờ PostgreSQL sẵn sàng, cài frontend bằng `npm ci` nếu cần rồi khởi động API và web. Khi khởi động, API áp dụng các migration EF Core còn thiếu trên CSDL trong chuỗi kết nối và nạp dữ liệu theo cấu hình. Nếu CSDL đã có dữ liệu và cần nâng cấp, sao lưu trước theo [mục 5.3](#53-nâng-cấp-và-tạo-csdl-demo-riêng).
+
+Đóng cửa sổ API và web để dừng ứng dụng. Dịch vụ PostgreSQL tiếp tục chạy.
 
 Lần chạy đầu cần Internet để Git clone, tải NuGet package và npm package. Nếu Windows báo chặn script, dùng đúng lệnh PowerShell ở trên; không cần đổi Execution Policy toàn máy.
 
@@ -182,25 +188,42 @@ Nếu cửa sổ API báo lỗi khởi động, hãy xử lý lỗi ở cửa s�
 
 ## 5. Cơ sở dữ liệu demo và tài khoản thử nghiệm
 
-Để nạp dữ liệu demo trên cơ sở dữ liệu cục bộ, điền `Seed__DemoUsers` là `true` và chọn `Seed__DemoPassword`. Điền `Seed__AdminPhone` và `Seed__AdminPassword` để tạo Admin ban đầu khi chưa có. Seeder tạo dữ liệu tổng hợp cho lịch hẹn, khám và hóa đơn. Thay đổi mật khẩu trong tệp cấu hình không đổi mật khẩu của tài khoản đã tồn tại.
+Lược đồ hiện hành theo **DL-380** có **28 bảng trong `public`**, gồm 27 bảng nghiệp vụ và `__EFMigrationsHistory`. EF Core áp dụng 13 migration, mới nhất là [`20261125012236_ConsolidateSchemaTo28Tables`](backend/src/Dental.Infrastructure/Migrations/20261125012236_ConsolidateSchemaTo28Tables.cs). Bản này hợp nhất lược đồ từ 51 xuống 28 bảng:
+
+- `Appointments` lưu cả yêu cầu trực tuyến và lịch tại quầy. Yêu cầu trực tuyến có thể chưa gắn hồ sơ bệnh nhân.
+- `DentalServices` lưu giá hiện hành và lịch sử giá. Một số lịch sử nghiệp vụ được lưu dưới dạng `jsonb` trên bảng cha, chẳng hạn lịch sử hàng đợi trong `QueueEntries`.
+- `Medicines` và `MedicalSupplies` lưu số tồn. Hai bảng `InventoryTransactions` và `InventoryTransactionLines` lưu chứng từ nhập xuất của cả hai nhóm.
+- `InvoiceRefunds` lưu đề xuất, trạng thái và chi tiết hoàn tiền. `SystemConfigs` lưu cấu hình phòng khám và mẫu giảm giá.
+
+`dental_clinic` là tên CSDL mặc định. `dental_fixture_demo_20261119` là bản CSDL thử riêng trên máy phát triển, đã được nâng lên cùng lược đồ. Khi clone repo trên máy khác, bạn có thể tạo CSDL demo riêng bằng seeder theo mục 5.3. Ở checkout có tài liệu nội bộ, xem [kiểm kê CSDL và dữ liệu demo](docs/testing/CHI_TIET_DATABASE_HIEN_TAI.md) để tra cứu mã hồ sơ, dịch vụ, phiếu nhập và ảnh mẫu. Ảnh demo của hồ sơ `BN000001` nằm trong tab **Ảnh hồ sơ**.
+
+Trên CSDL demo trống, chạy ở môi trường `Development` và đặt `Seed__DemoUsers` là `true` để nạp các tài khoản bên dưới cùng kịch bản lâm sàng mẫu. Có thể đặt `Seed__AdminPhone`, `Seed__AdminPassword` và `Seed__DemoPassword` để dùng giá trị riêng khi tạo tài khoản. Tài khoản đã tồn tại tiếp tục dùng mật khẩu đã lưu. Để nạp thêm bộ hồ sơ kiểm thử, điền `Seed__DemoPassword` và bật `Seed__PatientTestFixtures` trên CSDL demo riêng.
+
+Khi khởi tạo CSDL Production trống, cấp `Seed__AdminPhone` và `Seed__AdminPassword` qua cấu hình riêng trước khi chạy seeder. Mật khẩu mặc định bên dưới chỉ áp dụng khi bật dữ liệu demo trong Development.
 
 ### 5.1. Bảng tài khoản thử nghiệm 5 vai trò
-> SĐT và CCCD bên dưới là dữ liệu mẫu dùng để chạy thử. Mật khẩu đọc từ `secrets.json` của bạn.
+> Các định danh và mật khẩu dưới đây dành cho dữ liệu tổng hợp trong môi trường Development.
 
 Tại màn hình đăng nhập (`http://localhost:5173/login`), giữ tùy chọn mặc định **`SĐT / CCCD`** và đăng nhập bằng một trong các tài khoản sau:
 
 | Vai trò | Mã vai trò | Tài khoản đăng nhập (SĐT / CCCD) | Mật khẩu thử nghiệm | Chức năng trải nghiệm chính |
 |---|---|---|---|---|
-| **Quản trị viên (Admin)** | `ADMIN` | Giá trị `Seed__AdminPhone` | `Seed__AdminPassword` | Quản lý danh mục, nhân sự, cấu hình, kho, doanh thu và nhật ký thao tác. |
-| **Lễ tân / Thu ngân** | `RECEPTIONIST` | `0900000002` | `Seed__DemoPassword` | Đặt lịch tại quầy, quét QR CCCD, tiếp đón, quản lý hàng đợi và thu tiền. |
-| **Nha sĩ** | `DENTIST` | `0900000003` | `Seed__DemoPassword` | Chọn phòng, mở ca khám, xem cảnh báo an toàn, cập nhật FDI, kê đơn và chốt hồ sơ. |
-| **Phụ tá** | `ASSISTANT` | `0900000004` | `Seed__DemoPassword` | Chọn Nha sĩ hỗ trợ, gọi số theo quyền, tải ảnh và xác nhận nhập hoặc tiêu hao vật tư. |
-| **Bệnh nhân** | `PATIENT` | `074088001234` *(CCCD mẫu)* | `Seed__DemoPassword` | Xem hồ sơ, đơn thuốc, hóa đơn và đặt lịch. Người giám hộ xem được hồ sơ trẻ đã liên kết và còn hiệu lực. |
+| **Quản trị viên (Admin)** | `ADMIN` | `0900000001` | `AdminPassword@123` | Quản lý danh mục, nhân sự, cấu hình, kho, doanh thu và nhật ký thao tác. |
+| **Lễ tân / Thu ngân** | `RECEPTIONIST` | `0900000002` | `DemoPassword@123` | Đặt lịch tại quầy, quét QR CCCD, tiếp đón, quản lý hàng đợi và thu tiền. |
+| **Nha sĩ** | `DENTIST` | `0900000003` | `DemoPassword@123` | Chọn phòng, mở ca khám, xem cảnh báo an toàn, cập nhật FDI, kê đơn và chốt hồ sơ. |
+| **Phụ tá** | `ASSISTANT` | `0900000004` | `DemoPassword@123` | Chọn Nha sĩ hỗ trợ, gọi số theo quyền, tải ảnh và xác nhận nhập hoặc tiêu hao vật tư. |
+| **Bệnh nhân** | `PATIENT` | `074088001234` *(CCCD mẫu)* | `DemoPassword@123` | Xem hồ sơ, đơn thuốc, hóa đơn và đặt lịch. |
+| **Bệnh nhân là người giám hộ** | `PATIENT` | `074088005678` *(CCCD mẫu của người lớn)* | `DemoPassword@123` | Đặt lịch và xem hồ sơ của trẻ có liên kết giám hộ đang hiệu lực. |
 
-Tài khoản mẫu bổ sung cũng dùng mật khẩu `Seed__DemoPassword`. Lễ tân 2 `0900000012`, Nha sĩ 2 `0900000013`, Phụ tá 2 `0900000014`, Bệnh nhân 2 CCCD `074095005678` và Bệnh nhân 3 CCCD `074082009012`.
+Tài khoản mẫu bổ sung khi seed gồm Lễ tân 2 `0900000012`, Nha sĩ 2 `0900000013`, Phụ tá 2 `0900000014` và Bệnh nhân 3 `074082009012` (CCCD mẫu). Các tài khoản này dùng cùng mật khẩu demo hoặc giá trị `Seed__DemoPassword` nếu đã cấu hình.
 
 ### 5.2. Dữ liệu QR CCCD
 Chỉ dùng QR/CCCD tổng hợp dành cho demo hoặc dữ liệu do bạn tự tạo. Không đưa CCCD thật vào README, issue, log, URL hoặc commit. Khi đối soát, dữ liệu QR được gửi trong request body đến backend; không đặt CCCD trên URL.
+
+### 5.3. Nâng cấp và tạo CSDL demo riêng
+
+- **Nâng cấp CSDL có dữ liệu.** Dừng API, xác nhận đúng máy chủ và tên CSDL, rồi sao lưu bằng `pg_dump` hoặc pgAdmin. Kiểm tra bản sao lưu trước khi khởi động lại API để áp dụng migration. Với lỗi ở migration hợp nhất, hãy giữ bản sao lưu để phục hồi vào CSDL riêng. Thao tác quay lui migration 13 đã gặp lỗi với yêu cầu đặt lịch trực tuyến chưa gắn bệnh nhân.
+- **Chạy demo từ đầu.** Tạo một CSDL trống riêng, ví dụ `dental_demo_local`, trên máy chủ PostgreSQL đã chọn. Đổi trường `Database` trong `ConnectionStrings__Default` của `secrets.json`, bật dữ liệu mẫu rồi khởi động lại. API áp dụng migration và seed vào CSDL mới. Đổi lại trường `Database` và khởi động lại API khi cần quay về CSDL làm việc.
 
 ---
 
@@ -215,10 +238,9 @@ Chỉ dùng QR/CCCD tổng hợp dành cho demo hoặc dữ liệu do bạn tự
 | `ConnectionStrings__Default` | Chuỗi kết nối PostgreSQL cục bộ. Ví dụ cấu trúc `Host=localhost;Port=5432;Database=dental_clinic;Username=postgres;Password=<mật khẩu cục bộ>`. |
 | `POSTGRES_PASSWORD` | Khi dùng Docker Compose, điền mật khẩu của cơ sở dữ liệu Docker và dùng cùng giá trị trong chuỗi kết nối. Với volume có sẵn, dùng mật khẩu đã tạo trước đó. |
 | `Jwt__Secret`, `IdentitySecurity__HmacKey` | Hai khóa độc lập có ít nhất 32 byte. Với bộ khóa HMAC theo phiên bản, thêm `IdentitySecurity__Keys__1`, `IdentitySecurity__Keys__2` theo phiên bản cần giữ và đặt `IdentitySecurity__CurrentVersion`. |
-| `Seed__AdminPhone`, `Seed__AdminPassword`, `Seed__DemoUsers`, `Seed__DemoPassword` | Mật khẩu do bạn đặt cho tài khoản thử. Bật `Seed__DemoUsers` để nạp dữ liệu tổng hợp. `Seed__PatientTestFixtures` dành cho bộ fixture cục bộ có sẵn. |
+| `Seed__AdminPhone`, `Seed__AdminPassword`, `Seed__DemoUsers`, `Seed__DemoPassword`, `Seed__PatientTestFixtures` | Cấu hình Admin ban đầu và bộ dữ liệu Development. Xem [mục 5](#5-cơ-sở-dữ-liệu-demo-và-tài-khoản-thử-nghiệm) để chọn bộ dữ liệu phù hợp cho CSDL thử. |
 | `PasswordRecovery__Sms__*`, `PatientActivation__Sms__*`, `GuestBooking__Sms__*` | Cấu hình SMS nếu dùng. Chỉ đặt `Enabled` thành `true` khi có thông tin gửi hợp lệ. Đặt lịch công khai theo luồng hiện hành không yêu cầu OTP. |
 | `Payment__WebhookSecretKey`, `Payment__WebhookActorUserId` | Tùy chọn khi dùng webhook ngân hàng. Có thể để trống khi xác nhận chuyển khoản thủ công. |
-
 | `ViettelTts__Token`, `ViettelTts__Voice`, `ViettelTts__Speed` | Cấu hình backend cho Viettel AI Text to Speech. Giọng mặc định `hcm-diemmy`, tốc độ `0.95`. Token lưu trong `secrets.json` cục bộ hoặc hệ thống bí mật của máy chủ. `start-dev.ps1` cũng nhận các tên `VIETTEL_TTS_*` cũ trong `secrets.json`. |
 
 Mở `/queue/display` và bật âm thanh để nhận lời mời từ Nha sĩ. Backend gửi câu đọc tên công khai tới Viettel AI và trả MP3 khi lời mời còn hiệu lực. Nếu token hết hạn, hết hạn mức hoặc dịch vụ gặp lỗi, TV phát tiếng **Bing Bong** và vẫn hiện số, tên và phòng. **Nghe thử chuông** phát tại thiết bị. Quản lý dịch vụ và token trong tài khoản Viettel AI. [Trang quản lý Viettel AI Text to Speech](https://viettelai.vn/dashboard/service/tts?tab=4) · [Tài liệu API Viettel AI](https://viettelai.vn/en/tai-lieu)
@@ -264,7 +286,7 @@ docker compose up -d postgres
 docker exec dental_db pg_isready -U postgres -d dental_clinic
 ```
 
-Nếu đã cài PostgreSQL 16 trực tiếp, tạo cơ sở dữ liệu cục bộ bằng pgAdmin hoặc `psql` và cập nhật chuỗi kết nối. Có thể dùng `.\start-dev.ps1 -SkipDocker` khi PostgreSQL đang chạy tại cổng 5432 hoặc tiếp tục chạy từng dịch vụ bên dưới.
+Nếu dùng PostgreSQL cài trực tiếp, bỏ qua nhóm lệnh Docker ở trên. Tạo CSDL bằng pgAdmin hoặc `psql` nếu cần, rồi cập nhật chuỗi kết nối. Có thể dùng `.\start-dev.ps1 -SkipDocker` với PostgreSQL ở `localhost:5432` hoặc chạy riêng API và frontend như dưới đây.
 
 **API**, trong một cửa sổ mới:
 
@@ -305,7 +327,7 @@ npm.cmd --prefix frontend run build
 | Backend báo thiếu khóa JWT/HMAC hoặc lỗi đăng nhập PostgreSQL | Thiếu trường trong `secrets.json` hoặc dùng sai mật khẩu cơ sở dữ liệu. | Kiểm tra các trường bắt buộc ở mục 6.1. Đối với volume hiện có, xác nhận chuỗi kết nối dùng mật khẩu đã tạo cho volume đó. Khởi động lại dịch vụ sau khi cập nhật. |
 | Lỗi `error during connect... dockerDesktopLinuxEngine` khi chạy `docker compose up -d` | Ứng dụng **Docker Desktop** chưa được mở hoặc chưa khởi động xong. | Mở ứng dụng Docker Desktop trên Windows, đợi biểu tượng góc dưới bên trái báo *Engine running* rồi chạy lại. |
 | Lỗi báo cổng `5000`, `5173` hoặc `5432` đã được sử dụng (`Address already in use`) | Đã có một cửa sổ Backend/Frontend hoặc dịch vụ PostgreSQL khác đang chiếm cổng. | Đóng cửa sổ PowerShell đang chạy phiên cũ, hoặc kiểm tra tiến trình chiếm cổng bằng `Get-NetTCPConnection -LocalPort 5000,5173,5432`. |
-| Muốn xóa database demo | Docker volume `pgdata` giữ dữ liệu qua các lần chạy. | **Thao tác này xóa vĩnh viễn database cục bộ.** Chỉ khi chắc chắn không cần dữ liệu hiện tại: dừng backend, chạy `docker compose down -v`, rồi chạy lại `start-dev.ps1`. Không chạy nếu cần giữ dữ liệu. |
+| Cần bộ dữ liệu demo mới | CSDL hiện tại giữ dữ liệu từ các lần chạy trước. | Tạo một CSDL trống riêng và đổi chuỗi kết nối theo [mục 5.3](#53-nâng-cấp-và-tạo-csdl-demo-riêng). Docker volume có thể chứa nhiều CSDL cùng lúc. |
 
 ---
 

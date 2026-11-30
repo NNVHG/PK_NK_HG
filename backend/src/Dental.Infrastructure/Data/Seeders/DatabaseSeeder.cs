@@ -1,6 +1,7 @@
 using Dental.Domain.Constants;
 using Dental.Domain.Entities;
 using Dental.Infrastructure.Data;
+using Dental.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -50,6 +51,13 @@ public static class DatabaseSeeder
         // 3. Tài khoản Admin khởi tạo (bắt buộc)
         var adminPhone    = config["Seed:AdminPhone"];
         var adminPassword = config["Seed:AdminPassword"];
+        var demoEnabled = isDevelopment && config.GetValue<bool>("Seed:DemoUsers");
+        if (demoEnabled)
+        {
+            if (string.IsNullOrWhiteSpace(adminPhone)) adminPhone = "0900000001";
+            if (adminPhone == "0900000001" && string.IsNullOrWhiteSpace(adminPassword))
+                adminPassword = "AdminPassword@123";
+        }
 
         if (string.IsNullOrWhiteSpace(adminPhone) || string.IsNullOrWhiteSpace(adminPassword))
         {
@@ -79,17 +87,11 @@ public static class DatabaseSeeder
         await MedicalSuppliesSeeder.SeedAsync(db);
 
         // 5. Tài khoản demo & kịch bản lâm sàng (Development only)
-        if (!isDevelopment) return;
+        if (!demoEnabled) return;
 
-        var demoEnabled  = config.GetValue<bool>("Seed:DemoUsers");
         var demoPassword = config["Seed:DemoPassword"];
-
-        if (!demoEnabled || string.IsNullOrWhiteSpace(demoPassword))
-        {
-            logger.LogInformation("Seed demo: tắt hoặc thiếu Seed:DemoPassword — bỏ qua.");
-            return;
-        }
-
+        if (string.IsNullOrWhiteSpace(demoPassword)) demoPassword = "DemoPassword@123";
+        var identityHasher = new KeyedIdentityHasher(config);
         var demoHash = BCrypt.Net.BCrypt.HashPassword(demoPassword, 12);
 
         (string Phone, string Name, string Role, string? AcademicTitle)[] demos =
@@ -128,7 +130,7 @@ public static class DatabaseSeeder
 
         await db.SaveChangesAsync();
         // 6. Kịch bản lâm sàng mẫu (Patients, Visits, FDI, Prescriptions, Invoices, Stock)
-        await ClinicalDemoDataSeeder.SeedAsync(db, logger);
+        await ClinicalDemoDataSeeder.SeedAsync(db, logger, identityHasher);
         if (config.GetValue<bool>("Seed:Phase1"))
             await Phase1DemoSeeder.SeedAsync(db);
     }
