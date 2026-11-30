@@ -6,9 +6,6 @@
         <p class="subtitle">Theo dõi nha sĩ, phụ tá và tình trạng phục vụ của từng phòng điều trị.</p>
       </div>
       <div class="header-actions">
-        <router-link to="/management/staff/workspace" class="button button-secondary">
-          Phân công phòng &amp; phụ tá
-        </router-link>
         <button type="button" class="button button-secondary" :disabled="saving || loading" @click="load(store.result?.page ?? 1)">
           Làm mới
         </button>
@@ -128,7 +125,19 @@
               <dl class="room-staff">
                 <div>
                   <dt>Nha sĩ</dt>
-                  <dd v-if="liveStatus(chair.id)?.dentistName">{{ liveStatus(chair.id)?.dentistName }}</dd>
+                  <dd v-if="liveStatus(chair.id)?.dentistName" class="staff-entry-row">
+                    <span>{{ liveStatus(chair.id)?.dentistName }}</span>
+                    <button
+                      v-if="liveStatus(chair.id)?.dentistId"
+                      type="button"
+                      class="unlink-staff-btn"
+                      :disabled="saving || loading || needsReview || unlinkingUserId !== null || chair.status === 2 || Boolean(liveStatus(chair.id)?.hasActiveVisit)"
+                      :title="chair.status === 2 || liveStatus(chair.id)?.hasActiveVisit ? 'Không thể gỡ phòng khi đang có ca khám hoạt động' : 'Gỡ liên kết phòng làm việc hôm nay của nha sĩ (đồng thời giải phóng phụ tá đi kèm)'"
+                      @click="unlinkStaffWorkspace(liveStatus(chair.id)!.dentistId!, liveStatus(chair.id)!.dentistName || 'Nha sĩ', 'phòng')"
+                    >
+                      {{ unlinkingUserId === liveStatus(chair.id)?.dentistId ? 'Đang gỡ...' : 'Gỡ phòng' }}
+                    </button>
+                  </dd>
                   <dd v-else-if="liveStatus(chair.id)?.isAssigned">Đã có người nhận phòng</dd>
                   <dd v-else>{{ liveStatus(chair.id) ? 'Chưa có nha sĩ' : 'Chưa đồng bộ' }}</dd>
                 </div>
@@ -136,7 +145,18 @@
                   <dt>Phụ tá</dt>
                   <dd v-if="liveStatus(chair.id)?.assistants?.length">
                     <ul>
-                      <li v-for="assistant in liveStatus(chair.id)?.assistants" :key="assistant.userId">{{ assistant.fullName }}</li>
+                      <li v-for="assistant in liveStatus(chair.id)?.assistants" :key="assistant.userId" class="staff-entry-row">
+                        <span>{{ assistant.fullName }}</span>
+                        <button
+                          type="button"
+                          class="unlink-staff-btn"
+                          :disabled="saving || loading || needsReview || unlinkingUserId !== null"
+                          title="Gỡ liên kết hỗ trợ nha sĩ hôm nay của phụ tá này"
+                          @click="unlinkStaffWorkspace(assistant.userId, assistant.fullName, 'nhóm')"
+                        >
+                          {{ unlinkingUserId === assistant.userId ? 'Đang gỡ...' : 'Gỡ nhóm' }}
+                        </button>
+                      </li>
                     </ul>
                   </dd>
                   <dd v-else>{{ liveStatus(chair.id) ? 'Chưa có phụ tá' : 'Chưa đồng bộ' }}</dd>
@@ -282,9 +302,11 @@ import { useAuthStore } from '@/stores/auth';
 import { useDentalChairsStore } from '@/stores/dentalChairs';
 import { dentalChairsService, type ChairQuery, type DentalChair } from '@/services/dentalChairs';
 import { chairStatusService, type ChairStatusRow } from '@/services/chairStatus';
+import { workspacesService } from '@/services/workspaces';
 
 const auth = useAuthStore(), store = useDentalChairsStore();
 const keyword = ref(''), status = ref(0), active = ref('all'), loading = ref(false), saving = ref(false), error = ref(''), message = ref(''), needsReview = ref(false);
+const unlinkingUserId = ref<number | null>(null);
 const formOpen = ref(false), selected = ref<DentalChair | null>(null), chairNumber = ref(''), roomName = ref(''), formStatus = ref(1), description = ref(''), confirmed = ref(false);
 const liveStatusMap = ref<Record<number, ChairStatusRow>>({});
 const liveStatusUnavailable = ref(false);
@@ -424,6 +446,34 @@ async function save() {
     const response = err as { response?: { data?: { message?: string } } };
     error.value = response?.response?.data?.message || 'Chưa xác minh được kết quả lưu. Tải lại để đối chiếu.'; confirmed.value = false; needsReview.value = true;
   } finally { if (ticket === life) saving.value = false; }
+}
+async function unlinkStaffWorkspace(userId: number, staffName: string, scopeLabel: 'phòng' | 'nhóm' = 'phòng') {
+  if (auth.role !== 'ADMIN' || loading.value || saving.value || needsReview.value || unlinkingUserId.value !== null || !Number.isInteger(userId) || userId <= 0) return;
+  const ticket = life;
+  unlinkingUserId.value = userId;
+  saving.value = true;
+  error.value = '';
+  message.value = '';
+  try {
+    const snapshot = await workspacesService.get(userId);
+    if (ticket !== life || auth.role !== 'ADMIN') return;
+    await workspacesService.change(userId, { chairId: null, dentistId: null, expectedVersion: snapshot.version, confirmed: true });
+    if (ticket !== life || auth.role !== 'ADMIN') return;
+    message.value = `Đã gỡ liên kết ${scopeLabel} hôm nay của ${staffName}.`;
+    saving.value = false;
+    unlinkingUserId.value = null;
+    await load(store.result?.page ?? 1);
+  } catch (err: unknown) {
+    if (ticket !== life || auth.role !== 'ADMIN') return;
+    const response = err as { response?: { data?: { message?: string } } };
+    error.value = response?.response?.data?.message || 'Không thể gỡ liên kết phòng/nhóm. Vui lòng tải lại để đối chiếu.';
+    needsReview.value = true;
+  } finally {
+    if (ticket === life) {
+      saving.value = false;
+      unlinkingUserId.value = null;
+    }
+  }
 }
 onMounted(() => {
   if (typeof document !== 'undefined') {
@@ -587,7 +637,28 @@ textarea { resize: vertical; }
 .room-staff dt { color: var(--muted); }
 .room-staff dd { margin: 0; font-weight: 650; }
 .room-staff ul { list-style: none; margin: 0; padding: 0; }
-.room-staff li + li { margin-top: 0.25rem; }
+.room-staff li + li { margin-top: 0.35rem; }
+.staff-entry-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.unlink-staff-btn {
+  padding: 0.16rem 0.5rem;
+  border: 1px solid #fecaca;
+  border-radius: 999px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.3;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.unlink-staff-btn:hover:not(:disabled) { background: #fee2e2; border-color: #fca5a5; }
+.unlink-staff-btn:disabled { cursor: not-allowed; opacity: 0.55; }
 .chair-card-actions { margin-top: auto; padding-top: 0.75rem; border-top: 1px solid var(--line); }
 .chair-card-actions .button { flex: 1 1 6.75rem; }
 .busy-hint { font-size: 0.8rem; line-height: 1.4; color: var(--accent); font-weight: 650; }

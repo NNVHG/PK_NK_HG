@@ -169,7 +169,7 @@ public sealed class StaffWorkspaceService(IStaffWorkspaceRepository workspaces, 
                 workspace.UpdatedAt = clock.UtcNow; workspace.UpdatedByUserId = actorId;
                 await workspaces.UpsertAsync(workspace, isNew ? 0 : expectedVersion, transactionCt);
                 var releasedAssistants = oldRoom.HasValue && !request.ChairId.HasValue
-                    ? await ReleaseAssistantLinksAsync(targetId, actorId, transactionCt)
+                    ? await ReleaseAssistantLinksAsync(targetId, actorId, "DentistUnlinkedRoom", transactionCt)
                     : 0;
                 await uow.SaveChangesAsync(transactionCt);
                 await audit.LogRequiredAsync("MOD_MST_WORKSPACE_CHANGED", "StaffWorkspace", targetId, actorId,
@@ -182,21 +182,183 @@ public sealed class StaffWorkspaceService(IStaffWorkspaceRepository workspaces, 
         catch (ConcurrentOperationException) { return Result<WorkspaceSnapshot>.Failure(Changed); }
     }
 
+    public async Task ReleaseOnLogoutAsync(int actorId, string? ipAddress = null, CancellationToken ct = default)
+    {
+        if (actorId <= 0) return;
+        await uow.ExecuteSerializableTransactionAsync(async transactionCt =>
+        {
+            var dentist = await users.FindByIdAsync(actorId, transactionCt);
+            if (dentist is not { IsActive: true } || dentist.Role?.RoleCode != RoleCodes.Dentist) return false;
+
+            var today = clock.Today;
+            var now = clock.UtcNow;
+
+            var (inConsultItems, _) = await queues.GetTodayQueueAsync(today, QueueStatus.InConsultation, actorId, 1, 50, transactionCt);
+            foreach (var item in inConsultItems)
+            {
+                var entry = await queues.GetByIdAsync(item.QueueEntryId, transactionCt);
+                if (entry is not { Status: QueueStatus.InConsultation, Visit: { IsLocked: false, Status: VisitStatuses.InProgress } visit } ||
+                    entry.DentistId != actorId || visit.DentistId != actorId) continue;
+
+                var releasedRoomId = visit.RoomId;
+                if (releasedRoomId is int visitRoomId)
+                {
+                    var room = await chairs.FindAsync(visitRoomId, transactionCt);
+                    if (room is { Status: DentalChairStatus.Occupied } &&
+                        !await visits.HasActiveVisitForRoomAsync(visitRoomId, visit.VisitId, transactionCt))
+                    {
+                        room.Status = DentalChairStatus.Available;
+                        room.Version++;
+                        room.UpdatedAt = now;
+                        room.UpdatedByUserId = actorId;
+                    }
+                }
+                visit.RoomId = null;
+                visit.UpdatedAt = now;
+
+                entry.Status = QueueStatus.Paused;
+                entry.PublicCalledAtUtc = null;
+                entry.PublicCalledByUserId = null;
+                entry.UpdatedAt = now;
+                const string pauseReason = "Tự động tạm dừng ca khám và giải phóng phòng khi nha sĩ đăng xuất";
+                await queues.AddStatusHistoryAsync(new QueueStatusHistory
+                {
+                    QueueEntryId = entry.QueueEntryId,
+                    FromStatus = QueueStatus.InConsultation,
+                    ToStatus = QueueStatus.Paused,
+                    ChangedByUserId = actorId,
+                    ChangedAt = now,
+                    Reason = pauseReason
+                }, transactionCt);
+                await uow.SaveChangesAsync(transactionCt);
+                await audit.LogRequiredAsync(AuditActions.QueueStatusChanged, "QueueEntry", entry.QueueEntryId, actorId,
+                    JsonSerializer.Serialize(new
+                    {
+                        action = "AutoPauseOnDentistLogout",
+                        visitId = entry.VisitId,
+                        fromStatus = (int)QueueStatus.InConsultation,
+                        toStatus = (int)QueueStatus.Paused,
+                        releasedRoomId,
+                        reason = pauseReason
+                    }), ipAddress, transactionCt);
+            }
+
+            var (callingItems, _) = await queues.GetTodayQueueAsync(today, QueueStatus.Calling, actorId, 1, 50, transactionCt);
+            foreach (var item in callingItems)
+            {
+                var entry = await queues.GetByIdAsync(item.QueueEntryId, transactionCt);
+                if (entry is not { Status: QueueStatus.Calling } || entry.DentistId != actorId) continue;
+
+                entry.Status = QueueStatus.Waiting;
+                if (entry.Visit is { Status: VisitStatuses.Created, IsLocked: false } waitingVisit)
+                {
+                    entry.DentistId = null;
+                    if (waitingVisit.DentistId == actorId)
+                    {
+                        waitingVisit.DentistId = null;
+                        waitingVisit.UpdatedAt = now;
+                    }
+                }
+                entry.PublicCalledAtUtc = null;
+                entry.PublicCalledByUserId = null;
+                entry.UpdatedAt = now;
+                const string waitReason = "Tự động trả lượt về hàng đợi chờ gọi khi nha sĩ đăng xuất";
+                await queues.AddStatusHistoryAsync(new QueueStatusHistory
+                {
+                    QueueEntryId = entry.QueueEntryId,
+                    FromStatus = QueueStatus.Calling,
+                    ToStatus = QueueStatus.Waiting,
+                    ChangedByUserId = actorId,
+                    ChangedAt = now,
+                    Reason = waitReason
+                }, transactionCt);
+                await uow.SaveChangesAsync(transactionCt);
+                await audit.LogRequiredAsync(AuditActions.QueueStatusChanged, "QueueEntry", entry.QueueEntryId, actorId,
+                    JsonSerializer.Serialize(new
+                    {
+                        action = "AutoReturnWaitingOnDentistLogout",
+                        visitId = entry.VisitId,
+                        fromStatus = (int)QueueStatus.Calling,
+                        toStatus = (int)QueueStatus.Waiting,
+                        reason = waitReason
+                    }), ipAddress, transactionCt);
+            }
+
+            var workspace = await workspaces.FindAsync(actorId, transactionCt);
+            if (workspace?.RoomId is int claimedRoomId)
+            {
+                var claimedRoom = await chairs.FindAsync(claimedRoomId, transactionCt);
+                if (claimedRoom is { Status: DentalChairStatus.Occupied } &&
+                    !await visits.HasActiveVisitForRoomAsync(claimedRoomId, 0, transactionCt))
+                {
+                    claimedRoom.Status = DentalChairStatus.Available;
+                    claimedRoom.Version++;
+                    claimedRoom.UpdatedAt = now;
+                    claimedRoom.UpdatedByUserId = actorId;
+                }
+            }
+
+            var releasedAssistants = await ReleaseAssistantLinksAsync(actorId, actorId, "DentistLogout", transactionCt);
+            if (workspace is not null && (workspace.RoomId.HasValue || workspace.WorkDate.HasValue || workspace.DentistId.HasValue))
+            {
+                var oldRoom = workspace.RoomId;
+                var oldWorkDate = workspace.WorkDate;
+                var expectedVersion = workspace.Version;
+                workspace.Version++;
+                workspace.RoomId = null;
+                workspace.WorkDate = null;
+                workspace.DentistId = null;
+                workspace.UpdatedAt = now;
+                workspace.UpdatedByUserId = actorId;
+                await workspaces.UpsertAsync(workspace, expectedVersion, transactionCt);
+                await uow.SaveChangesAsync(transactionCt);
+                await audit.LogRequiredAsync("MOD_MST_WORKSPACE_CHANGED", "StaffWorkspace", actorId, actorId,
+                    JsonSerializer.Serialize(new
+                    {
+                        action = "DentistLogoutRoomReleased",
+                        oldRoomId = oldRoom,
+                        roomId = (int?)null,
+                        oldWorkDate,
+                        workDate = (DateOnly?)null,
+                        releasedAssistants,
+                        version = workspace.Version
+                    }), ipAddress, transactionCt);
+            }
+            else if (releasedAssistants > 0)
+            {
+                await uow.SaveChangesAsync(transactionCt);
+            }
+
+            return true;
+        }, ct);
+    }
+
     private async Task<bool> IsServingVisitAsync(ClinicRoom room, CancellationToken ct)
         => await visits.HasActiveVisitForRoomAsync(room.Id, 0, ct);
 
-    private async Task<int> ReleaseAssistantLinksAsync(int dentistId, int actorId, CancellationToken ct)
+    private async Task<int> ReleaseAssistantLinksAsync(int dentistId, int actorId, string reason, CancellationToken ct)
     {
         var assistants = await workspaces.GetAssistantLinksForUpdateAsync(dentistId, ct);
+        var today = clock.Today;
         foreach (var assistant in assistants)
         {
             var expectedVersion = assistant.Version;
             assistant.DentistId = null;
-            assistant.WorkDate = null;
+            assistant.WorkDate = today;
             assistant.Version++;
             assistant.UpdatedAt = clock.UtcNow;
             assistant.UpdatedByUserId = actorId;
             await workspaces.UpsertAsync(assistant, expectedVersion, ct);
+            await audit.LogRequiredAsync("MOD_MST_WORKSPACE_CHANGED", "StaffWorkspace", assistant.UserId, actorId,
+                JsonSerializer.Serialize(new
+                {
+                    action = "AssistantReleasedToIndependent",
+                    reason,
+                    oldDentistId = dentistId,
+                    dentistId = (int?)null,
+                    workDate = assistant.WorkDate,
+                    version = assistant.Version
+                }), ct: ct);
         }
         return assistants.Count;
     }

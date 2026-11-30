@@ -1,29 +1,37 @@
 <template>
   <section class="image-pane" :aria-label="label">
-    <h3>{{ label }} — {{ image.originalFileName }}</h3>
-    <div class="toolbar" role="group" :aria-label="`Điều khiển ${label}`">
-      <button type="button" :disabled="zoom <= 50" @click="changeZoom(-25)">Thu nhỏ</button>
-      <label :for="`zoom-${image.id}`">Thu phóng {{ zoom }}%</label>
-      <input :id="`zoom-${image.id}`" v-model.number="zoom" type="range" min="50" max="500" step="25" />
-      <button type="button" :disabled="zoom >= 500" @click="changeZoom(25)">Phóng to</button>
-      <button type="button" @click="angle = (angle + 90) % 360">Xoay 90°</button>
-      <button type="button" @click="reset">Đặt lại</button>
+    <div class="pane-head">
+      <span class="pane-badge" :class="label === 'Trước' ? 'pane-badge--before' : label === 'Sau' ? 'pane-badge--after' : ''">{{ label }}</span>
+      <h3 :title="image.originalFileName">{{ image.originalFileName }}</h3>
     </div>
-    <div class="pan-controls" role="group" :aria-label="`Di chuyển ${label}`">
-      <button type="button" @click="pan(-30, 0)">Trái</button><button type="button" @click="pan(30, 0)">Phải</button>
-      <button type="button" @click="pan(0, -30)">Lên</button><button type="button" @click="pan(0, 30)">Xuống</button>
+    <div class="controls-bar">
+      <div class="toolbar" role="group" :aria-label="`Điều khiển ${label}`">
+        <button type="button" :disabled="zoom <= 50" @click="changeZoom(-25)">－ Thu nhỏ</button>
+        <label :for="`zoom-${image.id}`">{{ zoom }}%</label>
+        <input :id="`zoom-${image.id}`" v-model.number="zoom" type="range" min="50" max="500" step="25" />
+        <button type="button" :disabled="zoom >= 500" @click="changeZoom(25)">＋ Phóng to</button>
+        <button type="button" @click="angle = (angle + 90) % 360">↻ Xoay 90°</button>
+        <button type="button" @click="reset">Đặt lại</button>
+      </div>
+      <div class="pan-controls" role="group" :aria-label="`Di chuyển ${label}`">
+        <button type="button" title="Di chuyển trái" @click="pan(-30, 0)">← Trái</button>
+        <button type="button" title="Di chuyển phải" @click="pan(30, 0)">Phải →</button>
+        <button type="button" title="Di chuyển lên" @click="pan(0, -30)">↑ Lên</button>
+        <button type="button" title="Di chuyển xuống" @click="pan(0, 30)">↓ Xuống</button>
+      </div>
     </div>
     <div class="viewport" role="group" tabindex="0" :aria-label="`Vùng ${label}; dùng phím mũi tên để di chuyển, cộng trừ để thu phóng`" :style="{ touchAction: zoom > 100 ? 'none' : 'pan-y' }"
       @wheel="wheel" @keydown="key" @pointerdown="startDrag" @pointermove="drag" @pointerup="stopDrag" @pointercancel="stopDrag" @lostpointercapture="stopDrag">
       <img v-if="src" :src="src" :alt="image.originalFileName" draggable="false" :style="{ transform: `translate(${x}px, ${y}px) rotate(${angle}deg) scale(${zoom / 100})` }" @error="imageFailed" />
       <p v-else role="status">{{ loading ? 'Đang tải ảnh...' : error || 'Chưa tải ảnh.' }}</p>
     </div>
-    <button v-if="error" type="button" @click="load">Thử tải lại</button>
-    <dl>
-      <dt>Phân loại</dt><dd>{{ image.category }}</dd><dt>Răng FDI</dt><dd>{{ image.toothNumber ?? 'Không gắn răng' }}</dd>
-      <dt>Ngày tải</dt><dd>{{ new Date(image.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) }}</dd>
-      <dt>Người tải</dt><dd>{{ image.uploadedByFullName || 'Nhân viên' }}</dd>
-      <dt>Ghi chú</dt><dd class="notes">{{ image.notes || 'Chưa có ghi chú ảnh.' }}</dd>
+    <button v-if="error" type="button" class="retry-btn" @click="load">Thử tải lại</button>
+    <dl class="meta-grid">
+      <div><dt>Phân loại</dt><dd>{{ image.category }}</dd></div>
+      <div><dt>Răng FDI</dt><dd>{{ image.toothNumber ?? 'Không gắn răng' }}</dd></div>
+      <div><dt>Ngày tải</dt><dd>{{ new Date(image.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) }}</dd></div>
+      <div><dt>Người tải</dt><dd>{{ image.uploadedByFullName || 'Nhân viên' }}</dd></div>
+      <div class="meta-notes"><dt>Ghi chú</dt><dd class="notes">{{ image.notes || 'Chưa có ghi chú ảnh.' }}</dd></div>
     </dl>
   </section>
 </template>
@@ -66,27 +74,88 @@ onMounted(load); watch(() => props.image.id, () => { reset(); void load(); });
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
-  padding: 1.25rem;
+  padding: 0.9rem 1rem;
   box-shadow: 0 2px 8px rgba(15, 45, 89, 0.04);
+}
+
+.pane-head {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 0.65rem;
+}
+
+.pane-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #0f2d59;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pane-badge {
+  flex-shrink: 0;
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 0.18rem 0.6rem;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.pane-badge--before {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.pane-badge--after {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.controls-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-bottom: 0.65rem;
+  padding: 0.5rem 0.6rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
 }
 
 .toolbar, .pan-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.toolbar label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #475569;
+  min-width: 3rem;
+  text-align: center;
+}
+
+.toolbar input[type='range'] {
+  width: 82px;
+  accent-color: #0284c7;
 }
 
 button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 0.5rem 0.875rem;
-  font-size: 0.95rem;
-  font-weight: 600;
-  border-radius: 8px;
+  height: 30px;
+  padding: 0 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border-radius: 7px;
   border: 1px solid #cbd5e1;
   background: #ffffff;
   color: #0f2d59;
@@ -95,7 +164,8 @@ button {
 }
 
 button:hover:not(:disabled) {
-  background: #f1f5f9;
+  background: #eff6ff;
+  border-color: #93c5fd;
 }
 
 button:focus-visible {
@@ -104,19 +174,19 @@ button:focus-visible {
 }
 
 button:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
 .viewport {
-  height: clamp(16rem, 48vh, 36rem);
+  height: clamp(13.5rem, 36vh, 21rem);
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
   background: #0f172a;
   color: #f8fafc;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid #334155;
 }
 
@@ -127,26 +197,41 @@ button:disabled {
   user-select: none;
 }
 
-dl {
+.retry-btn {
+  margin-top: 0.5rem;
+}
+
+.meta-grid {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.5rem 1rem;
-  margin-top: 1rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid #e2e8f0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem 0.75rem;
+  margin: 0.75rem 0 0;
+  padding: 0.65rem 0.75rem;
+  background: #f8fafc;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  font-size: 0.82rem;
+}
+
+.meta-notes {
+  grid-column: 1 / -1;
 }
 
 dt {
-  font-weight: 600;
-  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
 }
 
 dd {
-  margin: 0;
+  margin: 0.1rem 0 0;
   color: #1e293b;
+  font-weight: 600;
 }
 
 .notes {
   white-space: pre-wrap;
+  font-weight: 500;
 }
 </style>

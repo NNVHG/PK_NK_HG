@@ -834,7 +834,7 @@ function formatVisitStatus(status: string): string {
 </script>
 
 <style scoped>
-.detail-page { max-width: 1120px; margin: 0 auto; display: grid; gap: 1rem; color: #26394c; }
+.detail-page { width: 100%; max-width: 1440px; margin: 0 auto; display: grid; gap: 1rem; color: #26394c; }
 .back-row a { color: #267da8; font-weight: 700; text-decoration: none; }
 .panel { padding: 1.35rem; border: 1px solid #dce7f0; border-radius: 16px; background: #fff; box-shadow: 0 10px 28px rgba(16, 46, 86, 0.05); }
 .profile-header, .section-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
@@ -865,7 +865,9 @@ function formatVisitStatus(status: string): string {
 .content-panel { min-height: 240px; padding: 1.5rem; display: flex; flex-direction: column; gap: 1.15rem; }
 .section-heading { margin-bottom: 0; padding-bottom: 0.85rem; border-bottom: 1px solid #ebf1f6; }
 .section-heading h2 { margin: 0; font-size: 1.25rem; font-weight: 800; color: #102e56; }
-.profile-grid, .vital-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem; margin: 0; }
+.profile-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.85rem; margin: 0; }
+.vital-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem; margin: 0; }
+@media (max-width: 960px) { .profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .profile-grid > div, .vital-grid > div { padding: 0.85rem 1rem; border-radius: 12px; background: #f8fbff; border: 1px solid #e4eef7; transition: border-color 0.15s ease; }
 .profile-grid > div:hover, .vital-grid > div:hover { border-color: #c5dcf0; }
 .profile-grid .wide { grid-column: 1 / -1; }

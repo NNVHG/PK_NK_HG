@@ -239,7 +239,8 @@ async function handleChangePassword() {
 
 <style scoped>
 .profile-page {
-  max-width: 1040px;
+  width: 100%;
+  max-width: 1440px;
   margin: 0 auto;
   color: #223247;
 }

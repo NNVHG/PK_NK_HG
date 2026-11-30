@@ -127,87 +127,91 @@
       <h3>Không có hóa đơn phù hợp</h3>
       <p>Hồ sơ này chưa phát sinh chi phí điều trị trong khoảng thời gian đã chọn.</p>
     </div>
-    <!-- Danh sách Hóa đơn -->
-    <div v-else-if="invoices.length" class="invoices-list">
-      <div
-        v-for="row in invoices"
-        :key="row.invoiceId"
-        class="invoice-card"
-        :class="{ 'invoice-card--active': selected?.invoiceId === row.invoiceId }"
-      >
-        <div class="invoice-card-header">
-          <div class="invoice-code-wrap">
-            <span class="invoice-icon">🧾</span>
-            <div>
-              <h3 class="invoice-code">{{ row.invoiceCode }}</h3>
-              <p class="invoice-date">Lập ngày: {{ date(row.createdAt) }}</p>
-            </div>
-          </div>
-          <span class="status-badge" :class="'status-' + row.status">
-            {{ statuses[row.status] ?? 'Không xác định' }}
-          </span>
-        </div>
-
-        <div class="invoice-card-body">
-          <div class="finance-grid">
-            <div class="finance-item">
-              <span class="finance-label">Tổng chi phí</span>
-              <span class="finance-val total">{{ money(row.totalAmount) }}</span>
-            </div>
-            <div class="finance-item">
-              <span class="finance-label">Đã thanh toán</span>
-              <span class="finance-val paid">{{ money(row.paidAmount) }}</span>
-            </div>
-            <div class="finance-item">
-              <span class="finance-label">Còn nợ</span>
-              <span class="finance-val debt" :class="{ 'debt--zero': row.remainingAmount <= 0 }">
-                {{ money(row.remainingAmount) }}
+    <!-- Danh sách Hóa đơn & Chi tiết (Master-Detail Workspace) -->
+    <div v-else-if="invoices.length" class="invoices-workspace" :class="{ 'invoices-workspace--split': !!selected }">
+      <div class="invoices-master-col">
+        <div class="invoices-list">
+          <div
+            v-for="row in invoices"
+            :key="row.invoiceId"
+            class="invoice-card"
+            :class="{ 'invoice-card--active': selected?.invoiceId === row.invoiceId }"
+          >
+            <div class="invoice-card-header">
+              <div class="invoice-code-wrap">
+                <span class="invoice-icon">🧾</span>
+                <div>
+                  <h3 class="invoice-code">{{ row.invoiceCode }}</h3>
+                  <p class="invoice-date">Lập ngày: {{ date(row.createdAt) }}</p>
+                </div>
+              </div>
+              <span class="status-badge" :class="'status-' + row.status">
+                {{ statuses[row.status] ?? 'Không xác định' }}
               </span>
             </div>
+
+            <div class="invoice-card-body">
+              <div class="finance-grid">
+                <div class="finance-item">
+                  <span class="finance-label">Tổng chi phí</span>
+                  <span class="finance-val total">{{ money(row.totalAmount) }}</span>
+                </div>
+                <div class="finance-item">
+                  <span class="finance-label">Đã thanh toán</span>
+                  <span class="finance-val paid">{{ money(row.paidAmount) }}</span>
+                </div>
+                <div class="finance-item">
+                  <span class="finance-label">Còn nợ</span>
+                  <span class="finance-val debt" :class="{ 'debt--zero': row.remainingAmount <= 0 }">
+                    {{ money(row.remainingAmount) }}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div class="invoice-card-actions">
+              <button
+                type="button"
+                class="button"
+                :class="selected?.invoiceId === row.invoiceId ? 'button-secondary' : 'button-outline-primary'"
+                :disabled="invoicesBusy"
+                @click="selectInvoice(row.invoiceId)"
+              >
+                <span>{{ selected?.invoiceId === row.invoiceId ? 'Đang xem chi tiết' : 'Xem dịch vụ & đợt trả tiền' }}</span>
+                <span aria-hidden="true">→</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        <div class="invoice-card-actions">
-          <button
-            type="button"
-            class="button"
-            :class="selected?.invoiceId === row.invoiceId ? 'button-secondary' : 'button-outline-primary'"
-            :disabled="invoicesBusy"
-            @click="selectInvoice(row.invoiceId)"
-          >
-            <span>{{ selected?.invoiceId === row.invoiceId ? 'Đang xem chi tiết' : 'Xem dịch vụ & đợt trả tiền' }}</span>
-            <span aria-hidden="true">→</span>
-          </button>
+        <!-- Phân trang hóa đơn -->
+        <div v-if="invoicesLoaded && invoicePages > 1" class="panel pagination-panel" aria-label="Phân trang hóa đơn">
+          <span class="pagination-info">
+            Tổng <strong>{{ invoiceTotal }}</strong> hóa đơn · Trang <strong>{{ invoicePage }}</strong>/{{ invoicePages }}
+          </span>
+          <div class="pagination-buttons">
+            <button
+              type="button"
+              class="button button-sm button-secondary"
+              :disabled="invoicesBusy || invoicePage <= 1"
+              @click="loadInvoices(invoicePage - 1)"
+            >
+              ← Trang trước
+            </button>
+            <button
+              type="button"
+              class="button button-sm button-secondary"
+              :disabled="invoicesBusy || invoicePage >= invoicePages"
+              @click="loadInvoices(invoicePage + 1)"
+            >
+              Trang sau →
+            </button>
+          </div>
         </div>
       </div>
-    </div>
 
-    <!-- Phân trang hóa đơn -->
-    <div v-if="invoicesLoaded && invoicePages > 1" class="panel pagination-panel" aria-label="Phân trang hóa đơn">
-      <span class="pagination-info">
-        Tổng <strong>{{ invoiceTotal }}</strong> hóa đơn · Trang <strong>{{ invoicePage }}</strong>/{{ invoicePages }}
-      </span>
-      <div class="pagination-buttons">
-        <button
-          type="button"
-          class="button button-sm button-secondary"
-          :disabled="invoicesBusy || invoicePage <= 1"
-          @click="loadInvoices(invoicePage - 1)"
-        >
-          ← Trang trước
-        </button>
-        <button
-          type="button"
-          class="button button-sm button-secondary"
-          :disabled="invoicesBusy || invoicePage >= invoicePages"
-          @click="loadInvoices(invoicePage + 1)"
-        >
-          Trang sau →
-        </button>
-      </div>
-    </div>
-    <!-- Khối chi tiết hóa đơn được chọn -->
-    <div v-if="selected" class="detail-container">
+      <!-- Khối chi tiết hóa đơn được chọn -->
+      <div v-if="selected" class="detail-container">
       <!-- Section: Dòng dịch vụ thực hiện -->
       <section class="panel detail-panel" aria-label="Chi tiết dịch vụ">
         <div class="detail-header">
@@ -312,6 +316,7 @@
           <button type="button" class="btn-text" :disabled="paymentsBusy || paymentPage >= paymentPages" @click="loadPayments(paymentPage + 1)">Sau →</button>
         </div>
       </section>
+      </div>
     </div>
   </main>
 </template>
@@ -431,13 +436,14 @@ onUnmounted(() => { profileVersion++; profiles.value = []; patientId.value = 0; 
 </script>
 <style scoped>
 .page-container {
-  max-width: 1040px;
+  width: 100%;
+  max-width: 1440px;
   margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
+  padding: 0.25rem 0 1.75rem;
   color: #1e293b;
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1rem;
 }
 
 .page-header {
@@ -529,14 +535,22 @@ h1 {
 
 /* Filter panel */
 .filter-panel {
-  padding: 1.25rem;
+  padding: 0.95rem 1.15rem;
+}
+
+.filter-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.85rem;
 }
 
 .filter-grid {
+  flex: 1 1 560px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 1rem;
-  margin-bottom: 1rem;
+  grid-template-columns: repeat(3, minmax(160px, 1fr));
+  gap: 0.85rem;
+  margin-bottom: 0;
 }
 
 .form-group {
@@ -586,11 +600,35 @@ h1 {
   border-radius: 6px;
 }
 
-/* Invoices list */
-.invoices-list {
+/* Invoices workspace (Master-Detail) */
+.invoices-workspace {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+}
+
+.invoices-workspace--split {
+  display: grid;
+  grid-template-columns: minmax(410px, 0.92fr) minmax(0, 1.08fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.invoices-master-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.invoices-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
+  gap: 1rem;
+}
+
+.invoices-workspace--split .invoices-list {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .invoice-card {
@@ -702,8 +740,27 @@ h1 {
 .detail-container {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
-  margin-top: 1rem;
+  gap: 1rem;
+  margin-top: 0;
+  position: sticky;
+  top: 84px;
+  min-width: 0;
+}
+
+@media (max-width: 1080px) {
+  .invoices-workspace--split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .detail-container {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .filter-grid,
+  .invoices-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .detail-panel {

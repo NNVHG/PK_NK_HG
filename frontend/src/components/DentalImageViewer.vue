@@ -1,15 +1,22 @@
 <template>
-  <dialog ref="dialog" aria-labelledby="image-viewer-title" @close="emit('close')">
-    <header><h2 id="image-viewer-title" ref="heading" tabindex="-1">{{ images.length === 2 ? 'So sánh Trước / Sau' : 'Xem ảnh hồ sơ' }}</h2><button type="button" @click="dialog?.close()">Đóng ảnh</button></header>
-    <p v-if="images.length === 2">Ảnh chọn thứ nhất ở bên Trước; ảnh chọn thứ hai ở bên Sau. Mỗi ảnh có điều khiển riêng.</p>
-    <div class="image-panes" :class="{ compare: images.length === 2 }">
-      <section v-for="(image, index) in images.slice(0, 2)" :key="image.id" class="image-detail">
-        <DentalImageCanvas :image="image" :label="images.length === 2 ? index === 0 ? 'Trước' : 'Sau' : 'Ảnh'" />
-        <div class="image-records">
-          <DentalImageMetadataEditor :image-id="image.id" :patient-id="image.patientId" :label="images.length === 2 ? index === 0 ? 'Trước' : 'Sau' : 'Ảnh'" @updated="metadataUpdated" />
-          <DentalImageClinicalNotes :image-id="image.id" :patient-id="image.patientId" :label="images.length === 2 ? index === 0 ? 'Trước' : 'Sau' : 'Ảnh'" @changed="emit('changed')" />
-        </div>
-      </section>
+  <dialog ref="dialog" :class="{ 'dialog--compare': images.length === 2 }" aria-labelledby="image-viewer-title" @close="emit('close')">
+    <header class="viewer-header">
+      <div class="viewer-title-group">
+        <h2 id="image-viewer-title" ref="heading" tabindex="-1">{{ images.length === 2 ? 'So sánh Trước / Sau' : 'Xem ảnh hồ sơ' }}</h2>
+        <p v-if="images.length === 2" class="viewer-subtitle">Ảnh chọn thứ nhất ở bên Trước; ảnh chọn thứ hai ở bên Sau. Mỗi ảnh có điều khiển riêng.</p>
+      </div>
+      <button type="button" class="btn-close-viewer" @click="dialog?.close()">✕ Đóng ảnh</button>
+    </header>
+    <div class="viewer-body">
+      <div class="image-panes" :class="{ compare: images.length === 2 }">
+        <section v-for="(image, index) in images.slice(0, 2)" :key="image.id" class="image-detail">
+          <DentalImageCanvas :image="image" :label="images.length === 2 ? index === 0 ? 'Trước' : 'Sau' : 'Ảnh'" />
+          <div class="image-records">
+            <DentalImageMetadataEditor :image-id="image.id" :patient-id="image.patientId" :label="images.length === 2 ? index === 0 ? 'Trước' : 'Sau' : 'Ảnh'" @updated="metadataUpdated" />
+            <DentalImageClinicalNotes :image-id="image.id" :patient-id="image.patientId" :label="images.length === 2 ? index === 0 ? 'Trước' : 'Sau' : 'Ảnh'" @changed="emit('changed')" />
+          </div>
+        </section>
+      </div>
     </div>
   </dialog>
 </template>
@@ -30,69 +37,100 @@ onUnmounted(() => { if (trigger?.isConnected) trigger.focus(); });
 </script>
 <style scoped>
 dialog {
-  width: min(96vw, 90rem);
-  max-height: 94vh;
-  overflow: auto;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(92vw, 960px);
+  max-height: 88vh;
+  overflow: hidden;
   border: 1px solid #cbd5e1;
-  border-radius: 12px;
-  padding: 1.5rem;
-  background: #ffffff;
-  box-shadow: 0 10px 25px rgba(15, 45, 89, 0.2);
+  border-radius: 16px;
+  padding: 0;
+  background: #f8fafc;
+  box-shadow: 0 25px 60px -12px rgba(15, 23, 42, 0.45);
   color: #1e293b;
   font-family: inherit;
 }
 
-dialog::backdrop {
-  background: rgba(15, 45, 89, 0.6);
-  backdrop-filter: blur(2px);
+dialog.dialog--compare {
+  width: min(94vw, 1180px);
 }
 
-header {
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog::backdrop {
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(3px);
+}
+
+.viewer-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding-bottom: 0.75rem;
-  border-bottom: 1px solid #e2e8f0;
-  margin-bottom: 1rem;
+  padding: 0.85rem 1.25rem;
+  background: #0f2d59;
+  color: #ffffff;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  flex-shrink: 0;
 }
 
-h2 {
+.viewer-title-group {
+  min-width: 0;
+}
+
+.viewer-header h2 {
   margin: 0;
-  color: #0f2d59;
-  font-size: 1.4rem;
-  font-weight: 700;
+  color: #ffffff;
+  font-size: 1.15rem;
+  font-weight: 800;
 }
 
-header button {
+.viewer-subtitle {
+  margin: 0.2rem 0 0;
+  font-size: 0.8rem;
+  color: #cbd5e1;
+}
+
+.btn-close-viewer {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 0.5rem 1rem;
-  font-size: 0.95rem;
-  font-weight: 600;
+  height: 34px;
+  padding: 0 0.9rem;
+  font-size: 0.84rem;
+  font-weight: 700;
   border-radius: 8px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #475569;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
   cursor: pointer;
-  transition: all 0.15s ease-in-out;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
 }
 
-header button:hover {
-  background: #f1f5f9;
-  color: #0f2d59;
+.btn-close-viewer:hover {
+  background: rgba(255, 255, 255, 0.22);
 }
 
-header button:focus-visible {
-  outline: 3px solid rgba(2, 132, 199, 0.35);
+.btn-close-viewer:focus-visible {
+  outline: 3px solid rgba(56, 189, 248, 0.5);
   outline-offset: 2px;
+}
+
+.viewer-body {
+  overflow-y: auto;
+  padding: 1rem 1.15rem 1.25rem;
+  flex: 1;
+  min-height: 0;
 }
 
 .image-panes {
   display: grid;
-  gap: 1.25rem;
+  gap: 1rem;
 }
 
 .compare {
@@ -101,9 +139,10 @@ header button:focus-visible {
 
 .image-detail {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
-  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1.5fr) minmax(17rem, 1fr);
+  gap: 1rem;
   min-width: 0;
+  align-items: start;
 }
 
 .compare .image-detail {
@@ -112,23 +151,26 @@ header button:focus-visible {
 
 .image-records {
   display: grid;
-  gap: 1rem;
+  gap: 0.85rem;
   align-content: start;
   min-width: 0;
 }
 
-@media (max-width: 1000px) {
-  .image-detail {
+@media (max-width: 960px) {
+  .image-detail,
+  .compare {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-@media (max-width: 760px) {
-  dialog {
-    padding: 1rem 0.75rem;
+@media (max-width: 640px) {
+  dialog,
+  dialog.dialog--compare {
+    width: 96vw;
+    max-height: 92vh;
   }
-  .compare {
-    grid-template-columns: minmax(0, 1fr);
+  .viewer-body {
+    padding: 0.75rem;
   }
 }
 </style>

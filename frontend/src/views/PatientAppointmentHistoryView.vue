@@ -310,13 +310,14 @@ onUnmounted(() => {
 
 <style scoped>
 .page-container {
-  max-width: 1040px;
+  width: 100%;
+  max-width: 1440px;
   margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
+  padding: 0.25rem 0 1.75rem;
   color: #1e293b;
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1rem;
 }
 
 .page-header {
@@ -530,9 +531,16 @@ h1 {
 
 /* Appointments List */
 .appointments-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(480px, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (max-width: 600px) {
+  .appointments-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .appointment-card {

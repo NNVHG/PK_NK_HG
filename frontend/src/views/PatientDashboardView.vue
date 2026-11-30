@@ -83,7 +83,7 @@
         <section class="pd-panel" aria-label="Lịch hẹn sắp tới">
           <div class="pd-panel-head">
             <h2>Lịch hẹn sắp tới</h2>
-            <RouterLink to="/patient/appointments/mine">Xem tất cả</RouterLink>
+            <RouterLink to="/patient/appointments/mine">Xem tất cả →</RouterLink>
           </div>
           <p v-if="!upcoming.length" class="pd-empty">Bạn chưa có lịch hẹn nào sắp tới.</p>
           <ul v-else class="pd-list">
@@ -100,7 +100,7 @@
         <section class="pd-panel" aria-label="Hóa đơn chưa thanh toán">
           <div class="pd-panel-head">
             <h2>Hóa đơn chưa thanh toán</h2>
-            <RouterLink to="/patient/invoices/mine">Xem tất cả</RouterLink>
+            <RouterLink to="/patient/invoices/mine">Xem tất cả →</RouterLink>
           </div>
           <p v-if="!unpaid.length" class="pd-empty">Bạn không có khoản dư nợ nào.</p>
           <ul v-else class="pd-list">
@@ -113,24 +113,24 @@
             </li>
           </ul>
         </section>
-      </div>
 
-      <section class="pd-panel" aria-label="Lịch sử khám">
-        <div class="pd-panel-head">
-          <h2>Lịch sử khám gần đây</h2>
-          <RouterLink v-if="patient" :to="{ name: 'patient-portal-patient-detail', params: { id: patient.patientId } }">Chi tiết hồ sơ</RouterLink>
-        </div>
-        <p v-if="!visits.length" class="pd-empty">Chưa có lần khám nào được ghi nhận.</p>
-        <ul v-else class="pd-list">
-          <li v-for="v in visits" :key="v.visitId">
-            <div>
-              <strong>Lần khám #{{ v.visitId }}</strong>
-              <span>{{ v.startedAt ? formatDateTime(v.startedAt) : 'Chưa bắt đầu' }}<template v-if="v.dentistName"> · Nha sĩ {{ v.dentistName }}</template></span>
-            </div>
-            <span class="pd-pill" :class="v.status === 'Completed' ? 'pd-pill--ok' : 'pd-pill--info'">{{ visitStatusLabel(v.status) }}</span>
-          </li>
-        </ul>
-      </section>
+        <section class="pd-panel" aria-label="Lịch sử khám">
+          <div class="pd-panel-head">
+            <h2>Lịch sử khám gần đây</h2>
+            <RouterLink v-if="patient" :to="{ name: 'patient-portal-patient-detail', params: { id: patient.patientId } }">Chi tiết hồ sơ →</RouterLink>
+          </div>
+          <p v-if="!visits.length" class="pd-empty">Chưa có lần khám nào được ghi nhận.</p>
+          <ul v-else class="pd-list">
+            <li v-for="v in visits" :key="v.visitId">
+              <div>
+                <strong>Lần khám #{{ v.visitId }}</strong>
+                <span>{{ v.startedAt ? formatDateTime(v.startedAt) : 'Chưa bắt đầu' }}<template v-if="v.dentistName"> · Nha sĩ {{ v.dentistName }}</template></span>
+              </div>
+              <span class="pd-pill" :class="v.status === 'Completed' ? 'pd-pill--ok' : 'pd-pill--info'">{{ visitStatusLabel(v.status) }}</span>
+            </li>
+          </ul>
+        </section>
+      </div>
     </template>
   </main>
 </template>
@@ -225,35 +225,133 @@ onUnmounted(() => { revision++; });
 </script>
 
 <style scoped>
-.pd-page { max-width: 1040px; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: flex; flex-direction: column; gap: 1.25rem; color: #1e293b; }
-.pd-hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; padding: 1.5rem; border-radius: 14px; color: #fff; background: linear-gradient(135deg, #0f2d59, #0284c7); }
-.pd-hero h1 { margin: 0.5rem 0 0.25rem; font-size: 1.5rem; overflow-wrap: anywhere; color: #fde047; }
-.pd-hero p { margin: 0; opacity: 0.92; font-size: 0.92rem; }
-.pd-badge { display: inline-block; padding: 0.2rem 0.7rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; background: rgba(255, 255, 255, 0.18); border: 1px solid rgba(255, 255, 255, 0.4); }
-.pd-panel { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.15rem 1.25rem; box-shadow: 0 2px 6px rgba(15, 45, 89, 0.04); }
-.pd-panel h2 { margin: 0 0 0.75rem; font-size: 1.05rem; color: #0f2d59; }
-.pd-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
-.pd-panel-head h2 { margin: 0; }
-.pd-panel-head a { font-size: 0.85rem; color: #0284c7; font-weight: 600; text-decoration: none; }
+.pd-page {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0.25rem 0 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  color: #1e293b;
+}
+
+.pd-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 1.15rem 1.4rem;
+  border-radius: 14px;
+  color: #fff;
+  background: linear-gradient(135deg, #0f2d59, #0284c7);
+  box-shadow: 0 4px 14px rgba(15, 45, 89, 0.14);
+}
+
+.pd-hero h1 {
+  margin: 0.3rem 0 0.2rem;
+  font-size: 1.4rem;
+  overflow-wrap: anywhere;
+  color: #fde047;
+}
+
+.pd-hero p {
+  margin: 0;
+  opacity: 0.92;
+  font-size: 0.9rem;
+}
+
+.pd-badge {
+  display: inline-block;
+  padding: 0.18rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+}
+
+.pd-panel {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 1rem 1.15rem;
+  box-shadow: 0 2px 6px rgba(15, 45, 89, 0.04);
+  display: flex;
+  flex-direction: column;
+}
+
+.pd-panel h2 {
+  margin: 0 0 0.65rem;
+  font-size: 1.02rem;
+  color: #0f2d59;
+  font-weight: 800;
+}
+
+.pd-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.pd-panel-head h2 {
+  margin: 0;
+}
+
+.pd-panel-head a {
+  font-size: 0.82rem;
+  color: #0284c7;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.pd-panel-head a:hover {
+  text-decoration: underline;
+}
+
 .pd-state { text-align: center; color: #64748b; }
 .pd-alert { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
-.pd-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
-.pd-kpi { display: flex; flex-direction: column; gap: 0.25rem; padding: 1rem 1.15rem; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; border-left: 4px solid #0284c7; }
+
+.pd-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.pd-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.9rem 1.1rem;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  border-left: 4px solid #0284c7;
+  box-shadow: 0 1px 4px rgba(15, 45, 89, 0.03);
+}
+
 .pd-kpi--warn { border-left-color: #f59e0b; background: #fffbeb; }
-.pd-kpi-label { font-size: 0.8rem; font-weight: 600; color: #64748b; }
-.pd-kpi-val { font-size: 1.5rem; color: #0f2d59; overflow-wrap: anywhere; }
+.pd-kpi-label { font-size: 0.78rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em; }
+.pd-kpi-val { font-size: 1.45rem; font-weight: 850; color: #0f2d59; overflow-wrap: anywhere; }
 .pd-kpi-note { font-size: 0.78rem; color: #64748b; }
+
 .pd-shortcuts-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 0.85rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.75rem;
 }
 
 .pd-quick-card {
   display: flex;
   align-items: center;
-  gap: 0.85rem;
-  padding: 0.9rem 1rem;
+  gap: 0.7rem;
+  padding: 0.8rem 0.85rem;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
@@ -279,22 +377,22 @@ onUnmounted(() => { revision++; });
 }
 
 .pd-quick-icon {
-  font-size: 1.5rem;
+  font-size: 1.35rem;
   flex-shrink: 0;
 }
 
 .pd-quick-card strong {
   display: block;
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   color: #0f2d59;
-  margin-bottom: 0.15rem;
+  margin-bottom: 0.1rem;
 }
 
 .pd-quick-card span {
   display: block;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   color: #64748b;
-  line-height: 1.35;
+  line-height: 1.3;
 }
 
 .pd-shortcuts { display: flex; flex-wrap: wrap; gap: 0.6rem; }
@@ -304,21 +402,34 @@ onUnmounted(() => { revision++; });
 .pd-btn--primary:hover { background: #0369a1; }
 .pd-btn--light { background: rgba(255, 255, 255, 0.15); border-color: rgba(255, 255, 255, 0.5); color: #fff; }
 .pd-btn:disabled { opacity: 0.6; cursor: not-allowed; }
-.pd-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+
+.pd-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: stretch;
+}
+
 .pd-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-.pd-list li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.65rem 0.8rem; border: 1px solid #f1f5f9; border-radius: 8px; background: #fbfcfe; }
+.pd-list li { display: flex; justify-content: space-between; align-items: center; gap: 0.65rem; padding: 0.6rem 0.75rem; border: 1px solid #f1f5f9; border-radius: 8px; background: #fbfcfe; }
 .pd-list li > div { display: flex; flex-direction: column; min-width: 0; }
-.pd-list strong { font-size: 0.92rem; }
-.pd-list span { font-size: 0.8rem; color: #64748b; overflow-wrap: anywhere; }
-.pd-empty { margin: 0; color: #64748b; font-size: 0.9rem; }
-.pd-list .pd-pill, .pd-pill { flex-shrink: 0; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+.pd-list strong { font-size: 0.88rem; color: #0f172a; }
+.pd-list span { font-size: 0.78rem; color: #64748b; overflow-wrap: anywhere; }
+.pd-empty { margin: 0; color: #64748b; font-size: 0.88rem; }
+.pd-list .pd-pill, .pd-pill { flex-shrink: 0; padding: 0.18rem 0.55rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
 .pd-pill--info { background: #e0f2fe; color: #0369a1 !important; }
 .pd-pill--warn { background: #fef3c7; color: #92400e !important; }
 .pd-pill--ok { background: #dcfce7; color: #166534 !important; }
-@media (max-width: 720px) {
-  .pd-kpis, .pd-grid { grid-template-columns: minmax(0, 1fr); }
-  .pd-hero { padding: 1.1rem; }
-  .pd-hero h1 { font-size: 1.25rem; }
+
+@media (max-width: 1180px) {
+  .pd-shortcuts-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 760px) {
+  .pd-kpis, .pd-grid, .pd-shortcuts-grid { grid-template-columns: minmax(0, 1fr); }
+  .pd-hero { padding: 1rem; }
+  .pd-hero h1 { font-size: 1.2rem; }
   .pd-list li { flex-wrap: wrap; }
   .pd-btn { flex: 1 1 100%; }
 }

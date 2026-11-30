@@ -144,17 +144,17 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 0.5rem 1rem;
-  font-size: 0.95rem;
-  font-weight: 600;
+  min-height: 34px;
+  padding: 0.35rem 0.85rem;
+  font-size: 0.82rem;
+  font-weight: 700;
   border-radius: 8px;
   border: 1px solid transparent;
   background: #0f2d59;
   color: #ffffff;
   cursor: pointer;
   transition: all 0.15s ease-in-out;
-  margin: 0.4rem 0.4rem 0.4rem 0;
+  margin: 0.35rem 0.35rem 0.35rem 0;
 }
 
 button:hover:not(:disabled) {

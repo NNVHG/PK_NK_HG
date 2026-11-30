@@ -299,7 +299,7 @@ router.beforeEach((to, _from, next) => {
   // 2. Tuyến chỉ dành cho khách (guest-only) khi đã đăng nhập
   if (to.meta.guestOnly && authStore.isAuthenticated) {
     if (isPatient) {
-      return next({ name: 'public-home' });
+      return next({ name: 'patient-portal-dashboard' });
     }
     return next({ path: '/management/dashboard' });
   }

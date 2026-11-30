@@ -24,28 +24,109 @@
     <p v-if="error" id="image-error" role="alert" class="error">{{ error }}</p>
     <p role="status" aria-live="polite">{{ success }}</p>
     <template v-if="canRead">
-      <p v-if="toothNumber != null" role="status">Đang xem ảnh răng {{ toothNumber }} qua các lần khám của bệnh nhân.</p>
-      <button type="button" :disabled="store.loading || busy" @click="refresh">{{ store.loading ? 'Đang tải...' : 'Tải lại danh sách' }}</button>
+      <div class="gallery-toolbar">
+        <div class="gallery-toolbar-info">
+          <div class="gallery-title-row">
+            <span class="gallery-count-badge">{{ store.items.length }} ảnh</span>
+            <p v-if="toothNumber != null" class="tooth-filter-note" role="status">
+              Đang lọc ảnh răng FDI <strong>#{{ toothNumber }}</strong> qua các lần khám
+            </p>
+            <p id="comparison-help" class="compare-hint">
+              Chọn tối đa 2 ảnh để so sánh; thứ tự chọn tương ứng <strong>Trước</strong> và <strong>Sau</strong>.
+            </p>
+          </div>
+          <div class="compare-slots">
+            <span class="compare-slot" :class="{ 'compare-slot--filled': comparedImages[0] }">
+              <em>1 · Trước</em>
+              {{ comparedImages[0] ? comparedImages[0].originalFileName : 'Chưa chọn' }}
+            </span>
+            <span class="compare-slot" :class="{ 'compare-slot--filled': comparedImages[1] }">
+              <em>2 · Sau</em>
+              {{ comparedImages[1] ? comparedImages[1].originalFileName : 'Chưa chọn' }}
+            </span>
+          </div>
+        </div>
+        <div class="gallery-toolbar-actions">
+          <button type="button" class="btn-compare" :disabled="comparedImages.length !== 2" @click="showComparison">
+            ⚖️ So sánh 2 ảnh đã chọn ({{ comparedImages.length }}/2)
+          </button>
+          <button type="button" class="btn-refresh" :disabled="store.loading || busy" @click="refresh">
+            {{ store.loading ? 'Đang tải...' : '🔄 Tải lại danh sách' }}
+          </button>
+        </div>
+      </div>
+
       <p v-if="listError" role="alert" class="error">{{ listError }}</p>
-      <p v-if="!store.loading && !listError && !store.items.length">Chưa có ảnh được lưu.</p>
-      <p id="comparison-help">Chọn tối đa 2 ảnh để so sánh; thứ tự chọn tương ứng Trước và Sau.</p>
-      <button type="button" :disabled="comparedImages.length !== 2" @click="showComparison">So sánh 2 ảnh đã chọn</button>
-      <ul class="image-list">
-        <li v-for="image in store.items" :key="image.id">
-          <DentalImageThumbnail :image="image" @open="showImage" />
-          <label :for="`compare-image-${image.id}`"><input :id="`compare-image-${image.id}`" type="checkbox" :checked="comparisonIds.includes(image.id)" :disabled="!comparisonIds.includes(image.id) && comparisonIds.length >= 2" aria-describedby="comparison-help" @change="toggleComparison(image)" /> So sánh {{ image.originalFileName }}</label>
-          <strong>{{ image.originalFileName }}</strong>
-          <p>{{ categories[image.category] ?? image.category }} · {{ image.width }} × {{ image.height }}px · {{ Math.ceil(image.sizeBytes / 1024) }}KB</p>
-          <p>{{ image.visitId ? `Lần khám #${image.visitId}` : 'Ảnh lưu riêng theo bệnh nhân' }} · {{ image.toothNumber ? `Răng ${image.toothNumber}` : 'Không gắn răng' }}</p>
-          <p v-if="image.notes" class="image-notes">{{ image.notes }}</p>
-          <template v-if="canManage && image.visitId === null">
+      <div v-if="!store.loading && !listError && !store.items.length" class="empty-gallery">
+        <span class="empty-gallery-icon">🖼️</span>
+        <p>Chưa có ảnh được lưu trong hồ sơ này.</p>
+      </div>
+
+      <ul v-else class="image-list">
+        <li
+          v-for="image in store.items"
+          :key="image.id"
+          class="image-card"
+          :class="{ 'image-card--selected': comparisonIds.includes(image.id) }"
+        >
+          <div class="image-card-media">
+            <DentalImageThumbnail :image="image" @open="showImage" />
+            <span class="category-pill">{{ categories[image.category] ?? image.category }}</span>
+            <span v-if="comparisonIds.includes(image.id)" class="compare-order-pill">
+              {{ comparisonIds.indexOf(image.id) === 0 ? '1 · Trước' : '2 · Sau' }}
+            </span>
+          </div>
+
+          <div class="image-card-body">
+            <div class="image-card-badges">
+              <span class="meta-chip meta-chip--visit">{{ image.visitId ? `Lần khám #${image.visitId}` : 'Lưu theo hồ sơ' }}</span>
+              <span v-if="image.toothNumber" class="meta-chip meta-chip--tooth">Răng #{{ image.toothNumber }}</span>
+              <span v-else class="meta-chip">Toàn hàm</span>
+            </div>
+
+            <strong class="image-filename" :title="image.originalFileName">{{ image.originalFileName }}</strong>
+            <p class="image-dims">{{ image.width }} × {{ image.height }} px · {{ Math.ceil(image.sizeBytes / 1024) }} KB</p>
+            <p v-if="image.notes" class="image-notes">{{ image.notes }}</p>
+          </div>
+
+          <div class="image-card-footer">
+            <label
+              :for="`compare-image-${image.id}`"
+              class="compare-check-label"
+              :class="{ 'compare-check-label--checked': comparisonIds.includes(image.id) }"
+            >
+              <input
+                :id="`compare-image-${image.id}`"
+                type="checkbox"
+                :checked="comparisonIds.includes(image.id)"
+                :disabled="!comparisonIds.includes(image.id) && comparisonIds.length >= 2"
+                aria-describedby="comparison-help"
+                @change="toggleComparison(image)"
+              />
+              <span>
+                {{
+                  comparisonIds.includes(image.id)
+                    ? `Đã chọn (${comparisonIds.indexOf(image.id) === 0 ? 'Trước' : 'Sau'})`
+                    : `So sánh ${image.originalFileName}`
+                }}
+              </span>
+            </label>
+            <button type="button" class="btn-view-card" @click="showImage(image)">🔍 Xem</button>
+          </div>
+
+          <div v-if="canManage && image.visitId === null" class="attach-box">
             <label :for="`attach-visit-${image.id}`">Gắn ảnh vào lần khám</label>
-            <select :id="`attach-visit-${image.id}`" v-model="attachTargets[image.id]" :disabled="busy"><option :value="undefined">Chọn ca đang mở</option><option v-for="target in targets" :key="target.visitId" :value="target.visitId">#{{ target.visitId }}</option></select>
-            <button type="button" :disabled="busy || !attachTargets[image.id]" @click="attach(image)">Gắn vào ca</button>
-          </template>
+            <div class="attach-row">
+              <select :id="`attach-visit-${image.id}`" v-model="attachTargets[image.id]" :disabled="busy">
+                <option :value="undefined">Chọn ca đang mở</option>
+                <option v-for="target in targets" :key="target.visitId" :value="target.visitId">#{{ target.visitId }}</option>
+              </select>
+              <button type="button" class="btn-attach" :disabled="busy || !attachTargets[image.id]" @click="attach(image)">Gắn vào ca</button>
+            </div>
+          </div>
         </li>
       </ul>
-      <button v-if="store.hasMore" type="button" :disabled="store.loading || busy" @click="loadMore">Xem thêm ảnh</button>
+      <button v-if="store.hasMore" type="button" class="btn-load-more" :disabled="store.loading || busy" @click="loadMore">Xem thêm ảnh</button>
       <DentalImageViewer v-if="viewerImages.length" :images="viewerImages" @close="viewerImages = []" @changed="refresh" @metadata-updated="metadataUpdated" />
     </template>
     <p v-else-if="canUpload">Phụ tá được tải lên theo quyền hiện hành. Danh sách ảnh đã lưu dành cho vai trò có quyền xem.</p>
@@ -158,25 +239,174 @@ onUnmounted(() => { generation++; viewerImages.value = []; comparisonIds.value =
   overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
-  margin-top: 1rem;
+  gap: 1.15rem;
+  margin-top: 0.25rem;
 }
 
 #image-heading {
-  font-size: 1.45rem;
+  font-size: 1.25rem;
   font-weight: 800;
-  color: #0f172a;
+  color: #0f2d59;
   margin: 0;
+}
+
+.gallery-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0.9rem 1.1rem;
+  background: #f8fbff;
+  border: 1px solid #dbeafe;
+  border-radius: 12px;
+}
+
+.gallery-toolbar-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  flex: 1 1 420px;
+}
+
+.gallery-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.gallery-count-badge {
+  background: #0f2d59;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 800;
+  padding: 0.18rem 0.6rem;
+  border-radius: 999px;
+}
+
+.tooth-filter-note,
+.compare-hint {
+  margin: 0;
+  font-size: 0.84rem;
+  color: #475569;
+}
+
+.compare-slots {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.compare-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px dashed #cbd5e1;
+  color: #64748b;
+  font-size: 0.78rem;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare-slot em {
+  font-style: normal;
+  font-weight: 800;
+  color: #0f2d59;
+}
+
+.compare-slot--filled {
+  border-style: solid;
+  border-color: #0284c7;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-weight: 700;
+}
+
+.gallery-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.btn-compare,
+.btn-refresh,
+.btn-view-card,
+.btn-attach,
+.btn-load-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 36px;
+  padding: 0.45rem 0.9rem;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-compare {
+  background: #0284c7;
+  color: #ffffff;
+  border: 1px solid #0284c7;
+}
+
+.btn-compare:hover:not(:disabled) {
+  background: #0369a1;
+}
+
+.btn-compare:disabled {
+  background: #cbd5e1;
+  border-color: #cbd5e1;
+  color: #475569;
+  cursor: not-allowed;
+}
+
+.btn-refresh,
+.btn-load-more {
+  background: #ffffff;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+}
+
+.btn-refresh:hover:not(:disabled),
+.btn-load-more:hover:not(:disabled) {
+  background: #f1f5f9;
+}
+
+.empty-gallery {
+  padding: 2.5rem 1rem;
+  text-align: center;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  color: #64748b;
+  background: #f8fafc;
+}
+
+.empty-gallery-icon {
+  display: block;
+  font-size: 2rem;
+  margin-bottom: 0.4rem;
 }
 
 fieldset {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 1rem 1.25rem;
+  gap: 0.85rem 1.15rem;
   border: 1px solid #bae6fd;
   background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 100%);
   border-radius: 14px;
-  padding: 1.5rem;
+  padding: 1.25rem;
   box-shadow: 0 4px 14px rgba(2, 132, 199, 0.06);
   box-sizing: border-box;
 }
@@ -185,7 +415,7 @@ legend {
   font-weight: 800;
   color: #0284c7;
   padding: 0 0.65rem;
-  font-size: 1.05rem;
+  font-size: 0.98rem;
   background: #fff;
   border-radius: 6px;
   border: 1px solid #bae6fd;
@@ -203,10 +433,10 @@ fieldset > textarea#image-notes {
   grid-column: span 2;
 }
 
-input, select, button, textarea {
+fieldset input, fieldset select, fieldset textarea {
   font: inherit;
-  padding: 0.65rem 0.85rem;
-  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  min-height: 38px;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   box-sizing: border-box;
@@ -214,30 +444,20 @@ input, select, button, textarea {
   min-width: 0;
 }
 
-button {
+fieldset button {
   cursor: pointer;
-  font-weight: 600;
-  transition: all 0.2s;
+  font-weight: 700;
+  min-height: 38px;
+  padding: 0.45rem 0.9rem;
+  border-radius: 8px;
   background: #0284c7;
   color: #fff;
   border: none;
 }
-button:hover:not(:disabled) {
-  background: #0369a1;
-}
-button:disabled {
+
+fieldset button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-}
-
-.image-notes {
-  white-space: pre-wrap;
-  background: #f8fafc;
-  padding: 0.6rem 0.85rem;
-  border-radius: 6px;
-  font-size: 0.9rem;
-  color: #334155;
-  border: 1px solid #e2e8f0;
 }
 
 .image-list {
@@ -245,41 +465,218 @@ button:disabled {
   padding: 0;
   margin: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 1.35rem;
+  grid-template-columns: repeat(auto-fill, minmax(295px, 1fr));
+  gap: 1.1rem;
 }
 
-.image-list li {
+.image-card {
   border: 1px solid #e2e8f0;
   background: #ffffff;
-  padding: 1.25rem;
   border-radius: 14px;
-  box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+  overflow: hidden;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
-  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
-.image-list li:hover {
+.image-card:hover {
   transform: translateY(-2px);
-  border-color: #38bdf8;
-  box-shadow: 0 8px 20px rgba(2, 132, 199, 0.12);
+  border-color: #7dd3fc;
+  box-shadow: 0 10px 24px rgba(2, 132, 199, 0.12);
 }
 
-.image-list strong {
-  font-size: 1rem;
+.image-card--selected {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.25);
+  background: #f8fcff;
+}
+
+.image-card-media {
+  position: relative;
+  background: #0f172a;
+}
+
+.category-pill {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(4px);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.compare-order-pill {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  background: #0284c7;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+
+.image-card-body {
+  padding: 0.85rem 1rem 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  flex: 1;
+}
+
+.image-card-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.meta-chip {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.14rem 0.5rem;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.meta-chip--visit {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.meta-chip--tooth {
+  background: #ecfeff;
+  color: #0e7490;
+}
+
+.image-filename {
+  font-size: 0.94rem;
+  font-weight: 800;
   color: #0f172a;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.image-list p {
+.image-dims {
   margin: 0;
-  font-size: 0.88rem;
+  font-size: 0.78rem;
   color: #64748b;
 }
 
-.image-list select {
-  max-width: 100%;
+.image-notes {
+  margin: 0.2rem 0 0;
+  white-space: pre-wrap;
+  background: #f8fafc;
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+  line-height: 1.4;
+}
+
+.image-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.65rem 1rem;
+  border-top: 1px solid #f1f5f9;
+  background: #fbfdff;
+}
+
+.compare-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #334155;
+  cursor: pointer;
+}
+
+.compare-check-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare-check-label input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: #0284c7;
+  flex-shrink: 0;
+}
+
+.compare-check-label--checked {
+  color: #0369a1;
+}
+
+.btn-view-card {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  min-height: 32px;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.78rem;
+  flex-shrink: 0;
+}
+
+.btn-view-card:hover {
+  background: #dbeafe;
+}
+
+.attach-box {
+  padding: 0.65rem 1rem 0.85rem;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.attach-box label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.attach-row {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.attach-row select {
+  flex: 1;
+  min-width: 0;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.btn-attach {
+  background: #0f2d59;
+  color: #fff;
+  border: none;
+  min-height: 32px;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.78rem;
 }
 
 .error {

@@ -85,8 +85,8 @@
         <div class="patient-brand-block">
           <router-link to="/management/dashboard" class="patient-brand-link" aria-label="Nha Khoa Hoàng Gia - Khu quản lý">
             <img src="/logo-ngang.svg" alt="Nha Khoa Hoàng Gia" class="patient-brand-logo" width="158" height="42" />
-            <span v-if="isAdmin" class="patient-badge-portal staff-role-pill staff-role-pill--admin">Khu Admin</span>
-            <span v-else class="patient-badge-portal staff-role-pill">{{ authStore.user?.roleName || 'Khu Quản Lý' }}</span>
+            <span v-if="isAdmin" class="patient-badge-portal staff-role-pill staff-role-pill--admin">{{ currentStaffFeatureTitle }}</span>
+            <span v-else class="patient-badge-portal staff-role-pill">{{ currentStaffFeatureTitle }}</span>
           </router-link>
         </div>
 
@@ -277,10 +277,6 @@
               <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
               <span class="nav-label">Hồ sơ bệnh nhân</span>
             </router-link>
-            <router-link to="/management/staff/workspace" title="Phòng làm việc">
-              <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/></svg>
-              <span class="nav-label">Phòng làm việc</span>
-            </router-link>
           </template>
 
           <!-- Phụ tá -->
@@ -313,10 +309,6 @@
             <router-link to="/management/patients" title="Hồ sơ bệnh nhân">
               <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
               <span class="nav-label">Hồ sơ bệnh nhân</span>
-            </router-link>
-            <router-link to="/management/staff/workspace" title="Nhóm & phòng làm việc">
-              <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-              <span class="nav-label">Nhóm & phòng làm việc</span>
             </router-link>
           </template>
         </nav>
@@ -407,10 +399,6 @@
           <router-link to="/management/patients" title="Bệnh nhân & CCCD">
             <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             <span class="nav-label">Bệnh nhân & CCCD</span>
-          </router-link>
-          <router-link to="/management/staff/workspace" title="Phòng làm việc nhân sự">
-            <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-            <span class="nav-label">Phòng làm việc nhân sự</span>
           </router-link>
         </nav>
       </div>
@@ -526,6 +514,46 @@
         </div>
       </form>
     </dialog>
+
+    <!-- Popup thông báo tự động 15 giây cho Phụ tá khi Nha sĩ đăng xuất / giải phóng phòng -->
+    <div
+      v-if="assistantReleaseNoticeOpen"
+      class="workspace-release-backdrop"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="assistant-release-title"
+    >
+      <div class="workspace-release-modal">
+        <div class="workspace-release-head">
+          <div class="workspace-release-title-wrap">
+            <span class="workspace-release-icon" aria-hidden="true">🔔</span>
+            <div>
+              <h2 id="assistant-release-title">Phòng điều trị đã được giải phóng</h2>
+              <p class="workspace-release-timer">Tự động đóng sau <strong>{{ assistantReleaseSecondsLeft }} giây</strong></p>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="dentist-room-close"
+            aria-label="Đóng thông báo"
+            @click="closeAssistantReleaseNotice"
+          >✕</button>
+        </div>
+        <p class="workspace-release-body">
+          Nha sĩ <strong>{{ assistantReleaseDentistName || 'đang phụ trách' }}</strong>
+          <template v-if="assistantReleaseRoomName"> (<strong>{{ assistantReleaseRoomName }}</strong>)</template>
+          đã đăng xuất hoặc giải phóng phòng điều trị. Hệ thống đã chuyển bạn sang trạng thái
+          <strong>Không hỗ trợ nha sĩ</strong> và tạm ẩn mục <strong>Đo sinh hiệu &amp; Tiền khám</strong>.
+        </p>
+        <div class="workspace-release-progress" aria-hidden="true">
+          <div class="workspace-release-bar" :style="{ width: `${Math.max(0, Math.min(100, (assistantReleaseSecondsLeft / 15) * 100))}%` }"></div>
+        </div>
+        <div class="workspace-release-actions">
+          <button type="button" class="dentist-room-cancel" @click="closeAssistantReleaseNotice">Đóng ngay</button>
+          <button type="button" class="dentist-room-confirm" @click="switchDentistFromReleaseNotice">Chọn nha sĩ hỗ trợ khác</button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -555,6 +583,55 @@ const isStaff = computed(() => {
 const isAdmin = computed(() => authStore.role === 'ADMIN');
 const isPatient = computed(() => authStore.role === 'PATIENT');
 const isPortalRoute = computed(() => route.path.startsWith('/patient/') || route.path.startsWith('/management/'));
+
+const STAFF_FEATURE_TITLES: Record<string, string> = {
+  '/management/queue/today': 'Hàng Đợi Hôm Nay',
+  '/management/queue/check-in': 'Tiếp Đón & Check-In Tại Quầy',
+  '/management/appointments': 'Quản Lý Lịch Hẹn & Tiếp Nhận Khám',
+  '/management/invoices': 'Tra Cứu & Thu Hóa Đơn Điều Trị',
+  '/management/patients': 'Hồ Sơ Bệnh Nhân',
+  '/management/clinical/diagnosis': 'Khám Bệnh & Chẩn Đoán Lâm Sàng',
+  '/management/clinical/pre-exam': 'Đo Sinh Hiệu & Tiền Khám',
+  '/management/staff/workspace': 'Phòng Làm Việc Nha Sĩ & Phụ Tá',
+  '/management/inventory/receipts': 'Tồn Kho & Phiếu Nhập Vật Tư',
+  '/management/inventory/issues': 'Vật Tư Tiêu Hao Theo Ca Khám',
+  '/management/admin/staff': 'Tài Khoản Nhân Viên',
+  '/management/admin/chairs': 'Phòng Điều Trị & Trạng Thái',
+  '/management/admin/services': 'Dịch Vụ & Bảng Giá Điều Trị',
+  '/management/admin/medicines': 'Thuốc & Kho Dược Phẩm',
+  '/management/admin/medical-supplies': 'Danh Mục Vật Tư Tiêu Hao',
+  '/management/admin/diagnoses': 'Danh Mục Chẩn Đoán & Bệnh Lý',
+  '/management/admin/scheduling-settings': 'Giờ Làm Việc Phòng Khám',
+  '/management/admin/clinic-print-settings': 'Thông Tin Phòng Khám Trên Bản In',
+  '/management/admin/reports/revenue': 'Báo Cáo Doanh Thu & Dòng Tiền',
+  '/management/admin/audit-logs': 'Nhật Ký Kiểm Toán & Thao Tác',
+  '/management/profile': 'Hồ Sơ Cá Nhân & Bảo Mật'
+};
+
+const currentStaffFeatureTitle = computed(() => {
+  const path = route.path;
+  if (path === '/management/dashboard' || path === '/dashboard') {
+    switch (authStore.role) {
+      case 'ADMIN':
+        return 'Tổng Quan Điều Hành Phòng Khám';
+      case 'RECEPTIONIST':
+        return 'Bàn Làm Việc Tiếp Đón & Thu Ngân';
+      case 'DENTIST':
+        return 'Bảng Điều Khiển Lâm Sàng Nha Sĩ';
+      case 'ASSISTANT':
+        return 'Điều Phối Phòng Ghế & Kho Vật Tư';
+      default:
+        return 'Bảng Điều Khiển Tổng Quan';
+    }
+  }
+  if (STAFF_FEATURE_TITLES[path]) return STAFF_FEATURE_TITLES[path];
+  if (/^\/management\/patients\/\d+/.test(path)) return 'Chi Tiết Hồ Sơ Bệnh Nhân';
+  if (/^\/management\/clinical\/visits\/\d+\/fdi/.test(path)) return 'Sơ Đồ Răng FDI & Chỉ Định Dịch Vụ';
+  if (/^\/management\/clinical\/visits\/\d+\/prescription/.test(path)) return 'Kê Đơn & Giao Thuốc';
+  if (/^\/management\/clinical\/visits\/\d+\/invoice-draft/.test(path)) return 'Hóa Đơn Viện Phí';
+  if (/^\/management\/clinical\/visits\/\d+\/images/.test(path)) return 'Tra Cứu Ảnh Theo Răng';
+  return authStore.user?.roleName || 'Khu Quản Lý';
+});
 
 const menuOpen = ref(false);
 const leftNavCollapsed = ref(false);
@@ -611,6 +688,11 @@ const removeOnError = router.onError(() => {
 const isDentist = computed(() => authStore.role === 'DENTIST');
 const isWorkspaceRole = computed(() => isDentist.value || authStore.role === 'ASSISTANT');
 const staffWorkspace = ref<WorkspaceSnapshot | null>(null);
+const assistantReleaseNoticeOpen = ref(false);
+const assistantReleaseSecondsLeft = ref(0);
+const assistantReleaseDentistName = ref('');
+const assistantReleaseRoomName = ref('');
+let assistantReleaseTimer: ReturnType<typeof setInterval> | undefined;
 const workspaceOptions = ref<WorkspaceOptions | null>(null);
 const workspaceDialog = ref<HTMLDialogElement | null>(null);
 const showWorkspaceModal = ref(false);
@@ -746,6 +828,35 @@ function closeWorkspaceModal() {
   showWorkspaceModal.value = false;
 }
 
+function closeAssistantReleaseNotice() {
+  if (assistantReleaseTimer !== undefined) {
+    clearInterval(assistantReleaseTimer);
+    assistantReleaseTimer = undefined;
+  }
+  assistantReleaseNoticeOpen.value = false;
+  assistantReleaseSecondsLeft.value = 0;
+}
+
+function showAssistantReleaseNotice(dentistName?: string | null, roomName?: string | null) {
+  closeAssistantReleaseNotice();
+  assistantReleaseDentistName.value = dentistName?.trim() || '';
+  assistantReleaseRoomName.value = roomName?.trim() || '';
+  assistantReleaseSecondsLeft.value = 15;
+  assistantReleaseNoticeOpen.value = true;
+  assistantReleaseTimer = setInterval(() => {
+    if (assistantReleaseSecondsLeft.value <= 1) {
+      closeAssistantReleaseNotice();
+      return;
+    }
+    assistantReleaseSecondsLeft.value -= 1;
+  }, 1000);
+}
+
+function switchDentistFromReleaseNotice() {
+  closeAssistantReleaseNotice();
+  openWorkspaceModal();
+}
+
 async function confirmWorkspace() {
   const userId = authStore.user?.userId;
   const snapshot = staffWorkspace.value;
@@ -766,6 +877,7 @@ async function confirmWorkspace() {
     if (updated.userId !== userId || updated.roleCode !== authStore.role) throw new Error('Invalid workspace');
     staffWorkspace.value = updated;
     showWorkspaceModal.value = false;
+    closeAssistantReleaseNotice();
     window.dispatchEvent(new CustomEvent(WORKSPACE_UPDATED_EVENT, { detail: updated }));
   } catch (err: unknown) {
     if (request !== workspaceRequest) return;
@@ -804,10 +916,18 @@ async function refreshAssistantWorkspace() {
       const previous = staffWorkspace.value;
       const updated = await workspacesService.get(userId);
       if (!canApply() || staffWorkspace.value !== previous || updated.userId !== userId || updated.roleCode !== 'ASSISTANT') return;
+
+      const lostDentistSupport = Boolean(previous?.workingDentistId)
+        && !updated.workingDentistId && updated.hasConfirmedToday;
+
       if (previous?.version !== updated.version || previous?.roomName !== updated.roomName
         || previous?.dentistName !== updated.dentistName || previous?.isLocationUsable !== updated.isLocationUsable
         || previous?.workingDentistId !== updated.workingDentistId || previous?.hasConfirmedToday !== updated.hasConfirmedToday) {
+        staffWorkspace.value = updated;
         window.dispatchEvent(new CustomEvent(WORKSPACE_UPDATED_EVENT, { detail: updated }));
+        if (lostDentistSupport) {
+          showAssistantReleaseNotice(previous?.dentistName, previous?.roomName);
+        }
       }
     }
   } catch {
@@ -852,6 +972,7 @@ watch(() => [authStore.token, authStore.role, authStore.user?.userId, isPortalRo
   workspaceLoading.value = false;
   workspaceSaving.value = false;
   showWorkspaceModal.value = false;
+  closeAssistantReleaseNotice();
   if (!authStore.isAuthenticated) {
     menuOpen.value = false;
     promptedWorkspaceToken = null;
@@ -871,13 +992,14 @@ onMounted(() => {
   document.addEventListener('keydown', onKeydown);
   window.addEventListener('resize', onResize);
   window.addEventListener(WORKSPACE_UPDATED_EVENT, onWorkspaceUpdatedEvent);
-  assistantWorkspaceTimer = setInterval(refreshAssistantWorkspace, 15000);
+  assistantWorkspaceTimer = setInterval(refreshAssistantWorkspace, 3000);
   if (window.innerWidth < 1200) rightNavCollapsed.value = true;
 });
 
 onBeforeUnmount(() => {
   workspaceRequest++;
   clearInterval(assistantWorkspaceTimer);
+  closeAssistantReleaseNotice();
   clearTransitionTimers();
   removeBeforeEach();
   removeAfterEach();
@@ -942,9 +1064,19 @@ async function handleLogout() {
   line-height: 1.2;
 }
 
+.staff-role-pill {
+  font-size: 0.8rem;
+  font-weight: 800;
+  padding: 0.25rem 0.72rem;
+  border-radius: 8px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
 .staff-role-pill--admin {
   background: #fef3c7;
   color: #b45309;
+  border-color: #fde68a;
 }
 
 .staff-avatar-circle {
@@ -969,7 +1101,7 @@ async function handleLogout() {
 }
 
 .patient-topbar-inner {
-  max-width: 1400px;
+  max-width: 1460px;
   min-height: 68px;
   margin: 0 auto;
   padding: 0 1.5rem;
@@ -1436,8 +1568,8 @@ async function handleLogout() {
 }
 
 .main-content--patient {
-  max-width: 1300px;
-  padding: 1.75rem 1.5rem;
+  max-width: 1460px;
+  padding: 1.15rem 1.5rem 2rem;
 }
 
 .main-content--with-dual-sidebar {
@@ -1918,6 +2050,89 @@ async function handleLogout() {
 .dentist-room-cancel:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.workspace-release-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.workspace-release-modal {
+  width: min(500px, 100%);
+  background: #ffffff;
+  border: 1px solid #fed7aa;
+  border-radius: 16px;
+  box-shadow: 0 24px 48px rgba(15, 45, 89, 0.25);
+  padding: 1.25rem 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.workspace-release-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.workspace-release-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.workspace-release-icon {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.workspace-release-head h2 {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: #9a3412;
+}
+
+.workspace-release-timer {
+  margin: 0.15rem 0 0;
+  font-size: 0.8rem;
+  color: #64748b;
+}
+
+.workspace-release-body {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: #1e293b;
+}
+
+.workspace-release-progress {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: #ffedd5;
+  overflow: hidden;
+}
+
+.workspace-release-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #ea580c, #f59e0b);
+  transition: width 0.95s linear;
+}
+
+.workspace-release-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  flex-wrap: wrap;
 }
 
 @media (max-width: 640px) {

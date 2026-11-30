@@ -19,32 +19,30 @@
 
     <!-- ==================== STAFF & ADMIN MODERN ROLE DASHBOARD ==================== -->
     <div v-else class="executive-overview">
-      <!-- 1. Actor-Themed Hero Header -->
-      <header class="actor-hero" :class="'actor-hero--' + roleSlug">
-        <div class="hero-left">
-          <div class="hero-badges">
-            <span class="role-pill">{{ actorMeta.badge }}</span>
-            <span class="sync-status">
-              <span class="pulse-dot"></span>
-              Dữ liệu trực tiếp
-            </span>
-          </div>
-          <h1 class="hero-title">{{ actorMeta.title }}</h1>
-          <p class="hero-subtitle">
-            Xin chào <strong>{{ authStore.user?.fullName }}</strong> · {{ currentDateFormatted }} · Phiên #{{ authStore.user?.userId }}
-          </p>
+      <!-- 1. Role-Specific Quick Action Bar -->
+      <section class="quick-bar" aria-label="Thao tác nhanh theo vai trò">
+        <div class="quick-bar-head">
+          <strong>Lối tắt nghiệp vụ · {{ authStore.user?.fullName || authStore.user?.roleName || authStore.role }}</strong>
+          <small>
+            <span class="live-inline"><span class="pulse-dot"></span> Dữ liệu trực tiếp</span> · {{ currentDateFormatted }} · {{ actorMeta.quickHint }}
+          </small>
         </div>
-
-        <div class="hero-actions">
-          <button class="btn-hero" :disabled="loadingData" @click="refreshAllData" title="Cập nhật số liệu mới">
+        <div class="quick-bar-actions">
+          <RouterLink
+            v-for="act in roleQuickActions"
+            :key="act.to"
+            class="quick-pill"
+            :class="{ 'quick-pill--primary': act.primary }"
+            :to="act.to"
+          >
+            {{ act.label }}
+          </RouterLink>
+          <button type="button" class="quick-pill quick-pill--refresh" :disabled="loadingData" title="Cập nhật số liệu mới" @click="refreshAllData">
             <span :class="{ 'spin-icon': loadingData }">↻</span>
             <span>{{ loadingData ? 'Đang đồng bộ...' : 'Làm mới số liệu' }}</span>
           </button>
-          <RouterLink class="btn-hero btn-hero--ghost" to="/management/profile">
-            Hồ sơ cá nhân
-          </RouterLink>
         </div>
-      </header>
+      </section>
 
       <!-- 2. Role-Specific 4-Card KPI Strip -->
       <section class="kpi-grid" aria-label="Chỉ số tổng quan theo vai trò">
@@ -60,25 +58,6 @@
           </div>
           <div class="kpi-value">{{ kpi.value }}</div>
           <div class="kpi-foot">{{ kpi.foot }}</div>
-        </div>
-      </section>
-
-      <!-- 3. Role-Specific Quick Action Bar -->
-      <section class="quick-bar" aria-label="Thao tác nhanh theo vai trò">
-        <div class="quick-bar-head">
-          <strong>Lối tắt nghiệp vụ · {{ authStore.user?.roleName || authStore.role }}</strong>
-          <small>{{ actorMeta.quickHint }}</small>
-        </div>
-        <div class="quick-bar-actions">
-          <RouterLink
-            v-for="act in roleQuickActions"
-            :key="act.to"
-            class="quick-pill"
-            :class="{ 'quick-pill--primary': act.primary }"
-            :to="act.to"
-          >
-            {{ act.label }}
-          </RouterLink>
         </div>
       </section>
 
@@ -395,7 +374,6 @@ const assistantWorkspaceLabel = computed(() => myWorkspace.value?.dentistName
   || (myWorkspace.value?.hasConfirmedToday ? 'Không hỗ trợ nha sĩ' : 'Chưa chọn nha sĩ hỗ trợ'));
 
 const isStaff = computed(() => ['ADMIN', 'RECEPTIONIST', 'DENTIST', 'ASSISTANT'].includes(authStore.role));
-const roleSlug = computed(() => (authStore.role || 'staff').toLowerCase());
 
 const waitingQueueCount = computed(() => queueItems.value.filter(q => q.status === 1 || q.status === 6).length);
 const inConsultationCount = computed(() => queueItems.value.filter(q => q.status === 2).length);
@@ -496,7 +474,6 @@ const roleQuickActions = computed(() => {
     case 'DENTIST':
       return [
         { label: 'Khám & Chẩn đoán FDI', to: '/management/clinical/diagnosis', primary: true },
-        { label: 'Chọn phòng làm việc', to: '/management/staff/workspace' },
         { label: 'Hàng đợi hôm nay', to: '/management/queue/today' },
         { label: 'Hồ sơ bệnh nhân', to: '/management/patients' },
         { label: 'Xem tồn vật tư', to: '/management/inventory/receipts' }
@@ -505,7 +482,6 @@ const roleQuickActions = computed(() => {
       return [
         { label: 'Xác nhận tiêu hao theo ca', to: '/management/inventory/issues', primary: true },
         { label: 'Nhập kho vật tư', to: '/management/inventory/receipts' },
-        { label: 'Nhóm & phòng làm việc', to: '/management/staff/workspace' },
         { label: 'Hàng đợi hôm nay', to: '/management/queue/today' }
       ];
     default:
@@ -733,49 +709,8 @@ onBeforeUnmount(() => {
 
 .executive-overview { display: flex; flex-direction: column; gap: 1.25rem; }
 
-/* 1. Actor Hero */
-.actor-hero {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 1.25rem;
-  padding: 1.5rem 1.75rem;
-  border-radius: 18px;
-  color: #ffffff;
-  box-shadow: 0 12px 28px rgba(15, 45, 89, 0.14);
-}
-.actor-hero--admin { background: linear-gradient(135deg, #0f2d59 0%, #1d4ed8 100%); }
-.actor-hero--receptionist { background: linear-gradient(135deg, #0f2d59 0%, #0284c7 100%); }
-.actor-hero--dentist { background: linear-gradient(135deg, #0e3a4c 0%, #0d9488 100%); }
-.actor-hero--assistant { background: linear-gradient(135deg, #1e3a5f 0%, #0f766e 100%); }
-
-.hero-badges { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
-.role-pill {
-  padding: 0.25rem 0.75rem;
-  border-radius: 999px;
-  font-size: 0.74rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  background: rgba(255, 255, 255, 0.18);
-  border: 1px solid rgba(255, 255, 255, 0.35);
-}
-.sync-status { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.76rem; font-weight: 600; color: #e2e8f0; }
-.pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.25); }
-.hero-title { margin: 0 0 0.25rem; font-size: clamp(1.3rem, 2.5vw, 1.7rem); font-weight: 850; color: #fde047; letter-spacing: -0.015em; }
-.hero-subtitle { margin: 0; font-size: 0.88rem; color: #e2e8f0; }
-.hero-actions { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
-.btn-hero {
-  display: inline-flex; align-items: center; gap: 0.45rem;
-  padding: 0.58rem 1rem; border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: #ffffff; color: #0f2d59;
-  font: inherit; font-size: 0.84rem; font-weight: 750;
-  text-decoration: none; cursor: pointer; transition: all 0.15s ease;
-}
-.btn-hero:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 14px rgba(0, 0, 0, 0.12); }
-.btn-hero--ghost { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
+.live-inline { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 700; color: #0f766e; }
+.pulse-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.22); }
 .spin-icon { display: inline-block; animation: spin 0.9s linear infinite; }
 
 /* 2. KPI Strip */
@@ -819,6 +754,9 @@ onBeforeUnmount(() => {
 .quick-pill:hover { background: #e8f4fd; border-color: #1857b6; }
 .quick-pill--primary { background: #1857b6; border-color: #1857b6; color: #ffffff; }
 .quick-pill--primary:hover { background: #134898; }
+.quick-pill--refresh { display: inline-flex; align-items: center; gap: 0.35rem; font-family: inherit; cursor: pointer; background: #ffffff; color: #0369a1; border-color: #bae6fd; }
+.quick-pill--refresh:hover:not(:disabled) { background: #e0f2fe; border-color: #0284c7; }
+.quick-pill--refresh:disabled { opacity: 0.6; cursor: not-allowed; }
 
 /* 4. Panels & Workspace Grid */
 .workspace-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
@@ -918,6 +856,5 @@ onBeforeUnmount(() => {
 
 @media (max-width: 640px) {
   .kpi-grid { grid-template-columns: 1fr; }
-  .actor-hero { padding: 1.2rem; }
 }
 </style>

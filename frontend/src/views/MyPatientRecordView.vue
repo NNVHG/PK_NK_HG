@@ -38,39 +38,57 @@
 
     <!-- Khối thông tin hồ sơ bệnh nhân chính -->
     <div v-else class="content-wrapper">
-      <div class="panel patient-card">
-        <div class="patient-card-header">
-          <div class="patient-avatar">
-            <span>{{ patient.fullName.charAt(0).toUpperCase() }}</span>
-          </div>
-          <div class="patient-main-info">
-            <div class="title-row">
-              <h2 class="patient-name">{{ patient.fullName }}</h2>
-              <span class="status-pill status-pill--active">Đang hoạt động</span>
+      <div class="record-sidebar">
+        <div class="panel patient-card">
+          <div class="patient-card-header">
+            <div class="patient-avatar">
+              <span>{{ patient.fullName.charAt(0).toUpperCase() }}</span>
             </div>
-            <div class="patient-badges">
-              <span class="code-badge">Mã BN: {{ patient.patientCode }}</span>
-              <span v-if="patient.phone" class="meta-badge">📞 {{ patient.phone }}</span>
-              <span v-if="patient.gender" class="meta-badge">Giới tính: {{ genderLabel(patient.gender) }}</span>
+            <div class="patient-main-info">
+              <div class="title-row">
+                <h2 class="patient-name">{{ patient.fullName }}</h2>
+                <span class="status-pill status-pill--active">Đang hoạt động</span>
+              </div>
+              <div class="patient-badges">
+                <span class="code-badge">Mã BN: {{ patient.patientCode }}</span>
+                <span v-if="patient.phone" class="meta-badge">📞 {{ patient.phone }}</span>
+                <span v-if="patient.gender" class="meta-badge">Giới tính: {{ genderLabel(patient.gender) }}</span>
+              </div>
             </div>
           </div>
+
+          <div class="patient-card-actions">
+            <RouterLink
+              class="button button-primary"
+              :to="{ name: 'patient-portal-patient-detail', params: { id: patient.patientId } }"
+            >
+              <span>Xem lịch sử khám, đơn thuốc & hình ảnh</span>
+              <span aria-hidden="true">→</span>
+            </RouterLink>
+            <RouterLink class="button button-outline" to="/patient/appointments">
+              <span>📅 Đặt lịch khám mới</span>
+            </RouterLink>
+          </div>
+
+          <!-- Danh sách người được giám hộ (DL-353, DL-358) -->
+          <PatientWardsPanel />
         </div>
 
-        <div class="patient-card-actions">
-          <RouterLink
-            class="button button-primary"
-            :to="{ name: 'patient-portal-patient-detail', params: { id: patient.patientId } }"
-          >
-            <span>Xem lịch sử khám, đơn thuốc & hình ảnh</span>
-            <span aria-hidden="true">→</span>
-          </RouterLink>
-          <RouterLink class="button button-outline" to="/patient/appointments">
-            <span>📅 Đặt lịch khám mới</span>
-          </RouterLink>
-        </div>
-
-        <!-- Danh sách người được giám hộ (DL-353, DL-358) -->
-        <PatientWardsPanel />
+        <!-- Quick Guidance Box -->
+        <aside class="panel guide-card" aria-label="Lưu ý bệnh nhân">
+          <div class="guide-header">
+            <span class="guide-icon">🛡️</span>
+            <div>
+              <h3>An toàn trong điều trị</h3>
+              <p>Quy trình khám chuyên nghiệp tại Hoàng Gia</p>
+            </div>
+          </div>
+          <ul class="guide-list">
+            <li><strong>Hồ sơ sơ đồ răng FDI:</strong> Toàn bộ chẩn đoán bệnh lý răng và hình ảnh X-quang được lưu vết trọn đời trên hệ thống.</li>
+            <li><strong>Cảnh báo an toàn:</strong> Tiền sử bệnh nền (tim mạch, dị ứng thuốc tê) và huyết áp được kiểm tra nghiêm ngặt trước thủ thuật.</li>
+            <li><strong>Minh bạch chi phí:</strong> Mọi khoản thanh toán đều có hóa đơn điện tử và theo dõi đợt trả rõ ràng.</li>
+          </ul>
+        </aside>
       </div>
 
       <!-- Tóm tắt sức khỏe: mỗi khối tải độc lập, một khối lỗi không làm hỏng cả trang -->
@@ -171,22 +189,6 @@
           </article>
         </div>
       </section>
-
-      <!-- Quick Guidance Box -->
-      <aside class="panel guide-card" aria-label="Lưu ý bệnh nhân">
-        <div class="guide-header">
-          <span class="guide-icon">🛡️</span>
-          <div>
-            <h3>An toàn trong điều trị</h3>
-            <p>Quy trình khám chuyên nghiệp tại Hoàng Gia</p>
-          </div>
-        </div>
-        <ul class="guide-list">
-          <li><strong>Hồ sơ sơ đồ răng FDI:</strong> Toàn bộ chẩn đoán bệnh lý răng và hình ảnh X-quang được lưu vết trọn đời trên hệ thống.</li>
-          <li><strong>Cảnh báo an toàn:</strong> Tiền sử bệnh nền (tim mạch, dị ứng thuốc tê) và huyết áp được kiểm tra nghiêm ngặt trước thủ thuật.</li>
-          <li><strong>Minh bạch chi phí:</strong> Mọi khoản thanh toán đều có hóa đơn điện tử và theo dõi đợt trả rõ ràng.</li>
-        </ul>
-      </aside>
     </div>
   </main>
 </template>
@@ -298,25 +300,26 @@ onUnmounted(() => { revision++; patient.value = null; error.value = ''; });
 </script>
 <style scoped>
 .page-container {
-  max-width: 960px;
+  width: 100%;
+  max-width: 1440px;
   margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
+  padding: 0.25rem 0 1.75rem;
   color: #1e293b;
   display: flex;
   flex-direction: column;
-  gap: 1.25rem;
+  gap: 1rem;
 }
 
 .page-header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   flex-wrap: wrap;
   gap: 1rem;
 }
 
 .eyebrow {
-  margin: 0 0 0.25rem;
+  margin: 0 0 0.2rem;
   color: #0284c7;
   font-size: 0.75rem;
   font-weight: 800;
@@ -325,7 +328,7 @@ onUnmounted(() => { revision++; patient.value = null; error.value = ''; });
 }
 
 h1 {
-  font-size: 1.65rem;
+  font-size: 1.55rem;
   font-weight: 850;
   color: #0f2d59;
   margin: 0;
@@ -333,9 +336,9 @@ h1 {
 }
 
 .subtitle {
-  margin: 0.35rem 0 0;
+  margin: 0.25rem 0 0;
   color: #64748b;
-  font-size: 0.885rem;
+  font-size: 0.875rem;
   line-height: 1.45;
 }
 
@@ -349,25 +352,35 @@ h1 {
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   box-shadow: 0 2px 6px rgba(15, 45, 89, 0.03);
-  padding: 1.5rem;
+  padding: 1.15rem 1.25rem;
 }
 
 .content-wrapper {
   display: grid;
-  gap: 1.5rem;
+  grid-template-columns: 390px minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.record-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  position: sticky;
+  top: 84px;
 }
 
 /* Patient Card */
 .patient-card-header {
   display: flex;
   align-items: center;
-  gap: 1.25rem;
-  margin-bottom: 1.5rem;
+  gap: 1rem;
+  margin-bottom: 1.1rem;
 }
 
 .patient-avatar {
-  width: 56px;
-  height: 56px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   background: #0284c7;
   color: #ffffff;
@@ -375,7 +388,7 @@ h1 {
   align-items: center;
   justify-content: center;
   font-weight: 850;
-  font-size: 1.5rem;
+  font-size: 1.35rem;
   box-shadow: 0 2px 8px rgba(2, 132, 199, 0.25);
   flex-shrink: 0;
 }
@@ -390,13 +403,13 @@ h1 {
 .title-row {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.55rem;
   flex-wrap: wrap;
 }
 
 .patient-name {
   margin: 0;
-  font-size: 1.35rem;
+  font-size: 1.22rem;
   font-weight: 850;
   color: #0f2d59;
 }
@@ -417,7 +430,7 @@ h1 {
 .patient-badges {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.45rem;
   flex-wrap: wrap;
 }
 
@@ -443,8 +456,28 @@ h1 {
 
 .patient-card-actions {
   display: flex;
-  gap: 0.75rem;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.patient-card-actions .button {
+  width: 100%;
+}
+
+@media (max-width: 1080px) {
+  .content-wrapper {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .record-sidebar {
+    position: static;
+  }
+  .patient-card-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .patient-card-actions .button {
+    width: auto;
+  }
 }
 
 /* Guide Card */

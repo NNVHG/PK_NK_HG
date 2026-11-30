@@ -35,7 +35,40 @@ watch(() => props.image.id, () => { release(); if (visible) void load(); });
 onUnmounted(() => { active = false; observer?.disconnect(); });
 </script>
 <style scoped>
-.image-thumbnail button { width: 160px; height: 160px; max-width: 100%; padding: 0; border: 1px solid #cbd5e1; border-radius: .5rem; overflow: hidden; font: inherit; }
-img { width: 100%; height: 100%; object-fit: cover; }
-p { font-size: .875rem; }
+.image-thumbnail {
+  width: 100%;
+}
+
+.image-thumbnail button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 195px;
+  padding: 0;
+  border: none;
+  background: #0f172a;
+  color: #e2e8f0;
+  overflow: hidden;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.25s ease;
+}
+
+.image-thumbnail button:hover img {
+  transform: scale(1.03);
+}
+
+p {
+  margin: 0.35rem 0.5rem;
+  font-size: 0.82rem;
+  color: #b91c1c;
+}
 </style>
