@@ -242,7 +242,7 @@ onUnmounted(resetSession);
 </script>
 
 <style scoped>
-.chair-status { max-width: 1100px; margin: 0 auto; padding: 1.5rem; box-sizing: border-box; }
+.chair-status { width: 100%; max-width: none; margin: 0; padding: 0; box-sizing: border-box; }
 .header-banner { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.25rem; }
 .header-icon { font-size: 2.25rem; background: #e0f2fe; width: 3.5rem; height: 3.5rem; display: flex; align-items: center; justify-content: center; border-radius: 12px; }
 .header-banner h1 { margin: 0; font-size: 1.6rem; color: #0f172a; font-weight: 700; }
@@ -301,7 +301,7 @@ input, select { height: 44px; padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1
 .confirmation-label { display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.85rem; color: #334155; }
 .editor-actions { display: flex; gap: 0.75rem; justify-content: flex-end; }
 @media (max-width: 640px) {
-  .chair-status { padding: 1rem; }
+  .chair-status { padding: 0; }
   .filters-card { flex-direction: column; align-items: stretch; }
   .btn { width: 100%; }
   .chairs-grid { grid-template-columns: 1fr; }

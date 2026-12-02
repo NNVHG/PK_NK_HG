@@ -20,6 +20,12 @@ export interface AppointmentResponse {
   patientDateOfBirth?: string | null;
   isChildPatient?: boolean;
   missingGuardianAccount?: boolean;
+  source?: string;
+  hasPatientProfile?: boolean;
+  hasPatientAccount?: boolean;
+  patientGender?: string | null;
+  patientEmail?: string | null;
+  patientCitizenIdMasked?: string | null;
 }
 
 export interface CreateAppointmentPayload {

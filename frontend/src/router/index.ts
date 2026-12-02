@@ -3,7 +3,7 @@ import { useAuthStore } from '@/stores/auth';
 
 const legacyDestinations: Record<string, string> = {
   'my-patient-record': 'patient-portal-my-record',
-  'booking-request-review': 'management-appointments',
+  'booking-request-review': 'management-queue-check-in',
   'medicine-stock': 'management-medicine-stock',
   'chair-status': 'management-chair-status',
   'scheduling-settings': 'management-scheduling-settings',
@@ -66,7 +66,7 @@ const router = createRouter({
     { path: '/management/patients', name: 'management-patients', component: () => import('@/views/PatientsView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST', 'DENTIST', 'ASSISTANT'] } },
     { path: '/management/patients/:id(\\d+)', name: 'management-patient-detail', component: () => import('@/views/PatientDetailView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST', 'DENTIST', 'ASSISTANT'] } },
     { path: '/management/appointments', name: 'management-appointments', component: () => import('@/views/AppointmentsManagementView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST'] } },
-    { path: '/management/appointments/requests', redirect: (to) => ({ path: '/management/appointments', query: { ...to.query, tab: 'requests' } }) },
+    { path: '/management/appointments/requests', redirect: '/management/queue/check-in' },
     { path: '/management/appointments/counter', redirect: (to) => ({ path: '/management/appointments', query: { ...to.query, tab: 'counter' } }) },
     { path: '/management/appointments/desk', redirect: (to) => ({ path: '/management/appointments', query: { ...to.query, tab: 'desk' } }) },
     { path: '/management/invoices', name: 'management-invoices', component: () => import('@/views/InvoicesView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST'] } },

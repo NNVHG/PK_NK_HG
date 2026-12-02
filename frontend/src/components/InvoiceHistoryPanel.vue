@@ -556,9 +556,31 @@ onUnmounted(() => { version++; rows.value = []; patientCode.value = ''; keyword.
   gap: 0.45rem;
 }
 
+.invoice-list > :only-child {
+  grid-column: 1 / -1;
+}
+
 @container (min-width: 740px) {
   .history-split {
     grid-template-columns: minmax(17.5rem, 22rem) minmax(0, 1fr);
+    gap: 1.15rem;
+  }
+
+  .filter-dates {
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  }
+}
+
+@container (min-width: 900px) {
+  .invoice-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1025px) {
+  .history-sidebar {
+    position: sticky;
+    top: 84px;
   }
 }
 

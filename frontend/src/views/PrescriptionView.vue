@@ -35,15 +35,22 @@
    </div>
    <div class="header-main">
     <div class="header-titles">
-     <span class="eyebrow">DƯỢC LÂM SÀNG & ĐƠN THUỐC</span>
+     <span class="eyebrow">DƯỢC LÂM SÀNG &amp; ĐƠN THUỐC</span>
      <h1>Đơn thuốc ca khám · Lần khám #{{ visitId }}</h1>
-     <p v-if="context" class="visit-meta-tag">
-      <span>Trạng thái ca: <strong>{{ context.visitStatus }}</strong></span>
-      <span>· Hóa đơn: <strong>{{ context.invoiceCode || 'Chưa có' }}</strong> ({{ context.invoiceStatus || 'Chưa lập' }})</span>
-     </p>
+     <div v-if="context" class="visit-meta-tag">
+      <span class="meta-pill">
+       Trạng thái ca:
+       <strong :class="['meta-status-text', visitStatusClass(context.visitStatus)]">{{ formatVisitStatus(context.visitStatus) }}</strong>
+      </span>
+      <span class="meta-pill">
+       Hóa đơn:
+       <strong>{{ context.invoiceCode || 'Chưa có' }}</strong>
+       <span class="meta-sub-status">({{ formatInvoiceStatus(context.invoiceStatus) }})</span>
+      </span>
+     </div>
     </div>
     <div class="header-actions">
-     <button class="btn btn-secondary" :disabled="busy" @click="load">
+     <button type="button" class="btn btn-secondary" :disabled="busy" @click="load">
       {{ draft.length ? '🔄 Bỏ thay đổi & Tải lại' : '🔄 Tải lại hồ sơ' }}
      </button>
     </div>
@@ -55,20 +62,16 @@
   <div v-if="message" class="alert alert-success" role="status">{{ message }}</div>
 
   <template v-if="context">
-   <div class="prescription-management-strip" v-if="context.prescription && !context.prescription.isCancelled">
-    <PrescriptionPrint :visit-id="visitId" :prescription-id="context.prescription.id" :prescription-version="context.prescription.version" :blocked="busy || needsReview" />
-    <PrescriptionHandover :visit-id="visitId" :prescription-id="context.prescription.id" :prescription-version="context.prescription.version" :blocked="busy || needsReview" @changed="load" />
-    <PrescriptionQr :visit-id="visitId" :prescription-version="context.prescription.version" />
-    <PrescriptionLifecycle :visit-id="visitId" :prescription="context.prescription" :can-cancel="context.canCancel === true" :blocked="busy || needsReview" @changed="load" />
-   </div>
-
    <section v-if="!editable && context.prescription" class="card prescription-view-card" aria-label="Đơn thuốc đã lưu">
     <div class="card-header">
      <div class="code-wrap">
       <span class="badge badge-info">ĐÃ LƯU</span>
       <h2>{{ context.prescription.prescriptionCode }}</h2>
      </div>
-     <span v-if="context.prescription.isCancelled" class="badge badge-danger">ĐÃ HỦY</span>
+     <div class="card-header-badges">
+      <span v-if="context.prescription.isCancelled" class="badge badge-danger">ĐÃ HỦY</span>
+      <span v-else class="badge badge-success">{{ context.prescription.items.length }} loại thuốc</span>
+     </div>
     </div>
     <p v-if="context.prescription.isCancelled" class="alert alert-error">Đơn đã hủy; không dùng để cấp phát hoặc tra cứu QR.</p>
     <div class="diagnosis-box">
@@ -78,22 +81,26 @@
      <table class="prescription-table">
       <thead>
        <tr>
+        <th class="col-stt">#</th>
         <th>Thuốc / Hàm lượng</th>
         <th class="text-center">Số lượng</th>
-        <th class="text-right">Giá chụp</th>
-        <th>Cách dùng & Liều lượng</th>
+        <th class="text-right">Đơn giá</th>
+        <th>Cách dùng &amp; Liều lượng</th>
        </tr>
       </thead>
       <tbody>
-       <tr v-for="line in context.prescription.items" :key="line.id">
+       <tr v-for="(line, idx) in context.prescription.items" :key="line.id">
+        <td class="col-stt">{{ idx + 1 }}</td>
         <td>
          <div class="drug-name">{{ line.medicineName }}</div>
          <div v-if="line.strength" class="drug-strength">{{ line.strength }}</div>
         </td>
-        <td class="text-center font-bold">{{ line.quantity }} {{ line.unit }}</td>
-        <td class="text-right">{{ money(line.unitPrice) }}</td>
+        <td class="text-center">
+         <span class="qty-chip">{{ line.quantity }} {{ line.unit }}</span>
+        </td>
+        <td class="text-right price-cell">{{ money(line.unitPrice) }}</td>
         <td>
-         <div>{{ line.usageInstructions }}</div>
+         <div class="usage-text">{{ line.usageInstructions }}</div>
          <small v-if="line.treatmentDays" class="days-tag">Thời gian: {{ line.treatmentDays }} ngày</small>
         </td>
        </tr>
@@ -108,6 +115,16 @@
 
    <div v-if="!editable" class="info-banner">
     {{ context.prescription ? 'Đơn chỉ đọc với quyền hoặc trạng thái hiện tại.' : 'Chưa có đơn thuốc. Chỉ nha sĩ phụ trách kê đơn khi ca khám cho phép.' }}
+   </div>
+
+   <div class="prescription-management-strip" v-if="context.prescription && !context.prescription.isCancelled">
+    <section class="rx-tool-card" aria-label="In phôi đơn thuốc A5">
+     <h2 class="rx-tool-heading">In &amp; lưu PDF đơn thuốc A5</h2>
+     <PrescriptionPrint :visit-id="visitId" :prescription-id="context.prescription.id" :prescription-version="context.prescription.version" :blocked="busy || needsReview" />
+    </section>
+    <PrescriptionHandover :visit-id="visitId" :prescription-id="context.prescription.id" :prescription-version="context.prescription.version" :blocked="busy || needsReview" @changed="load" />
+    <PrescriptionQr :visit-id="visitId" :prescription-version="context.prescription.version" />
+    <PrescriptionLifecycle :visit-id="visitId" :prescription="context.prescription" :can-cancel="context.canCancel === true" :blocked="busy || needsReview" @changed="load" />
    </div>
    <template v-if="editable">
     <PrescriptionStockNotice :visit-id="visitId" :items="draft.map(d => ({ medicineId: d.medicineId, quantity: Number(d.quantity), unit: d.unit }))" />
@@ -286,8 +303,26 @@ const queueEntryIdParam = computed(() => {
   const raw = route.query?.queueEntryId;
   return typeof raw === 'string' && /^\d+$/.test(raw) ? raw : null;
 });
-const visitNavQuery = computed(() => queueEntryIdParam.value ? { queueEntryId: queueEntryIdParam.value } : undefined);
+const returnTimelinePatientId = computed(() => {
+  if (route.query?.returnTo !== 'timeline') return null;
+  const raw = route.query?.patientId;
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) return null;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 2147483647 ? String(parsed) : null;
+});
+const visitNavQuery = computed(() => {
+  const query: Record<string, string> = {};
+  if (queueEntryIdParam.value) query.queueEntryId = queueEntryIdParam.value;
+  if (returnTimelinePatientId.value) {
+    query.returnTo = 'timeline';
+    query.patientId = returnTimelinePatientId.value;
+  }
+  return Object.keys(query).length ? query : undefined;
+});
 const clinicalBackLocation = computed(() => {
+  if (returnTimelinePatientId.value) {
+    return { path: `${portalPrefix.value}/patients/${returnTimelinePatientId.value}`, query: { tab: 'timeline' } };
+  }
   if (['ADMIN', 'DENTIST'].includes(auth.role)) {
     return queueEntryIdParam.value && visitId.value > 0
       ? { path: '/management/clinical/diagnosis', query: { queueEntryId: queueEntryIdParam.value, visitId: String(visitId.value) } }
@@ -297,6 +332,7 @@ const clinicalBackLocation = computed(() => {
   return '/management/queue/today';
 });
 const clinicalBackLabel = computed(() => {
+  if (returnTimelinePatientId.value) return '← Quay lại Lịch sử khám';
   if (['ADMIN', 'DENTIST'].includes(auth.role)) return '← Quay lại khám bệnh';
   if (auth.role === 'PATIENT') return '← Hồ sơ của tôi';
   return '← Hàng đợi hôm nay';
@@ -399,6 +435,16 @@ async function save() {
  finally { if (alive(ticket, actor)) busy.value = false; }
 }
 function money(value: string) { try { return BigInt(value).toLocaleString('vi-VN') + ' ₫'; } catch { return '—'; } }
+const visitStatuses: Record<string, string> = { Created: 'Đã tạo', InProgress: 'Đang khám', Completed: 'Hoàn thành', Cancelled: 'Đã hủy', Correcting: 'Đang đính chính' };
+const invoiceStatuses: Record<string, string> = { Draft: 'Nháp', Pending: 'Chờ thanh toán', Unpaid: 'Chờ thanh toán', PendingPayment: 'Chờ thanh toán', PartiallyPaid: 'Thanh toán một phần', Partial: 'Thanh toán một phần', Paid: 'Đã thanh toán', Cancelled: 'Đã hủy', Canceled: 'Đã hủy', PartiallyRefunded: 'Đã hoàn một phần', Refunded: 'Đã hoàn toàn bộ' };
+function formatVisitStatus(status: string | null | undefined) { return status ? (visitStatuses[status] ?? status) : 'Chưa rõ'; }
+function formatInvoiceStatus(status: string | null | undefined) { return status ? (invoiceStatuses[status] ?? status) : 'Chưa lập'; }
+function visitStatusClass(status: string | null | undefined) {
+  if (status === 'Completed') return 'status-completed';
+  if (status === 'Cancelled') return 'status-cancelled';
+  if (status === 'Correcting') return 'status-correcting';
+  return 'status-active';
+}
 function lineTotal(line: DraftLine) { return /^[0-9]+$/.test(String(line.quantity)) ? money(String(BigInt(line.unitPrice) * BigInt(line.quantity))) : '—'; }
 function drugName(id: number) { return draft.value.find(d => d.medicineId === id)?.name ?? `#${id}`; }
 watch(identity, () => { generation++; searchVersion++; busy.value = false; error.value = ''; message.value = ''; needsReview.value = true; clear(); if (!disposed) void load(); });
@@ -406,9 +452,12 @@ onMounted(() => load()); onUnmounted(() => { disposed = true; generation++; sear
 </script>
 <style scoped>
 .rx-page {
-  max-width: 980px;
-  margin: 1.5rem auto;
-  padding: 1.5rem;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 1.25rem 1.5rem;
+  border-radius: 14px;
+  box-sizing: border-box;
   background: #f8fafc;
   color: #1e293b;
   font-family: inherit;
@@ -487,46 +536,82 @@ h1 {
 }
 
 .visit-meta-tag {
-  font-size: 0.9rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.35rem 0 0;
+}
+
+.meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.72rem;
+  border-radius: 99px;
+  background: #ffffff;
+  border: 1px solid #dbe7f2;
+  color: #475569;
+  font-size: 0.84rem;
+}
+
+.meta-pill strong {
+  color: #0f2d59;
+}
+
+.meta-status-text.status-completed { color: #166534; }
+.meta-status-text.status-cancelled { color: #b91c1c; }
+.meta-status-text.status-correcting { color: #b45309; }
+.meta-status-text.status-active { color: #0369a1; }
+
+.meta-sub-status {
   color: #64748b;
-  margin: 0;
+  font-weight: 600;
 }
 
 .card {
   background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 1.25rem 1.5rem;
-  margin: 1.25rem 0;
-  box-shadow: 0 2px 8px rgba(15, 45, 89, 0.04);
+  border: 1px solid #dce7f0;
+  border-radius: 14px;
+  padding: 1.35rem 1.5rem;
+  margin: 1rem 0;
+  box-shadow: 0 4px 16px rgba(15, 45, 89, 0.05);
 }
 
 .card-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid #edf2f7;
   margin-bottom: 1rem;
-  gap: 0.5rem;
+  gap: 0.65rem;
 }
 
 .card-header h2,
 .card-header h3 {
   color: #0f2d59;
-  font-weight: 700;
+  font-weight: 800;
   margin: 0;
 }
 
 .code-wrap {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.6rem;
+}
+
+.card-header-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
 }
 
 .badge {
-  padding: 0.2rem 0.55rem;
-  border-radius: 4px;
+  padding: 0.25rem 0.65rem;
+  border-radius: 99px;
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .badge-info { background: #e0f2fe; color: #0369a1; }
@@ -534,25 +619,46 @@ h1 {
 .badge-success { background: #dcfce7; color: #166534; }
 
 .prescription-management-strip {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: stretch;
   margin: 1rem 0;
 }
 
+.rx-tool-card {
+  background: #ffffff;
+  border: 1px solid #dce7f0;
+  border-radius: 14px;
+  padding: 1.25rem;
+  box-shadow: 0 2px 10px rgba(15, 45, 89, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.rx-tool-heading {
+  margin: 0;
+  color: #0f2d59;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
 .diagnosis-box {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  padding: 0.75rem 1rem;
-  border-radius: 8px;
+  background: #f4f9ff;
+  border: 1px solid #dceaf8;
+  border-left: 4px solid #1857b6;
+  padding: 0.8rem 1rem;
+  border-radius: 10px;
   margin-bottom: 1rem;
-  font-size: 0.95rem;
+  font-size: 0.94rem;
+  color: #1e293b;
 }
 
 .table-wrap {
   overflow-x: auto;
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border-radius: 12px;
   margin-bottom: 1rem;
 }
 
@@ -564,40 +670,90 @@ h1 {
 
 .prescription-table th,
 .prescription-table td {
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid #e2e8f0;
-  font-size: 0.92rem;
+  padding: 0.8rem 1rem;
+  border-bottom: 1px solid #eef2f6;
+  font-size: 0.91rem;
+  vertical-align: top;
+}
+
+.prescription-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.prescription-table tbody tr:hover {
+  background: #f8fbff;
 }
 
 .prescription-table th {
   background: #f8fafc;
-  color: #0f2d59;
+  color: #334155;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.col-stt {
+  width: 44px;
+  text-align: center;
+  color: #64748b;
   font-weight: 600;
 }
 
 .drug-name {
-  font-weight: 600;
+  font-weight: 700;
   color: #0f2d59;
 }
 
 .drug-strength {
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   color: #64748b;
+  margin-top: 0.15rem;
+}
+
+.qty-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.62rem;
+  border-radius: 99px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 700;
+  font-size: 0.84rem;
+  white-space: nowrap;
+}
+
+.price-cell {
+  font-weight: 600;
+  color: #1e293b;
+  white-space: nowrap;
+}
+
+.usage-text {
+  color: #1e293b;
+  line-height: 1.45;
 }
 
 .days-tag {
   display: inline-block;
-  color: #0369a1;
-  font-size: 0.8rem;
-  font-weight: 500;
+  margin-top: 0.3rem;
+  padding: 0.12rem 0.52rem;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 0.77rem;
+  font-weight: 600;
 }
 
 .advice-block {
-  background: #f8fafc;
-  padding: 0.75rem 1rem;
-  border-radius: 8px;
-  border-left: 3px solid #0284c7;
+  background: #fffbeb;
+  padding: 0.85rem 1.05rem;
+  border-radius: 10px;
+  border: 1px solid #fde68a;
+  border-left: 4px solid #f59e0b;
   font-size: 0.92rem;
+  color: #78350f;
 }
 
 .advice-block p {
@@ -607,11 +763,18 @@ h1 {
 .info-banner {
   background: #f1f5f9;
   color: #475569;
-  padding: 0.75rem 1rem;
-  border-radius: 8px;
-  font-size: 0.92rem;
-  margin: 1rem 0;
+  padding: 0.65rem 1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  font-size: 0.86rem;
+  margin: 0.75rem 0;
   text-align: center;
+}
+
+@media (max-width: 900px) {
+  .prescription-management-strip {
+    grid-template-columns: 1fr;
+  }
 }
 
 .prescription-meta-notice {
@@ -993,7 +1156,7 @@ textarea:focus-visible {
 
 @media (max-width: 640px) {
   .rx-page {
-    padding: 1rem 0.75rem;
+    padding: 0.9rem;
   }
   .header-main {
     flex-direction: column;

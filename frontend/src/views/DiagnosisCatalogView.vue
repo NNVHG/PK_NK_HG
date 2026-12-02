@@ -212,9 +212,11 @@ onUnmounted(() => { life++; version++; items.value = []; Object.assign(form, { c
 
 <style scoped>
 .page-container {
-  max-width: 1480px;
-  margin: 0 auto;
-  padding: 0.9rem 1.25rem 1.5rem;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 0 1rem;
+  box-sizing: border-box;
   color: #1e293b;
   display: flex;
   flex-direction: column;
@@ -351,7 +353,7 @@ h1 {
 .code-badge { font-family: monospace; font-size: 0.75rem; font-weight: 750; color: #0369a1; background: #e0f2fe; padding: 0.12rem 0.42rem; border-radius: 4px; }
 .diag-name { font-weight: 700; color: #0f2d59; }
 .category-pill { font-size: 0.75rem; font-weight: 650; background: #f1f5f9; color: #475569; padding: 0.15rem 0.5rem; border-radius: 6px; }
-.desc-cell { color: #64748b; font-size: 0.81rem; max-width: 380px; }
+.desc-cell { color: #64748b; font-size: 0.81rem; max-width: 640px; }
 .status-pill { display: inline-block; font-size: 0.71rem; font-weight: 750; padding: 0.12rem 0.45rem; border-radius: 999px; }
 .status-pill--active { background: #ecfdf5; color: #059669; }
 .status-pill--inactive { background: #fef2f2; color: #dc2626; }

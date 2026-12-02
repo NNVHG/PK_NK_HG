@@ -78,20 +78,23 @@ onUnmounted(() => { disposed = true; generation++; clear(); });
 </script>
 <style scoped>
 .lifecycle {
-  margin: 1.25rem 0;
+  margin: 0;
   padding: 1.25rem;
   background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(15, 45, 89, 0.04);
+  border: 1px solid #dce7f0;
+  border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(15, 45, 89, 0.04);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.65rem;
 }
 
 h2 {
   color: #0f2d59;
-  font-size: 1.15rem;
-  font-weight: 600;
-  margin-top: 0;
-  margin-bottom: 0.75rem;
+  font-size: 1.05rem;
+  font-weight: 800;
+  margin: 0;
 }
 
 label {
@@ -130,21 +133,39 @@ input[type="checkbox"] {
   margin-right: 0.4rem;
 }
 
+.lifecycle > button {
+  min-height: 38px;
+  padding: 0.45rem 0.95rem;
+  font-size: 0.86rem;
+  font-weight: 700;
+  border-radius: 10px;
+  border: 1px solid #bfdbfe;
+  background: #f0f7ff;
+  color: #1857b6;
+  margin: 0;
+}
+
+.lifecycle > button:hover:not(:disabled) {
+  background: #e0f0fe;
+  border-color: #60a5fa;
+  color: #102e56;
+}
+
 button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
+  min-height: 40px;
   padding: 0.5rem 1rem;
-  font-size: 0.95rem;
-  font-weight: 600;
-  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  border-radius: 10px;
   border: 1px solid transparent;
   background: #0f2d59;
   color: #ffffff;
   cursor: pointer;
   transition: all 0.15s ease-in-out;
-  margin: 0.4rem 0.4rem 0.4rem 0;
+  margin: 0.35rem 0.4rem 0.35rem 0;
 }
 
 button:hover:not(:disabled) {

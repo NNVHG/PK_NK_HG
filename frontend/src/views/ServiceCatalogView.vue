@@ -451,9 +451,11 @@ onUnmounted(() => { version++; store.reset(); form.value = emptyForm(); mode.val
 
 <style scoped>
 .catalog-page {
-  max-width: 1480px;
-  margin: 0 auto;
-  padding: 0.9rem 1.25rem 1.5rem;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 0 1rem;
+  box-sizing: border-box;
   color: #1e293b;
   display: flex;
   flex-direction: column;
@@ -500,8 +502,8 @@ h1 {
 
 .catalog-layout {
   display: grid;
-  grid-template-columns: minmax(340px, 430px) minmax(0, 1fr);
-  gap: 1rem;
+  grid-template-columns: minmax(340px, 0.85fr) minmax(0, 1.35fr);
+  gap: 1.15rem;
   align-items: start;
 }
 

@@ -250,7 +250,7 @@ onMounted(async () => {
 onUnmounted(() => { life++; version++; targetVersion++; if (timer !== undefined) clearInterval(timer); store.reset(); options.value = null; targets.value = null; confirmed.value = false; chairChoice.value = 0; dentistChoice.value = 0; error.value = ''; targetError.value = ''; message.value = ''; });
 </script>
 <style scoped>
-.page { max-width: 1040px; margin: auto; padding: 1.5rem; box-sizing: border-box; color: #1e293b; }
+.page { width: 100%; max-width: none; margin: 0; padding: 0; box-sizing: border-box; color: #1e293b; }
 .header-banner { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.25rem; }
 .header-icon { font-size: 2.25rem; background: #e0f2fe; width: 3.5rem; height: 3.5rem; display: flex; align-items: center; justify-content: center; border-radius: 12px; }
 .header-banner h1 { margin: 0; font-size: 1.6rem; color: #0f172a; font-weight: 700; }
@@ -320,7 +320,7 @@ onUnmounted(() => { life++; version++; targetVersion++; if (timer !== undefined)
 .btn-save { width: 100%; height: 48px; font-size: 1rem; }
 
 @media (max-width: 640px) {
-  .page { padding: 1rem; }
+  .page { padding: 0; }
   .card { padding: 1rem; }
   .search-form { flex-direction: column; }
   .btn { width: 100%; }

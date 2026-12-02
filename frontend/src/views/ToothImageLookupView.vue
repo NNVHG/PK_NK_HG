@@ -71,8 +71,12 @@ const route=useRoute(),router=useRouter(),auth=useAuthStore();
 const portalPrefix=computed(()=>auth.role==='PATIENT'?'/patient':'/management');
 const visitId=computed(()=>Number(route.params.visitId)),visit=ref<ImageVisitContext|null>(null),appliedTooth=ref<number|null>(null),filterInput=ref('');
 const queueEntryIdParam=computed(()=>{const raw=route.query?.queueEntryId;return typeof raw==='string'&&/^\d+$/.test(raw)?raw:null;});
-const visitNavQuery=computed(()=>queueEntryIdParam.value?{queueEntryId:queueEntryIdParam.value}:undefined);
+const returnTimelinePatientId=computed(()=>{if(route.query?.returnTo!=='timeline')return null;const raw=route.query?.patientId;if(typeof raw!=='string'||!/^\d+$/.test(raw))return null;const parsed=Number(raw);return Number.isSafeInteger(parsed)&&parsed>0&&parsed<=2147483647?String(parsed):null;});
+const visitNavQuery=computed(()=>{const query:Record<string,string>={};if(queueEntryIdParam.value)query.queueEntryId=queueEntryIdParam.value;if(returnTimelinePatientId.value){query.returnTo='timeline';query.patientId=returnTimelinePatientId.value;}return Object.keys(query).length?query:undefined;});
 const clinicalBackLocation=computed(()=>{
+  if(returnTimelinePatientId.value){
+    return{path:`${portalPrefix.value}/patients/${returnTimelinePatientId.value}`,query:{tab:'timeline'}};
+  }
   if(['ADMIN','DENTIST'].includes(auth.role)){
     return queueEntryIdParam.value&&Number.isInteger(visitId.value)&&visitId.value>0
       ?{path:'/management/clinical/diagnosis',query:{queueEntryId:queueEntryIdParam.value,visitId:String(visitId.value)}}
@@ -82,6 +86,7 @@ const clinicalBackLocation=computed(()=>{
   return '/management/queue/today';
 });
 const clinicalBackLabel=computed(()=>{
+  if(returnTimelinePatientId.value)return '← Quay lại Lịch sử khám';
   if(['ADMIN','DENTIST'].includes(auth.role))return '← Quay lại khám bệnh';
   if(auth.role==='PATIENT')return '← Hồ sơ của tôi';
   return '← Hàng đợi hôm nay';
@@ -110,9 +115,12 @@ watch(identity,()=>void load(),{immediate:true});onUnmounted(()=>{disposed=true;
 </script>
 <style scoped>
 .tooth-images {
-  max-width: 80rem;
-  margin: 1.5rem auto;
-  padding: 1.5rem;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 1.25rem 1.5rem;
+  border-radius: 14px;
+  box-sizing: border-box;
   background: #f8fafc;
   color: #1e293b;
   font-family: inherit;
@@ -357,7 +365,7 @@ input:focus-visible {
 
 @media (max-width: 640px) {
   .tooth-images {
-    padding: 1rem 0.75rem;
+    padding: 0.9rem;
   }
   .filter-form {
     flex-direction: column;

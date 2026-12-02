@@ -655,8 +655,9 @@ function formatDate(value: string): string {
 
 <style scoped>
 .patients-page {
-  max-width: 1180px;
-  margin: 0 auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
   display: grid;
   gap: 1rem;
   color: #26394c;
@@ -703,7 +704,7 @@ h1 {
 
 .search-panel {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) 120px;
+  grid-template-columns: minmax(260px, 1fr) 160px;
   align-items: end;
   gap: 0.9rem;
   padding: 1rem;
@@ -905,7 +906,7 @@ tbody tr:hover { background: #f7fbfd; }
 
 .modal-card,
 .confirm-card {
-  width: min(calc(100% - 1.5rem), 660px);
+  width: min(calc(100% - 1.5rem), 760px);
   max-height: calc(100dvh - 1.5rem);
   margin: auto;
   box-sizing: border-box;

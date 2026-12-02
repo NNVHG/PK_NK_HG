@@ -13,6 +13,11 @@ export interface CheckInPayload {
   guardianFullName?: string | null;
   guardianRelationship?: string | null;
   guardianVerifiedAtCounter?: boolean;
+  fullName?: string | null;
+  dateOfBirth?: string | null;
+  gender?: string | null;
+  email?: string | null;
+  address?: string | null;
 }
 
 export interface QueueEntryResponse {

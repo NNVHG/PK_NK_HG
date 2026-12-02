@@ -240,8 +240,8 @@ async function handleChangePassword() {
 <style scoped>
 .profile-page {
   width: 100%;
-  max-width: 1440px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   color: #223247;
 }
 
@@ -283,9 +283,9 @@ h1 {
 
 .profile-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(300px, 0.8fr);
+  grid-template-columns: minmax(0, 1.3fr) minmax(320px, 0.9fr);
   align-items: start;
-  gap: 1.25rem;
+  gap: 1.35rem;
 }
 
 .panel {

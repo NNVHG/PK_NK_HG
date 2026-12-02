@@ -13,5 +13,10 @@ public sealed record CheckInRequest(
     string? NationalityCode = null,
     string? GuardianFullName = null,
     string? GuardianRelationship = null,
-    bool GuardianVerifiedAtCounter = false
+    bool GuardianVerifiedAtCounter = false,
+    string? FullName = null,
+    DateOnly? DateOfBirth = null,
+    string? Gender = null,
+    string? Email = null,
+    string? Address = null
 );

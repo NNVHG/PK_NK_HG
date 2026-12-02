@@ -583,9 +583,11 @@ onUnmounted(() => {
 
 <style scoped>
 .page-container {
-  max-width: 1480px;
-  margin: 0 auto;
-  padding: 0.9rem 1.25rem 1.5rem;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 0 1rem;
+  box-sizing: border-box;
   color: #1e293b;
   display: flex;
   flex-direction: column;
@@ -607,8 +609,8 @@ h1 { font-size: 1.38rem; font-weight: 800; color: #0f2d59; margin: 0; line-heigh
 
 .unified-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(350px, 440px);
-  gap: 1rem;
+  grid-template-columns: minmax(0, 1.6fr) minmax(360px, 0.95fr);
+  gap: 1.15rem;
   align-items: start;
 }
 
@@ -666,7 +668,7 @@ h1 { font-size: 1.38rem; font-weight: 800; color: #0f2d59; margin: 0; line-heigh
 .code-badge { font-family: monospace; font-size: 0.74rem; font-weight: 750; color: #0369a1; background: #e0f2fe; padding: 0.1rem 0.4rem; border-radius: 4px; }
 .strength-pill { font-size: 0.7rem; font-weight: 650; background: #f1f5f9; color: #475569; padding: 0.08rem 0.38rem; border-radius: 4px; }
 .med-name { font-weight: 700; color: #0f2d59; }
-.med-usage-hint { font-size: 0.73rem; color: #64748b; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.med-usage-hint { font-size: 0.73rem; color: #64748b; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .active-sub { color: #334155; font-size: 0.81rem; }
 .unit-badge { font-size: 0.75rem; font-weight: 650; color: #475569; background: #f8fafc; border: 1px solid #e2e8f0; padding: 0.1rem 0.4rem; border-radius: 4px; }
 .price-val { font-family: monospace; font-size: 0.86rem; font-weight: 750; color: #0f2d59; white-space: nowrap; }

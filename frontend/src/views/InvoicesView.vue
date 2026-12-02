@@ -330,10 +330,28 @@ onUnmounted(() => {
 });
 </script>
 <style scoped>
-.invoice-desk { container-type: inline-size; color: #172b42; }
-.desk-heading { margin-bottom: 1.2rem; }
-.desk-heading h1 { margin: 0; font-size: clamp(1.45rem, 3vw, 2.1rem); line-height: 1.2; }
-.desk-heading p { margin: 0.45rem 0 0; color: #51647a; }
+.invoice-desk {
+  width: 100%;
+  max-width: none;
+  container-type: inline-size;
+  color: #172b42;
+}
+
+.desk-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.45rem 1.5rem;
+  margin-bottom: 1.15rem;
+  padding: 1rem 1.25rem;
+  background: linear-gradient(135deg, #f0f7ff 0%, #ffffff 100%);
+  border: 1px solid #dbe5ed;
+  border-radius: 14px;
+}
+
+.desk-heading h1 { margin: 0; font-size: clamp(1.35rem, 2.4vw, 1.85rem); line-height: 1.2; color: #0f2d59; }
+.desk-heading p { margin: 0; color: #51647a; font-size: 0.92rem; }
 
 .desk-panel {
   display: grid;
@@ -381,7 +399,7 @@ onUnmounted(() => {
 
 .invoice-detail-dialog {
   box-sizing: border-box;
-  width: min(820px, calc(100% - 1.5rem));
+  width: min(940px, calc(100% - 1.5rem));
   max-width: 100%;
   max-height: calc(100dvh - 1.5rem);
   margin: auto;

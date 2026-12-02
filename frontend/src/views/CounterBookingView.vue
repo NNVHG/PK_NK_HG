@@ -232,7 +232,7 @@ async function book() {
 onUnmounted(() => { version++; patients.value = []; selected.value = null; notes.value = ''; success.value = null; });
 </script>
 <style scoped>
-.page { max-width: 860px; margin: 0 auto; padding: 1.5rem; color: #1e293b; box-sizing: border-box; }
+.page { width: 100%; max-width: none; margin: 0; padding: 0.25rem 0; color: #1e293b; box-sizing: border-box; }
 .header-banner { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.25rem; }
 .header-icon { font-size: 2.25rem; background: #e0f2fe; width: 3.5rem; height: 3.5rem; display: flex; align-items: center; justify-content: center; border-radius: 12px; }
 .header-titles h1 { margin: 0; font-size: 1.6rem; color: #0f172a; font-weight: 700; }
@@ -266,6 +266,7 @@ onUnmounted(() => { version++; patients.value = []; selected.value = null; notes
 
 .booking-form { display: flex; flex-direction: column; gap: 1.25rem; }
 .form-grid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+@media (min-width: 768px) { .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .select-with-btn { display: flex; gap: 0.5rem; align-items: center; }
 .select-with-btn select { flex: 1; }
 select, input[type="date"] { height: 44px; padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem; background: #fff; box-sizing: border-box; }
@@ -288,7 +289,7 @@ textarea { border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.65rem; font
 .empty-state { text-align: center; padding: 2rem; color: #64748b; background: #f8fafc; border-radius: 8px; margin-top: 1rem; }
 
 @media (max-width: 640px) {
-  .page { padding: 1rem; }
+  .page { padding: 0; }
   .search-form { flex-direction: column; align-items: stretch; }
   .btn { width: 100%; }
 }

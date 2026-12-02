@@ -423,10 +423,16 @@ public sealed class AppointmentService
         return Result<BookingScheduleDto>.Success(new(snapshot.Schedule.Slots().Select(x => x.ToString("HH:mm")).ToArray(), snapshot.Schedule.DurationMinutes, snapshot.Revision));
     }
 
-    public async Task<Result<PagedResult<AppointmentResponse>>> GetAppointmentsAsync(
+    public Task<Result<PagedResult<AppointmentResponse>>> GetAppointmentsAsync(
         AppointmentQueryRequest request,
-        CancellationToken ct = default,
-        int? ownerUserId = null)
+        CancellationToken ct = default)
+        => GetAppointmentPageAsync(request, null, includeCounterDetails: true, ct);
+
+    private async Task<Result<PagedResult<AppointmentResponse>>> GetAppointmentPageAsync(
+        AppointmentQueryRequest request,
+        int? ownerUserId,
+        bool includeCounterDetails,
+        CancellationToken ct)
     {
         var (items, totalCount) = await _appointmentRepository.GetAppointmentsAsync(
             request.Date,
@@ -435,9 +441,10 @@ public sealed class AppointmentService
             request.Page,
             request.PageSize,
             ct,
-            ownerUserId);
+            ownerUserId,
+            includeUnlinked: includeCounterDetails);
 
-        var responseItems = await ToResponsesAsync(items, ct);
+        var responseItems = await ToResponsesAsync(items, ct, includeCounterDetails);
 
         var page = PagedResult<AppointmentResponse>.Create(
             responseItems,
@@ -459,7 +466,8 @@ public sealed class AppointmentService
             if (!await CanPatientAccessAsync(actorUserId, patient, ct))
                 return Result<PagedResult<AppointmentResponse>>.Failure(Error.NotFound);
         }
-        return await GetAppointmentsAsync(request, ct, role == RoleCodes.Patient ? actorUserId : null);
+        return await GetAppointmentPageAsync(
+            request, role == RoleCodes.Patient ? actorUserId : null, CanReadCounterDetails(role), ct);
     }
 
     public async Task<Result<AppointmentResponse>> GetAccessibleAppointmentByIdAsync(
@@ -467,16 +475,23 @@ public sealed class AppointmentService
     {
         if (role is not (RoleCodes.Admin or RoleCodes.Receptionist or RoleCodes.Dentist or RoleCodes.Assistant or RoleCodes.Patient))
             return Result<AppointmentResponse>.Failure(Error.Forbidden);
+        var includeCounterDetails = CanReadCounterDetails(role);
         var appointment = await _appointmentRepository.GetByIdAsync(id, ct);
-        if (appointment is null) return Result<AppointmentResponse>.Failure(Error.AppointmentNotFound);
+        if (appointment is null || (!includeCounterDetails && !appointment.PatientId.HasValue))
+            return Result<AppointmentResponse>.Failure(Error.AppointmentNotFound);
         if (role == RoleCodes.Patient)
         {
-            var patient = await _patientRepository.GetByIdAsync(appointment.PatientId!.Value, ct);
+            if (!appointment.PatientId.HasValue)
+                return Result<AppointmentResponse>.Failure(Error.AppointmentNotFound);
+            var patient = await _patientRepository.GetByIdAsync(appointment.PatientId.Value, ct);
             if (!await CanPatientAccessAsync(actorUserId, patient, ct))
                 return Result<AppointmentResponse>.Failure(Error.AppointmentNotFound);
         }
-        return Result<AppointmentResponse>.Success(await ToResponseAsync(appointment, ct));
+        return Result<AppointmentResponse>.Success(await ToResponseAsync(appointment, ct, includeCounterDetails));
     }
+
+    private static bool CanReadCounterDetails(string? role)
+        => role is RoleCodes.Admin or RoleCodes.Receptionist;
 
     public async Task<Result<AppointmentResponse>> GetAppointmentByIdAsync(
         int appointmentId,
@@ -519,7 +534,9 @@ public sealed class AppointmentService
 
         if (actorRoleCode == RoleCodes.Patient)
         {
-            var patient = await _patientRepository.GetByIdAsync(appointment.PatientId!.Value, ct);
+            if (!appointment.PatientId.HasValue)
+                return Result<AppointmentResponse>.Failure(Error.AppointmentNotFound);
+            var patient = await _patientRepository.GetByIdAsync(appointment.PatientId.Value, ct);
             if (!await CanPatientAccessAsync(actorUserId, patient, ct))
                 return Result<AppointmentResponse>.Failure(Error.AppointmentNotFound);
             if ((appointment.AppointmentDate.ToDateTime(appointment.SlotTime) - _vietnamClock.Now).TotalMinutes < 120)
@@ -589,7 +606,9 @@ public sealed class AppointmentService
 
         if (actorRoleCode == RoleCodes.Patient)
         {
-            var patient = await _patientRepository.GetByIdAsync(appointment.PatientId!.Value, ct);
+            if (!appointment.PatientId.HasValue)
+                return Result<AppointmentResponse>.Failure(Error.AppointmentNotFound);
+            var patient = await _patientRepository.GetByIdAsync(appointment.PatientId.Value, ct);
             if (!await CanPatientAccessAsync(actorUserId, patient, ct))
                 return Result<AppointmentResponse>.Failure(Error.AppointmentNotFound);
             // Portal only moves the time; it cannot edit staff notes.
@@ -628,8 +647,20 @@ public sealed class AppointmentService
             }
         }
 
-        if (await _appointmentRepository.HasActiveAppointmentOnDateAsync(appointment.PatientId!.Value, request.AppointmentDate, ct, appointmentId))
+        if (appointment.PatientId.HasValue)
+        {
+            if (await _appointmentRepository.HasActiveAppointmentOnDateAsync(appointment.PatientId.Value, request.AppointmentDate, ct, appointmentId))
+                return Result<AppointmentResponse>.Failure(Error.AppointmentPatientHasActive);
+        }
+        else if (request.AppointmentDate != appointment.AppointmentDate &&
+                 !string.IsNullOrWhiteSpace(appointment.GuestPhone) &&
+                 !string.IsNullOrWhiteSpace(appointment.GuestFullName) &&
+                 appointment.GuestDateOfBirth.HasValue &&
+                 await _appointmentRepository.HasPendingOnlineRequestAsync(
+                     appointment.GuestPhone, appointment.GuestFullName, appointment.GuestDateOfBirth.Value, request.AppointmentDate, ct))
+        {
             return Result<AppointmentResponse>.Failure(Error.AppointmentPatientHasActive);
+        }
         var currentSlotCount = await _appointmentRepository.GetSlotBookingCountAsync(request.AppointmentDate, request.SlotTime, ct, appointmentId, snapshot.Schedule.DurationMinutes);
         if (currentSlotCount >= AppointmentSlots.MaxBookingsPerSlot)
             return Result<AppointmentResponse>.Failure(Error.AppointmentSlotFull);
@@ -682,9 +713,9 @@ public sealed class AppointmentService
         int id, int actorUserId, CancellationToken ct = default)
     {
         var appointment = await _appointmentRepository.GetByIdAsync(id, ct);
-        if (appointment is null)
+        if (appointment is null || !appointment.PatientId.HasValue)
             return Result<SelfReschedulingEligibilityResponse>.Failure(Error.AppointmentNotFound);
-        var patient = await _patientRepository.GetByIdAsync(appointment.PatientId!.Value, ct);
+        var patient = await _patientRepository.GetByIdAsync(appointment.PatientId.Value, ct);
         if (!await CanPatientAccessAsync(actorUserId, patient, ct))
             return Result<SelfReschedulingEligibilityResponse>.Failure(Error.AppointmentNotFound);
         var message = SelfReschedulingMessage(appointment);
@@ -710,7 +741,8 @@ public sealed class AppointmentService
 
     private async Task<List<AppointmentResponse>> ToResponsesAsync(
         IReadOnlyCollection<Appointment> appointments,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool includeCounterDetails = false)
     {
         if (appointments.Count == 0)
             return [];
@@ -727,28 +759,32 @@ public sealed class AppointmentService
             : new HashSet<int>();
 
         return appointments
-            .Select(a => ToResponse(a, activeGuardianWardIds, today))
+            .Select(a => ToResponse(a, activeGuardianWardIds, today, includeCounterDetails))
             .ToList();
     }
 
-    private async Task<AppointmentResponse> ToResponseAsync(Appointment a, CancellationToken ct)
-        => (await ToResponsesAsync([a], ct))[0];
+    private async Task<AppointmentResponse> ToResponseAsync(
+        Appointment a, CancellationToken ct, bool includeCounterDetails = false)
+        => (await ToResponsesAsync([a], ct, includeCounterDetails))[0];
 
     private static AppointmentResponse ToResponse(
         Appointment a,
         IReadOnlySet<int> activeGuardianWardIds,
-        DateOnly today)
+        DateOnly today,
+        bool includeCounterDetails)
     {
         var patientId = a.PatientId ?? 0;
-        DateOnly? patientDob = a.Patient?.DateOfBirth;
+        var hasProfile = a.PatientId.HasValue && a.Patient is not null;
+        var hasAccount = hasProfile && a.Patient!.UserId.HasValue && (a.Patient.User is null || a.Patient.User.IsActive);
+        DateOnly? patientDob = a.Patient?.DateOfBirth ?? a.GuestDateOfBirth;
         var isChild = patientDob.HasValue && PatientAccountAge.IsUnderMinimumAge(patientDob.Value, today);
-        var missingGuardianAccount = isChild && !activeGuardianWardIds.Contains(patientId);
+        var missingGuardianAccount = isChild && (patientId == 0 || !activeGuardianWardIds.Contains(patientId));
         return new(
             a.AppointmentId,
             patientId,
             a.Patient?.PatientCode ?? string.Empty,
-            a.Patient?.FullName ?? string.Empty,
-            a.Patient?.Phone ?? string.Empty,
+            a.Patient?.FullName ?? a.GuestFullName ?? string.Empty,
+            a.Patient?.Phone ?? a.GuestPhone ?? string.Empty,
             a.AppointmentDate,
             a.SlotTime,
             a.Status,
@@ -762,7 +798,13 @@ public sealed class AppointmentService
             a.SlotDurationMinutes,
             PatientDateOfBirth: patientDob,
             IsChildPatient: isChild,
-            MissingGuardianAccount: missingGuardianAccount
+            MissingGuardianAccount: missingGuardianAccount,
+            Source: a.Source,
+            HasPatientProfile: hasProfile,
+            HasPatientAccount: hasAccount,
+            PatientGender: a.Patient?.Gender ?? a.GuestGender,
+            PatientEmail: includeCounterDetails ? a.Patient?.Email ?? a.GuestEmail : null,
+            PatientCitizenIdMasked: includeCounterDetails ? a.Patient?.CitizenIdMasked : null
         );
     }
 

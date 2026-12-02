@@ -4,21 +4,24 @@
     <header class="header-banner">
       <div class="header-icon-box" aria-hidden="true">📅</div>
       <div class="header-titles">
-        <h1>Quản lý Lịch hẹn & Tiếp nhận Khám</h1>
-        <p class="subtitle">Tiếp nhận, duyệt yêu cầu đặt hẹn trực tuyến và đặt lịch trực tiếp cho khách tại quầy.</p>
+        <h1>Quản lý Lịch Hẹn &amp; Tiếp Nhận Khám</h1>
+        <p class="subtitle">Lịch hẹn trực tuyến và đặt tại quầy đi thẳng vào Lịch Hẹn Chờ Đến, phân loại rõ theo trạng thái tài khoản.</p>
       </div>
       <div class="header-actions">
+        <RouterLink class="app-btn app-btn--outline" to="/management/queue/check-in">
+          <span class="btn-icon">📋</span> Tiếp đón &amp; Check-in
+        </RouterLink>
         <button
           type="button"
           class="app-btn app-btn--primary btn-book-appointment"
           @click="openBookingModal"
         >
-          <span class="btn-icon">🛎️</span> + Đặt lịch khám
+          <span class="btn-icon">🛎️</span> + Đặt lịch tại quầy
         </button>
         <button
           type="button"
           class="app-btn app-btn--outline"
-          :disabled="requestsBusy || deskBusy"
+          :disabled="deskBusy"
           @click="refreshAll"
         >
           <span class="btn-icon">🔄</span> Tải lại
@@ -38,320 +41,209 @@
       </div>
     </Transition>
 
-    <!-- Thanh chuyển Tab khu vực quản lý lịch hẹn -->
-    <nav class="appointments-tabs" role="tablist" aria-label="Chuyển mục quản lý lịch hẹn">
-      <button
-        type="button"
-        role="tab"
-        class="appointments-tab-btn"
-        :class="{ 'is-active': activeTab === 'all' }"
-        :aria-selected="activeTab === 'all'"
-        @click="activeTab = 'all'"
-      >
-        <span>📊 Tất cả (Tổng hợp)</span>
-      </button>
-      <button
-        type="button"
-        role="tab"
-        class="appointments-tab-btn"
-        :class="{ 'is-active': activeTab === 'requests' }"
-        :aria-selected="activeTab === 'requests'"
-        @click="activeTab = 'requests'"
-      >
-        <span>📑 Yêu cầu chờ duyệt</span>
-        <span class="tab-badge" :class="{ 'tab-badge--warn': requestsRows.length > 0 }">
-          {{ requestsRows.length }}
-        </span>
-      </button>
-      <button
-        type="button"
-        role="tab"
-        class="appointments-tab-btn"
-        :class="{ 'is-active': activeTab === 'desk' }"
-        :aria-selected="activeTab === 'desk'"
-        @click="activeTab = 'desk'"
-      >
-        <span>🗓️ Lịch khám đã chốt</span>
-        <span class="tab-badge">{{ deskTotal }}</span>
-      </button>
-    </nav>
-
-    <Transition name="appt-tab-switch" mode="out-in">
-      <div :key="activeTab" class="appointments-tab-stage">
-        <!-- ====================================================================== -->
-        <!-- PHẦN 1 TRỌNG TÂM: DANH SÁCH KHÁCH HÀNG YÊU CẦU DUYỆT TRỰC TUYẾN -->
-        <!-- ====================================================================== -->
-        <section
-          v-if="activeTab === 'all' || activeTab === 'requests'"
-          class="section-card requests-section"
-          aria-labelledby="requests-heading"
-        >
-          <div class="section-header">
-            <div class="section-title-wrap">
-              <span class="section-icon">📑</span>
-              <div>
-                <h2 id="requests-heading">Yêu cầu đặt hẹn trực tuyến chờ duyệt</h2>
-                <p class="section-desc">Khách gửi yêu cầu từ trang chủ. Khi lễ tân duyệt trong popup, hệ thống sẽ xác nhận lịch hẹn chính thức.</p>
-              </div>
-            </div>
-            <div class="section-badge-wrap">
-              <span v-if="requestsRows.length" class="badge-count badge-warning">
-                {{ requestsRows.length }} yêu cầu chờ duyệt
-              </span>
-              <span v-else class="badge-count badge-neutral">
-                0 yêu cầu chờ duyệt
-              </span>
-            </div>
+    <!-- ====================================================================== -->
+    <!-- DANH SÁCH LỊCH HẸN CHỜ ĐẾN & LỊCH KHÁM THEO NGÀY (TRỰC TUYẾN + QUẦY) -->
+    <!-- ====================================================================== -->
+    <section
+      class="section-card confirmed-section"
+      aria-labelledby="confirmed-heading"
+    >
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <span class="section-icon">🗓️</span>
+          <div>
+            <h2 id="confirmed-heading">Lịch Hẹn Chờ Đến theo ngày</h2>
+            <p class="section-desc">Hiển thị toàn bộ lịch đặt trực tuyến và tại quầy. Quá 7 ngày không đến khám sẽ tự động hủy; bấm Tiếp đón để đối chiếu CCCD và cấp số thứ tự.</p>
           </div>
-
-          <!-- Trạng thái loading / error -->
-          <div v-if="requestsBusy && !requestsRows.length" class="loading-state" role="status">
-            <div class="spinner"></div>
-            <p>Đang tải danh sách yêu cầu đặt lịch…</p>
-          </div>
-
-          <!-- Trạng thái không có yêu cầu nào chờ duyệt -->
-          <div v-else-if="!requestsBusy && !requestsRows.length" class="empty-requests-state">
-            <div class="empty-icon">🎉</div>
-            <h3>Hiện không có yêu cầu trực tuyến nào đang chờ duyệt</h3>
-            <p>Tất cả yêu cầu đã được xử lý hoặc chưa có khách gửi mới. Bạn có thể đặt lịch cho khách tại quầy.</p>
-            <button type="button" class="app-btn app-btn--primary app-btn--sm" @click="openBookingModal">
-              <span class="btn-icon">🛎️</span> Đặt lịch tại quầy ngay
-            </button>
-          </div>
-
-          <!-- Lưới danh sách yêu cầu trực tuyến -->
-          <div v-else class="requests-container">
-            <Transition name="appt-page-swap" mode="out-in">
-              <div :key="'req-page-' + requestsPage" class="requests-page-frame">
-                <TransitionGroup
-                  name="request-card-list"
-                  tag="ol"
-                  class="requests-grid"
-                  aria-label="Danh sách yêu cầu đặt hẹn trực tuyến"
-                >
-                  <li
-                    v-for="req in requestsRows"
-                    :key="req.id"
-                    class="request-card"
-                    :class="{ 'request-card--active': approvingRequestId === req.id || rejectingRequest?.id === req.id }"
-                  >
-                    <div class="request-card-header">
-                      <div class="patient-main">
-                        <h3 class="patient-name">{{ req.fullName }}</h3>
-                        <span v-if="isChildBirthDate(req.dateOfBirth)" class="badge-child">👶 Trẻ em (&lt; 14 tuổi)</span>
-                        <span v-if="req.isReturning" class="badge-returning">✨ Đã từng khám</span>
-                        <span v-else class="badge-new">Khách mới</span>
-                      </div>
-                      <span class="request-code">#YC-{{ req.id }}</span>
-                    </div>
-
-                    <div class="request-details">
-                      <div class="detail-item">
-                        <span class="detail-label">Lịch mong muốn:</span>
-                        <span class="detail-val highlight-time">
-                          📅 {{ formatDate(req.appointmentDate) }} · 🌤️ {{ formatSessionLabel(req.slotTime) }}
-                        </span>
-                      </div>
-                      <div class="detail-item">
-                        <span class="detail-label">Số điện thoại:</span>
-                        <span class="detail-val">📞 {{ req.phone }}</span>
-                      </div>
-                      <div class="detail-item">
-                        <span class="detail-label">Ngày sinh:</span>
-                        <span class="detail-val">🎂 {{ formatDate(req.dateOfBirth) }}</span>
-                      </div>
-                    </div>
-
-                    <div v-if="parseRequestNotes(req.notes).guardian" class="request-guardian">
-                      👨‍👩‍👧 <strong>Người giám hộ:</strong> {{ parseRequestNotes(req.notes).guardian }}
-                    </div>
-
-                    <div v-if="parseRequestNotes(req.notes).note" class="request-notes">
-                      <span class="notes-tag">Ghi chú:</span> {{ parseRequestNotes(req.notes).note }}
-                    </div>
-
-                    <!-- Thanh nút thao tác -->
-                    <div class="request-actions">
-                      <button
-                        type="button"
-                        class="app-btn app-btn--success"
-                        :disabled="requestsApprovalBusy || requestsBusy"
-                        @click="startApprove(req)"
-                      >
-                        ✓ Duyệt yêu cầu
-                      </button>
-                      <button
-                        type="button"
-                        class="app-btn app-btn--danger-outline"
-                        :disabled="requestsApprovalBusy || requestsBusy"
-                        @click="startReject(req)"
-                      >
-                        ✕ Từ chối
-                      </button>
-                    </div>
-                  </li>
-                </TransitionGroup>
-              </div>
-            </Transition>
-
-            <!-- Phân trang danh sách yêu cầu -->
-            <nav v-if="requestsRows.length || requestsPage > 1" class="pagination-bar" aria-label="Phân trang yêu cầu trực tuyến">
-              <span class="page-info">Trang <strong>{{ requestsPage }}</strong></span>
-              <div class="pagination-controls">
-                <button
-                  type="button"
-                  class="app-btn app-btn--outline app-btn--sm"
-                  :disabled="requestsApprovalBusy || requestsBusy || requestsPage === 1"
-                  @click="loadRequests(requestsPage - 1)"
-                >
-                  ← Trang trước
-                </button>
-                <button
-                  type="button"
-                  class="app-btn app-btn--outline app-btn--sm"
-                  :disabled="requestsApprovalBusy || requestsBusy || !requestsHasNext"
-                  @click="loadRequests(requestsPage + 1)"
-                >
-                  Trang sau →
-                </button>
-              </div>
-            </nav>
-          </div>
-        </section>
-
-        <!-- ====================================================================== -->
-        <!-- PHẦN 2 BỔ TRỢ: DANH SÁCH LỊCH HẸN ĐÃ XÁC NHẬN THEO NGÀY -->
-        <!-- ====================================================================== -->
-        <section
-          v-if="activeTab === 'all' || activeTab === 'desk'"
-          class="section-card confirmed-section"
-          aria-labelledby="confirmed-heading"
-        >
-          <div class="section-header">
-            <div class="section-title-wrap">
-              <span class="section-icon">🗓️</span>
-              <div>
-                <h2 id="confirmed-heading">Lịch khám đã chốt theo ngày</h2>
-                <p class="section-desc">Theo dõi các lịch hẹn đã xác nhận, nhắc hẹn hoặc hủy/dời lịch khi người bệnh yêu cầu.</p>
-              </div>
-            </div>
-          </div>
-
-          <!-- Bộ lọc ngày & trạng thái -->
-          <form class="filters-card" @submit.prevent="loadDesk(1)">
-            <div class="filter-group">
-              <label for="desk-day">Ngày hẹn</label>
-              <input id="desk-day" v-model="deskDate" type="date" :disabled="deskBusy" @change="loadDesk(1)" />
-            </div>
-            <div class="filter-group">
-              <label for="desk-status">Trạng thái</label>
-              <select id="desk-status" v-model="deskStatus" :disabled="deskBusy" @change="loadDesk(1)">
-                <option value="Scheduled">Đang chờ khám</option>
-                <option value="">Tất cả trạng thái</option>
-                <option value="Cancelled">Đã hủy</option>
-                <option value="CheckedIn">Đã tiếp đón</option>
-                <option value="Completed">Hoàn tất</option>
-              </select>
-            </div>
-            <button class="app-btn app-btn--primary btn-filter-submit" :disabled="deskLoading || deskBusy">
-              <span v-if="deskLoading">Đang tải…</span>
-              <span v-else>Tra cứu / Tải lại</span>
-            </button>
-          </form>
-
-          <div v-if="deskLoading" class="loading-state" role="status">
-            <div class="spinner"></div>
-            <p>Đang tải danh sách lịch hẹn…</p>
-          </div>
-
-          <div v-else-if="!deskRows.length" class="empty-state">
-            <p>Không có lịch hẹn nào phù hợp với điều kiện tìm kiếm ngày {{ formatDate(deskDate) }}.</p>
-          </div>
-
-          <Transition v-else name="appt-page-swap" mode="out-in">
-            <div :key="'desk-page-' + deskPage + '-' + deskDate + '-' + deskStatus" class="confirmed-table-wrap">
-              <table class="confirmed-table">
-                <thead>
-                  <tr>
-                    <th>Buổi khám</th>
-                    <th>Mã lịch</th>
-                    <th>Bệnh nhân</th>
-                    <th>Trạng thái</th>
-                    <th>Ghi chú</th>
-                    <th class="col-actions">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="item in deskRows" :key="item.appointmentId">
-                    <td class="cell-time">
-                      <strong>{{ formatSessionLabel(item.slotTime) }}</strong>
-                      <span v-if="item.queueNumber" class="badge-queue">STT #{{ item.queueNumber }}</span>
-                    </td>
-                    <td>#{{ item.appointmentId }}</td>
-                    <td>
-                      <div class="patient-cell-name">
-                        <span>{{ item.patientName }}</span>
-                        <span v-if="item.isChildPatient" class="cell-child-badge">👶 Trẻ em</span>
-                      </div>
-                      <div class="patient-cell-code">#{{ item.patientCode }}</div>
-                    </td>
-                    <td>
-                      <span class="status-pill" :class="'status--' + item.status.toLowerCase()">
-                        {{ formatStatus(item.status) }}
-                      </span>
-                    </td>
-                    <td class="cell-notes">{{ item.notes || '—' }}</td>
-                    <td class="col-actions">
-                      <div class="action-buttons">
-                        <AppointmentRescheduling
-                          v-if="item.status === 'Scheduled'"
-                          :appointment-id="item.appointmentId"
-                          :patient-name="item.patientName"
-                          @rescheduled="loadDesk(deskPage)"
-                        />
-                        <button
-                          v-if="item.status === 'Scheduled'"
-                          type="button"
-                          class="action-btn action-btn--cancel"
-                          :disabled="deskBusy"
-                          @click="chooseDeskCancel(item)"
-                        >
-                          Hủy hẹn
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </Transition>
-
-          <!-- Phân trang danh sách lịch hẹn -->
-          <nav v-if="deskTotal > 20 || deskPage > 1" class="pagination-bar" aria-label="Phân trang lịch hẹn">
-            <span class="page-info">Trang <strong>{{ deskPage }}</strong> / Tổng <strong>{{ deskTotal }}</strong> cuộc hẹn</span>
-            <div class="pagination-controls">
-              <button
-                type="button"
-                class="app-btn app-btn--outline app-btn--sm"
-                :disabled="deskBusy || deskPage === 1"
-                @click="loadDesk(deskPage - 1)"
-              >
-                ← Trang trước
-              </button>
-              <button
-                type="button"
-                class="app-btn app-btn--outline app-btn--sm"
-                :disabled="deskBusy || !deskHasNext"
-                @click="loadDesk(deskPage + 1)"
-              >
-                Trang sau →
-              </button>
-            </div>
-          </nav>
-        </section>
+        </div>
+        <div class="section-badge-wrap">
+          <span class="badge-count badge-neutral">{{ deskTotal }} lịch hẹn</span>
+        </div>
       </div>
-    </Transition>
+
+      <!-- Bộ lọc ngày, trạng thái & phân loại tài khoản -->
+      <form class="filters-card" @submit.prevent="loadDesk(1)">
+        <div class="filter-group filter-group--date">
+          <label for="desk-day">📅 Ngày hẹn</label>
+          <div class="date-filter-controls">
+            <button
+              type="button"
+              class="date-step-btn"
+              title="Ngày trước"
+              aria-label="Lùi 1 ngày"
+              :disabled="deskBusy"
+              @click="shiftDeskDate(-1)"
+            >
+              ←
+            </button>
+            <input id="desk-day" v-model="deskDate" type="date" :disabled="deskBusy" @change="loadDesk(1)" />
+            <button
+              type="button"
+              class="date-step-btn"
+              title="Ngày tiếp theo"
+              aria-label="Tiến 1 ngày"
+              :disabled="deskBusy"
+              @click="shiftDeskDate(1)"
+            >
+              →
+            </button>
+            <button
+              type="button"
+              class="date-today-chip"
+              :class="{ 'is-active': deskDate === todayDateStr }"
+              :disabled="deskBusy"
+              @click="setDeskToday"
+            >
+              Hôm nay
+            </button>
+          </div>
+        </div>
+        <div class="filter-group filter-group--status">
+          <label for="desk-status">🏷️ Trạng thái</label>
+          <select id="desk-status" v-model="deskStatus" :disabled="deskBusy" @change="loadDesk(1)">
+            <option value="Scheduled">Đang chờ đến</option>
+            <option value="">Tất cả trạng thái</option>
+            <option value="CheckedIn">Đã tiếp đón</option>
+            <option value="Completed">Hoàn tất</option>
+            <option value="Cancelled">Đã hủy</option>
+          </select>
+        </div>
+        <div class="filter-group filter-group--status">
+          <label for="desk-account-filter">👤 Phân loại tài khoản</label>
+          <select id="desk-account-filter" v-model="deskAccountFilter" :disabled="deskBusy">
+            <option value="all">Tất cả ({{ deskRows.length }})</option>
+            <option value="hasAccount">✅ Đã có tài khoản ({{ deskWithAccountCount }})</option>
+            <option value="noAccount">🆕 Chưa có tài khoản ({{ deskWithoutAccountCount }})</option>
+          </select>
+        </div>
+        <div class="filters-actions">
+          <button
+            v-if="deskDate !== todayDateStr || deskStatus !== 'Scheduled' || deskAccountFilter !== 'all'"
+            type="button"
+            class="app-btn app-btn--outline btn-filter-reset"
+            :disabled="deskLoading || deskBusy"
+            @click="resetDeskFilters"
+          >
+            ↺ Mặc định
+          </button>
+          <button type="submit" class="app-btn app-btn--primary btn-filter-submit" :disabled="deskLoading || deskBusy">
+            <span v-if="deskLoading">Đang tải…</span>
+            <span v-else>🔍 Tra cứu / Tải lại</span>
+          </button>
+        </div>
+      </form>
+
+      <div v-if="deskLoading" class="loading-state" role="status">
+        <div class="spinner"></div>
+        <p>Đang tải danh sách lịch hẹn…</p>
+      </div>
+
+      <div v-else-if="!filteredDeskRows.length" class="empty-state">
+        <p>Không có lịch hẹn nào phù hợp với điều kiện tìm kiếm ngày {{ formatDate(deskDate) }}.</p>
+      </div>
+
+      <Transition v-else name="appt-page-swap" mode="out-in">
+        <div :key="'desk-page-' + deskPage + '-' + deskDate + '-' + deskStatus + '-' + deskAccountFilter" class="confirmed-table-wrap">
+          <table class="confirmed-table">
+            <thead>
+              <tr>
+                <th>Buổi khám</th>
+                <th>Mã lịch &amp; Nguồn</th>
+                <th>Bệnh nhân &amp; Phân loại</th>
+                <th>Trạng thái</th>
+                <th>Ghi chú</th>
+                <th class="col-actions">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in filteredDeskRows" :key="item.appointmentId">
+                <td class="cell-time">
+                  <strong>{{ formatSessionLabel(item.slotTime) }}</strong>
+                  <div class="patient-cell-code">{{ item.slotTime.slice(0, 5) }}</div>
+                  <span v-if="item.queueNumber" class="badge-queue">STT #{{ item.queueNumber }}</span>
+                </td>
+                <td>
+                  <strong>#{{ item.appointmentId }}</strong>
+                  <div class="source-pill-row">
+                    <span v-if="item.source === 'Online'" class="source-badge source-badge--online">🌐 Trực tuyến</span>
+                    <span v-else class="source-badge source-badge--counter">🛎️ Tại quầy</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="patient-cell-name">
+                    <span>{{ item.patientName }}</span>
+                    <span v-if="item.hasPatientAccount" class="cell-linked-badge">✅ Đã có TK</span>
+                    <span v-else class="cell-missing-badge">🆕 Chưa có TK</span>
+                    <span v-if="item.isChildPatient" class="cell-child-badge">👶 Trẻ em</span>
+                  </div>
+                  <div class="patient-cell-code">
+                    <template v-if="item.patientId > 0">#{{ item.patientCode }}</template>
+                    <template v-else>Chưa có hồ sơ</template>
+                    <template v-if="item.patientPhone"> · 📞 {{ item.patientPhone }}</template>
+                    <template v-if="item.patientDateOfBirth"> · 🎂 {{ formatDate(item.patientDateOfBirth) }}</template>
+                  </div>
+                </td>
+                <td>
+                  <span class="status-pill" :class="'status--' + item.status.toLowerCase()">
+                    {{ formatStatus(item.status) }}
+                  </span>
+                </td>
+                <td class="cell-notes">{{ item.notes || '—' }}</td>
+                <td class="col-actions">
+                  <div class="action-buttons">
+                    <RouterLink
+                      v-if="item.status === 'Scheduled' && item.appointmentDate === todayDateStr"
+                      class="action-btn action-btn--checkin"
+                      :to="`/management/queue/check-in?appointmentId=${item.appointmentId}`"
+                    >
+                      Tiếp đón →
+                    </RouterLink>
+                    <AppointmentRescheduling
+                      v-if="item.status === 'Scheduled'"
+                      :appointment-id="item.appointmentId"
+                      :patient-name="item.patientName"
+                      @rescheduled="loadDesk(deskPage)"
+                    />
+                    <button
+                      v-if="item.status === 'Scheduled'"
+                      type="button"
+                      class="action-btn action-btn--cancel"
+                      :disabled="deskBusy"
+                      @click="chooseDeskCancel(item)"
+                    >
+                      Hủy hẹn
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </Transition>
+
+      <!-- Phân trang danh sách lịch hẹn -->
+      <nav v-if="deskTotal > 20 || deskPage > 1" class="pagination-bar" aria-label="Phân trang lịch hẹn">
+        <span class="page-info">Trang <strong>{{ deskPage }}</strong> / Tổng <strong>{{ deskTotal }}</strong> cuộc hẹn</span>
+        <div class="pagination-controls">
+          <button
+            type="button"
+            class="app-btn app-btn--outline app-btn--sm"
+            :disabled="deskBusy || deskPage === 1"
+            @click="loadDesk(deskPage - 1)"
+          >
+            ← Trang trước
+          </button>
+          <button
+            type="button"
+            class="app-btn app-btn--outline app-btn--sm"
+            :disabled="deskBusy || !deskHasNext"
+            @click="loadDesk(deskPage + 1)"
+          >
+            Trang sau →
+          </button>
+        </div>
+      </nav>
+    </section>
 
     <!-- ====================================================================== -->
     <!-- MODAL ĐẶT LỊCH KHÁM: ĐIỀN THỦ CÔNG / QUÉT CCCD TỰ ĐỘNG CHECK HỒ SƠ -->
@@ -702,170 +594,6 @@
       </Transition>
     </Teleport>
 
-    <!-- Popup Đối soát & Duyệt yêu cầu đặt hẹn -->
-    <dialog
-      v-if="approvingRequest"
-      :ref="bindApprovalDialog"
-      class="custom-dialog approval-modal-dialog"
-      aria-labelledby="approval-modal-title"
-      @cancel="onApprovalDialogCancel"
-    >
-      <div class="modal-shell">
-        <div class="dialog-header">
-          <div class="dialog-title-wrap">
-            <span class="dialog-icon">📋</span>
-            <div>
-              <div class="modal-title-badges">
-                <h2 id="approval-modal-title">Đối soát &amp; Duyệt yêu cầu đặt hẹn</h2>
-                <span class="request-code">#YC-{{ approvingRequest.id }}</span>
-                <span v-if="isChildBirthDate(approvingRequest.dateOfBirth)" class="badge-child">👶 Trẻ em (&lt; 14 tuổi)</span>
-                <span v-if="approvingRequest.isReturning" class="badge-returning">✨ Đã từng khám</span>
-                <span v-else class="badge-new">Khách mới</span>
-              </div>
-              <p class="dialog-desc">Kiểm tra thông tin bệnh nhân, chọn hồ sơ nhận lịch và xác nhận.</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            class="btn-close-dialog"
-            aria-label="Đóng hộp thoại duyệt"
-            :disabled="requestsApprovalBusy"
-            @click="closeApproveModal"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div class="dialog-body">
-          <div class="approval-request-summary">
-            <div class="summary-main-row">
-              <strong>{{ approvingRequest.fullName }}</strong>
-              <span class="highlight-time">
-                📅 {{ formatDate(approvingRequest.appointmentDate) }} · 🌤️ {{ formatSessionLabel(approvingRequest.slotTime) }}
-              </span>
-            </div>
-            <div class="summary-meta-row">
-              <span>📞 {{ approvingRequest.phone }}</span>
-              <span>🎂 {{ formatDate(approvingRequest.dateOfBirth) }}</span>
-            </div>
-            <p v-if="parseRequestNotes(approvingRequest.notes).guardian" class="summary-guardian">
-              <strong>👨‍👩‍👧 Người giám hộ:</strong> {{ parseRequestNotes(approvingRequest.notes).guardian }}
-            </p>
-            <p v-if="parseRequestNotes(approvingRequest.notes).note" class="summary-notes">
-              <strong>Ghi chú:</strong> {{ parseRequestNotes(approvingRequest.notes).note }}
-            </p>
-          </div>
-
-          <BookingRequestApproval
-            :key="approvingRequest.id"
-            class="approval-panel"
-            :request-id="approvingRequest.id"
-            @approved="onApprovedRequest"
-            @working="requestsApprovalBusy = $event"
-          />
-        </div>
-
-        <div class="dialog-footer">
-          <button
-            type="button"
-            class="app-btn app-btn--secondary"
-            :disabled="requestsApprovalBusy"
-            @click="closeApproveModal"
-          >
-            Đóng hộp thoại
-          </button>
-        </div>
-      </div>
-    </dialog>
-
-    <!-- Popup Từ chối yêu cầu đặt hẹn -->
-    <dialog
-      v-if="rejectingRequest"
-      :ref="bindRejectDialog"
-      class="custom-dialog reject-modal-dialog"
-      aria-labelledby="reject-modal-title"
-      @cancel="onRejectDialogCancel"
-    >
-      <form class="modal-shell" @submit.prevent="submitReject">
-        <div class="dialog-header dialog-header--danger">
-          <div class="dialog-title-wrap">
-            <span class="dialog-icon">✕</span>
-            <div>
-              <h2 id="reject-modal-title">Từ chối yêu cầu #YC-{{ rejectingRequest.id }}</h2>
-              <p class="dialog-desc">Bệnh nhân: <strong>{{ rejectingRequest.fullName }}</strong></p>
-            </div>
-          </div>
-          <button
-            type="button"
-            class="btn-close-dialog"
-            aria-label="Đóng hộp thoại từ chối"
-            :disabled="requestsBusy"
-            @click="closeRejectModal"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div class="dialog-body">
-          <div class="approval-request-summary">
-            <div class="summary-main-row">
-              <strong>{{ rejectingRequest.fullName }}</strong>
-              <span class="highlight-time">
-                📅 {{ formatDate(rejectingRequest.appointmentDate) }} · ⏰ {{ rejectingRequest.slotTime.slice(0, 5) }}
-              </span>
-            </div>
-            <div class="summary-meta-row">
-              <span>📞 {{ rejectingRequest.phone }}</span>
-              <span>🎂 {{ formatDate(rejectingRequest.dateOfBirth) }}</span>
-            </div>
-          </div>
-
-          <p class="rejection-hint">Yêu cầu khi bị từ chối sẽ ngay lập tức giải phóng khung giờ đã giữ.</p>
-
-          <div v-if="rejectError" class="alert-box alert-error" role="alert">
-            ⚠️ {{ rejectError }}
-          </div>
-
-          <div class="form-group">
-            <label for="reject-reason">Lý do từ chối <span class="req">*</span></label>
-            <textarea
-              id="reject-reason"
-              v-model.trim="rejectReason"
-              rows="3"
-              maxlength="500"
-              placeholder="Nhập lý do gửi đến bệnh nhân..."
-              :disabled="requestsBusy"
-              autofocus
-              required
-            ></textarea>
-          </div>
-
-          <label class="confirm-checkbox">
-            <input v-model="rejectConfirmed" type="checkbox" :disabled="requestsBusy" />
-            <span>Xác nhận từ chối yêu cầu đặt hẹn này.</span>
-          </label>
-        </div>
-
-        <div class="dialog-footer">
-          <button
-            type="button"
-            class="app-btn app-btn--secondary"
-            :disabled="requestsBusy"
-            @click="closeRejectModal"
-          >
-            Hủy
-          </button>
-          <button
-            class="app-btn app-btn--danger"
-            type="submit"
-            :disabled="requestsBusy || !rejectConfirmed || !rejectReason.trim()"
-          >
-            {{ requestsBusy ? 'Đang từ chối…' : 'Xác nhận từ chối' }}
-          </button>
-        </div>
-      </form>
-    </dialog>
-
     <!-- Hộp thoại Camera quét CCCD -->
     <CameraCccdScanner
       :is-open="isCameraOpen"
@@ -923,11 +651,6 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import {
-  bookingRequestsService,
-  type BookingRequestRow,
-  type BookingApprovalResult
-} from '@/services/bookingRequests';
-import {
   appointmentsService,
   type AppointmentResponse
 } from '@/services/appointments';
@@ -948,22 +671,16 @@ import { capitalizeVietnameseName } from '@/utils/vietnameseName';
 import VietnameseDateOfBirthInput from '@/components/VietnameseDateOfBirthInput.vue';
 import BookingDatePicker from '@/components/BookingDatePicker.vue';
 import BookingTimeInput from '@/components/BookingTimeInput.vue';
-import BookingRequestApproval from '@/components/BookingRequestApproval.vue';
 import AppointmentRescheduling from '@/components/AppointmentRescheduling.vue';
 import CameraCccdScanner from '@/components/CameraCccdScanner.vue';
 
 // ============================================================================
 // STATE CHUNG
 // ============================================================================
-type AppointmentTab = 'all' | 'requests' | 'desk';
 const route = useRoute();
-const activeTab = ref<AppointmentTab>('all');
 
 function syncTabFromQuery(tabQuery: unknown) {
-  if (tabQuery === 'requests' || tabQuery === 'desk' || tabQuery === 'all') {
-    activeTab.value = tabQuery;
-  } else if (tabQuery === 'counter') {
-    activeTab.value = 'all';
+  if (tabQuery === 'counter') {
     openBookingModal();
   }
 }
@@ -1011,10 +728,6 @@ function formatSessionLabel(slot?: string | null): string {
   return slot.slice(0, 5) < '12:00' ? 'Buổi sáng' : 'Buổi chiều';
 }
 
-function isChildBirthDate(dateOfBirth?: string | null): boolean {
-  return !!dateOfBirth && isUnderFourteen(dateOfBirth);
-}
-
 function parseRequestNotes(notes?: string | null): { guardian: string | null; note: string | null } {
   if (!notes) return { guardian: null, note: null };
   const match = notes.match(/\[Giám hộ:\s*([^\]]+)\]/);
@@ -1042,7 +755,7 @@ function onCounterGuardianBlur() {
 
 function formatStatus(st: string): string {
   switch (st) {
-    case 'Scheduled': return 'Đang chờ khám';
+    case 'Scheduled': return 'Đang chờ đến';
     case 'CheckedIn': return 'Đã tiếp đón';
     case 'Completed': return 'Hoàn tất';
     case 'Cancelled': return 'Đã hủy';
@@ -1051,147 +764,19 @@ function formatStatus(st: string): string {
 }
 
 // ============================================================================
-// 1. LOGIC YÊU CẦU TRỰC TUYẾN CHỜ DUYỆT (ONLINE REQUESTS)
-// ============================================================================
-const requestsRows = ref<BookingRequestRow[]>([]);
-const requestsPage = ref(1);
-const requestsHasNext = ref(false);
-const requestsBusy = ref(false);
-const requestsApprovalBusy = ref(false);
-const approvingRequestId = ref<number | null>(null);
-const approvingRequest = ref<BookingRequestRow | null>(null);
-
-const rejectingRequest = ref<BookingRequestRow | null>(null);
-const rejectReason = ref('');
-const rejectConfirmed = ref(false);
-const rejectError = ref('');
-
-let approvalDialogEl: HTMLDialogElement | null = null;
-let rejectDialogEl: HTMLDialogElement | null = null;
-
-function bindApprovalDialog(element: unknown) {
-  if (typeof HTMLDialogElement !== 'undefined' && element instanceof HTMLDialogElement) {
-    approvalDialogEl = element;
-    if (!element.open) element.showModal();
-  } else if (element === null) {
-    approvalDialogEl = null;
-  }
-}
-
-function bindRejectDialog(element: unknown) {
-  if (typeof HTMLDialogElement !== 'undefined' && element instanceof HTMLDialogElement) {
-    rejectDialogEl = element;
-    if (!element.open) element.showModal();
-  } else if (element === null) {
-    rejectDialogEl = null;
-  }
-}
-
-async function loadRequests(page = 1) {
-  requestsBusy.value = true;
-  approvalDialogEl?.close();
-  rejectDialogEl?.close();
-  approvingRequest.value = null;
-  approvingRequestId.value = null;
-  rejectingRequest.value = null;
-  rejectError.value = '';
-  try {
-    const data = await bookingRequestsService.list(page);
-    requestsRows.value = data.items;
-    requestsPage.value = page;
-    requestsHasNext.value = data.hasNextPage;
-  } catch (err: any) {
-    showError(err.message || 'Không thể tải danh sách yêu cầu đặt lịch trực tuyến.');
-  } finally {
-    requestsBusy.value = false;
-  }
-}
-
-function closeApproveModal() {
-  if (requestsApprovalBusy.value) return;
-  approvalDialogEl?.close();
-  approvingRequest.value = null;
-  approvingRequestId.value = null;
-}
-
-function onApprovalDialogCancel(event: Event) {
-  if (event.target !== approvalDialogEl) return;
-  event.preventDefault();
-  closeApproveModal();
-}
-
-function startApprove(req: BookingRequestRow) {
-  if (requestsApprovalBusy.value || requestsBusy.value) return;
-  closeRejectModal();
-  approvingRequest.value = req;
-  approvingRequestId.value = req.id;
-}
-
-function closeRejectModal() {
-  if (requestsBusy.value) return;
-  rejectDialogEl?.close();
-  rejectingRequest.value = null;
-  rejectReason.value = '';
-  rejectConfirmed.value = false;
-  rejectError.value = '';
-}
-
-function onRejectDialogCancel(event: Event) {
-  if (event.target !== rejectDialogEl) return;
-  event.preventDefault();
-  closeRejectModal();
-}
-
-function startReject(req: BookingRequestRow) {
-  if (requestsApprovalBusy.value || requestsBusy.value) return;
-  closeApproveModal();
-  rejectingRequest.value = req;
-  rejectReason.value = '';
-  rejectConfirmed.value = false;
-  rejectError.value = '';
-}
-
-function onApprovedRequest(result: BookingApprovalResult) {
-  approvalDialogEl?.close();
-  approvingRequest.value = null;
-  approvingRequestId.value = null;
-  showSuccess(`Đã duyệt yêu cầu thành công! Lịch hẹn #${result.appointmentId} đã được tạo.`);
-  loadRequests(requestsPage.value);
-  loadDesk(1);
-}
-
-async function submitReject() {
-  if (!rejectingRequest.value || !rejectConfirmed.value || !rejectReason.value.trim()) return;
-  requestsBusy.value = true;
-  rejectError.value = '';
-  try {
-    const targetName = rejectingRequest.value.fullName;
-    await bookingRequestsService.reject(
-      rejectingRequest.value.id,
-      rejectingRequest.value.version,
-      rejectReason.value.trim()
-    );
-    rejectDialogEl?.close();
-    rejectingRequest.value = null;
-    rejectReason.value = '';
-    rejectConfirmed.value = false;
-    showSuccess(`Đã từ chối yêu cầu của ${targetName} và giải phóng khung giờ.`);
-    loadRequests(requestsPage.value);
-  } catch (err: any) {
-    const msg = err.response?.data?.message || 'Không thể từ chối yêu cầu. Vui lòng thử lại.';
-    rejectError.value = msg;
-    showError(msg);
-  } finally {
-    requestsBusy.value = false;
-  }
-}
-
-// ============================================================================
-// 2. LOGIC LỊCH KHÁM ĐÃ CHỐT THEO NGÀY (DESK APPOINTMENTS)
+// 1. LOGIC LỊCH HẸN CHỜ ĐẾN THEO NGÀY (DESK APPOINTMENTS - TRỰC TUYẾN & QUẦY)
 // ============================================================================
 const deskDate = ref(todayDateStr);
 const deskStatus = ref('Scheduled');
+const deskAccountFilter = ref<'all' | 'hasAccount' | 'noAccount'>('all');
 const deskRows = ref<AppointmentResponse[]>([]);
+const deskWithAccountCount = computed(() => deskRows.value.filter(r => r.hasPatientAccount === true).length);
+const deskWithoutAccountCount = computed(() => deskRows.value.filter(r => !r.hasPatientAccount).length);
+const filteredDeskRows = computed(() => {
+  if (deskAccountFilter.value === 'hasAccount') return deskRows.value.filter(r => r.hasPatientAccount === true);
+  if (deskAccountFilter.value === 'noAccount') return deskRows.value.filter(r => !r.hasPatientAccount);
+  return deskRows.value;
+});
 const deskPage = ref(1);
 const deskTotal = ref(0);
 const deskHasNext = ref(false);
@@ -1224,6 +809,27 @@ async function loadDesk(page = 1) {
   }
 }
 
+function shiftDeskDate(offsetDays: number) {
+  const base = /^\d{4}-\d{2}-\d{2}$/.test(deskDate.value) ? deskDate.value : todayDateStr;
+  const [y, m, d] = base.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + offsetDays));
+  deskDate.value = dt.toISOString().slice(0, 10);
+  void loadDesk(1);
+}
+
+function setDeskToday() {
+  if (deskDate.value === todayDateStr) return;
+  deskDate.value = todayDateStr;
+  void loadDesk(1);
+}
+
+function resetDeskFilters() {
+  deskDate.value = todayDateStr;
+  deskStatus.value = 'Scheduled';
+  deskAccountFilter.value = 'all';
+  void loadDesk(1);
+}
+
 function chooseDeskCancel(item: AppointmentResponse) {
   selectedCancelItem.value = item;
   deskCancelReason.value = '';
@@ -1252,7 +858,6 @@ async function submitDeskCancel() {
 }
 
 function refreshAll() {
-  loadRequests(requestsPage.value);
   loadDesk(deskPage.value);
 }
 
@@ -1612,8 +1217,7 @@ async function submitBookingModal() {
     closeBookingModal();
     showSuccess(successMessage);
 
-    // Làm mới lại dữ liệu cả 2 danh sách
-    loadRequests(1);
+    // Làm mới lại danh sách lịch hẹn
     loadDesk(1);
   } catch (err: any) {
     modalError.value =
@@ -1633,19 +1237,20 @@ watch(
 
 onMounted(() => {
   syncTabFromQuery(route?.query?.tab);
-  loadRequests(1);
   loadDesk(1);
 });
 </script>
 
 <style scoped>
 .appointments-page {
-  padding: 1.5rem;
-  max-width: 1300px;
-  margin: 0 auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 1.75rem;
+  gap: 1.25rem;
 }
 
 /* Header */
@@ -1991,8 +1596,8 @@ onMounted(() => {
 
 .requests-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
-  gap: 1.25rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 1.15rem;
   list-style: none;
   padding: 0;
   margin: 0;
@@ -2064,6 +1669,19 @@ onMounted(() => {
   color: #0369a1;
   border: 1px solid #bae6fd;
   font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+}
+
+.badge-overdue {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: #fffbeb;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+  font-size: 0.74rem;
   font-weight: 700;
   padding: 0.15rem 0.5rem;
   border-radius: 999px;
@@ -2176,34 +1794,139 @@ onMounted(() => {
 /* Lịch khám đã chốt */
 .filters-card {
   display: flex;
-  gap: 1rem;
   align-items: flex-end;
-  margin-bottom: 1.25rem;
+  justify-content: space-between;
   flex-wrap: wrap;
+  gap: 0.9rem 1.1rem;
+  padding: 0.95rem 1.1rem;
+  margin-bottom: 1.25rem;
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  border: 1px solid #dbe5ed;
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 
 .filter-group {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.38rem;
+  min-width: 0;
+}
+
+.filter-group--status {
+  flex: 1 1 210px;
+  max-width: 280px;
 }
 
 .filter-group label {
-  font-size: 0.82rem;
-  font-weight: 600;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
   color: #475569;
+}
+
+.date-filter-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
 }
 
 .filter-group input,
 .filter-group select {
-  padding: 0.5rem 0.75rem;
+  height: 40px;
+  padding: 0 0.75rem;
   border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  font-size: 0.88rem;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 0.9rem;
+  font-weight: 500;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+.filter-group input:focus,
+.filter-group select:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.date-step-btn,
+.date-today-chip {
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.85rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.date-step-btn {
+  width: 38px;
+  padding: 0;
+}
+
+.date-today-chip {
+  padding: 0 0.8rem;
+  white-space: nowrap;
+}
+
+.date-step-btn:hover:not(:disabled),
+.date-today-chip:hover:not(:disabled):not(.is-active) {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+
+.date-today-chip.is-active {
+  background: #eff6ff;
+  border-color: #3b82f6;
+  color: #1d4ed8;
+}
+
+.date-step-btn:disabled,
+.date-today-chip:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.filters-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-left: auto;
+}
+
+.btn-filter-reset,
 .btn-filter-submit {
-  height: 38px;
+  height: 40px;
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .filter-group--date,
+  .filter-group--status,
+  .filters-actions {
+    width: 100%;
+    max-width: none;
+    margin-left: 0;
+  }
+
+  .date-filter-controls input[type="date"] {
+    flex: 1 1 150px;
+  }
+
+  .filters-actions .app-btn {
+    flex: 1 1 auto;
+  }
 }
 
 .confirmed-table-wrap {
@@ -2349,6 +2072,44 @@ onMounted(() => {
   background: #fef2f2;
 }
 
+.action-btn--checkin {
+  display: inline-flex;
+  align-items: center;
+  background: #ecfdf5;
+  color: #15803d;
+  border-color: #86efac;
+  text-decoration: none;
+}
+
+.action-btn--checkin:hover {
+  background: #dcfce7;
+}
+
+.source-pill-row {
+  margin-top: 0.2rem;
+}
+
+.source-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.source-badge--online {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.source-badge--counter {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
 /* Phân trang */
 .pagination-bar {
   display: flex;
@@ -2391,7 +2152,7 @@ onMounted(() => {
   background: #ffffff;
   border-radius: 14px;
   width: 100%;
-  max-width: 700px;
+  max-width: 820px;
   max-height: 90vh;
   display: flex;
   flex-direction: column;
@@ -2743,7 +2504,7 @@ onMounted(() => {
 }
 
 .approval-modal-dialog {
-  width: min(720px, calc(100% - 1.25rem));
+  width: min(760px, calc(100% - 1.5rem));
 }
 
 .reject-modal-dialog {
@@ -2820,8 +2581,7 @@ onMounted(() => {
 }
 
 .approval-panel {
-  border-top: 1px solid #e2e8f0;
-  padding-top: 0.9rem;
+  margin: 0;
 }
 
 .dialog-content {
@@ -2971,7 +2731,7 @@ onMounted(() => {
 
 @media (max-width: 768px) {
   .appointments-page {
-    padding: 1rem;
+    padding: 0;
   }
   .header-banner {
     padding: 1.25rem;

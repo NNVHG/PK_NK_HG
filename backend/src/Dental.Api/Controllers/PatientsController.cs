@@ -40,6 +40,7 @@ public sealed class PatientsController : ControllerBase
 
     [HttpGet]
     [Authorize(Policy = AppPolicies.PatientView)]
+    [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
     [ProducesResponseType(typeof(PagedResult<PatientListItemResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -100,6 +101,7 @@ public sealed class PatientsController : ControllerBase
 
     [HttpGet("{id:int}")]
     [Authorize(Policy = AppPolicies.PatientView)]
+    [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
     [ProducesResponseType(typeof(PatientResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetPatient(int id, CancellationToken ct)

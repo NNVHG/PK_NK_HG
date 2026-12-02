@@ -324,9 +324,11 @@ function detailSummary(log: AuditLog): string {
 
 <style scoped>
 .audit-page {
-  max-width: 1480px;
-  margin: 0 auto;
-  padding: 0.9rem 1.25rem 1.5rem;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 0 1rem;
+  box-sizing: border-box;
   color: #1e293b;
   display: flex;
   flex-direction: column;
@@ -526,7 +528,7 @@ h1 {
 .entity-type { font-weight: 700; color: #334155; font-size: 0.82rem; }
 .entity-id { font-family: monospace; font-size: 0.73rem; color: #0284c7; background: #f0f9ff; padding: 0.08rem 0.35rem; border-radius: 4px; }
 
-.col-detail { max-width: 340px; }
+.col-detail { max-width: 560px; }
 .detail-text { font-size: 0.81rem; color: #475569; line-height: 1.38; word-break: break-word; }
 .ip-code { font-family: monospace; font-size: 0.75rem; background: #f1f5f9; color: #475569; padding: 0.15rem 0.4rem; border-radius: 4px; }
 

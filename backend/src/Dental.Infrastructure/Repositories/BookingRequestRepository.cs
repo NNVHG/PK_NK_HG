@@ -63,7 +63,7 @@ public sealed class BookingRequestRepository(DentalDbContext db, VietnamClock cl
             .Select(x => new { x.ClientRequestId, x.Status })
             .SingleOrDefaultAsync(ct);
         return row?.ClientRequestId is Guid reqId
-            ? new BookingReceipt(reqId, row.Status is "Pending" or "Rejected" ? row.Status : "Approved")
+            ? new BookingReceipt(reqId, row.Status is "Pending" or "Rejected" or AppointmentStatuses.Scheduled or AppointmentStatuses.Cancelled ? row.Status : "Approved")
             : null;
     }
 
@@ -82,14 +82,14 @@ public sealed class BookingRequestRepository(DentalDbContext db, VietnamClock cl
                 return Result<BookingReceipt>.Failure(Error.AppointmentSlotFull);
             if (i.PatientId.HasValue && await appointments.HasActiveAppointmentOnDateAsync(i.PatientId.Value, i.AppointmentDate, ct))
                 return Result<BookingReceipt>.Failure(Error.AppointmentPatientHasActive);
-            if (!i.PatientId.HasValue && await db.Appointments.AnyAsync(x => x.Source == "Online" && x.Status == "Pending" && x.GuestPhone == i.Phone && x.GuestFullName == i.FullName.Trim() && x.GuestDateOfBirth == i.DateOfBirth && x.AppointmentDate == i.AppointmentDate, ct))
-                return Result<BookingReceipt>.Failure(new Error("APP_REQUEST_DUPLICATE", "Đã có yêu cầu cùng thông tin trong ngày này. Liên hệ phòng khám để đối chiếu."));
+            if (!i.PatientId.HasValue && await db.Appointments.AnyAsync(x => x.Source == "Online" && (x.Status == AppointmentStatuses.Scheduled || x.Status == "Pending") && x.GuestPhone == i.Phone && x.GuestFullName == i.FullName.Trim() && x.GuestDateOfBirth == i.DateOfBirth && x.AppointmentDate == i.AppointmentDate, ct))
+                return Result<BookingReceipt>.Failure(new Error("APP_REQUEST_DUPLICATE", "Đã có lịch hẹn cùng thông tin trong ngày này. Liên hệ phòng khám để đối chiếu."));
             // Do not infer ownership or return visits by matching guest names or a shared phone number.
             var returning = i.PatientId.HasValue && await db.Visits.AnyAsync(v => v.PatientId == i.PatientId && v.Status == VisitStatuses.Completed, ct);
             var row = new Appointment
             {
                 Source = "Online",
-                Status = "Pending",
+                Status = AppointmentStatuses.Scheduled,
                 ClientRequestId = request.ClientRequestId,
                 IntentDigest = Digest(i, actor),
                 GuestFullName = i.FullName.Trim(),
@@ -108,7 +108,7 @@ public sealed class BookingRequestRepository(DentalDbContext db, VietnamClock cl
                 CreatedAt = clock.UtcNow
             };
             db.Appointments.Add(row); await db.SaveChangesAsync(ct);
-            db.AuditLogs.Add(new AuditLog { UserId = actor, EntityType = "BookingRequest", EntityId = row.AppointmentId, Action = "MOD_APP_REQUEST_SUBMITTED", IpAddress = ip, CreatedAt = clock.UtcNow, Detail = JsonSerializer.Serialize(new { version = 2, phoneVerified = false, verifiedProfile = i.PatientId.HasValue }) });
+            db.AuditLogs.Add(new AuditLog { UserId = actor, EntityType = "BookingRequest", EntityId = row.AppointmentId, Action = "MOD_APP_REQUEST_SUBMITTED", IpAddress = ip, CreatedAt = clock.UtcNow, Detail = JsonSerializer.Serialize(new { version = 3, phoneVerified = false, verifiedProfile = i.PatientId.HasValue, directScheduled = true, decision = "DL-385" }) });
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); committed = true;
             return Result<BookingReceipt>.Success(new(row.ClientRequestId!.Value, row.Status));
         }
@@ -119,6 +119,7 @@ public sealed class BookingRequestRepository(DentalDbContext db, VietnamClock cl
     public async Task<Result<PagedResult<BookingRequestRow>>> ListAsync(int actor, string role, int page, CancellationToken ct)
     {
         if (!await Staff(actor, role, ct)) return Result<PagedResult<BookingRequestRow>>.Failure(Error.Forbidden);
+        await BookingRequestAutoRejector.RejectExpiredPendingAsync(db, clock, ct);
         var q = db.Appointments.AsNoTracking().Where(x => x.Source == "Online" && x.Status == "Pending"); var count = await q.CountAsync(ct);
         var items = await q.OrderByDescending(x => x.IsReturning).ThenBy(x => x.CreatedAt).ThenBy(x => x.AppointmentId).Skip((page - 1) * 20).Take(20)
             .Select(x => new BookingRequestRow(x.AppointmentId, x.GuestFullName ?? "", x.GuestPhone ?? "", x.GuestDateOfBirth ?? default, x.AppointmentDate, x.SlotTime, x.SlotDurationMinutes, x.Notes, x.IsReturning, x.CreatedAt, x.Version)).ToListAsync(ct);

@@ -4,7 +4,7 @@
       <div class="header-icon">📑</div>
       <div class="header-titles">
         <h1 id="review-title">Yêu cầu đặt lịch chờ xác nhận</h1>
-        <p class="subtitle">Duyệt hồ sơ đặt khám trực tuyến. Bệnh nhân từng khám tại phòng khám được ưu tiên xếp trước.</p>
+        <p class="subtitle">Duyệt hồ sơ đặt khám trực tuyến (quá 7 ngày chưa duyệt sẽ tự động từ chối "Không đến khám"; chưa quá 7 ngày tự động duyệt về hôm nay và cho phép đổi buổi). Bệnh nhân từng khám được ưu tiên xếp trước.</p>
       </div>
       <button type="button" class="btn btn-outline" :disabled="approvalBusy || busy" @click="load(page)">
         🔄 Tải lại
@@ -34,6 +34,7 @@
               <h2>{{ row.fullName }}</h2>
               <span v-if="isChildBirthDate(row.dateOfBirth)" class="badge-child">👶 Trẻ em (&lt; 14 tuổi)</span>
               <span v-if="row.isReturning" class="badge-returning">✨ Đã từng khám</span>
+              <span v-if="isOverdueWithinGrace(row.appointmentDate)" class="badge-overdue">⏳ Quá ngày hẹn · Duyệt sang hôm nay</span>
             </div>
             <span class="request-id">#YC-{{ row.id }}</span>
           </div>
@@ -103,8 +104,8 @@
             <h2 v-else-if="selected" id="review-reject-title">
               Từ chối yêu cầu #YC-{{ selected.id }}
             </h2>
-            <p v-if="approvingRow" class="review-modal-sub">
-              {{ approvingRow.fullName }} · 📅 {{ approvingRow.appointmentDate }} · 🌤️ {{ formatSessionLabel(approvingRow.slotTime) }}
+            <p v-if="approvingId !== null" class="review-modal-sub">
+              Đối chiếu thông tin khách đăng ký, xác nhận buổi khám và chọn hồ sơ nhận lịch.
             </p>
             <p v-else-if="selected" class="review-modal-sub">
               {{ selected.fullName }} · 📅 {{ selected.appointmentDate }} · 🌤️ {{ formatSessionLabel(selected.slotTime) }}
@@ -127,8 +128,10 @@
             :key="approvingId"
             class="approval-panel"
             :request-id="approvingId"
+            closable
             @approved="approved"
             @working="approvalBusy = $event"
+            @close="closeReviewModal"
           />
 
           <form v-if="selected" class="rejection-form" @submit.prevent="reject">
@@ -169,17 +172,6 @@
             </div>
           </form>
         </div>
-
-        <footer v-if="approvingId !== null" class="review-modal-footer">
-          <button
-            type="button"
-            class="btn btn-outline"
-            :disabled="approvalBusy || busy"
-            @click="closeReviewModal"
-          >
-            Đóng hộp thoại
-          </button>
-        </footer>
       </div>
     </dialog>
 
@@ -201,6 +193,8 @@ function formatSessionLabel(slot?: string | null): string {
   if (!slot) return 'Chưa chọn buổi';
   return slot.slice(0, 5) < '12:00' ? 'Buổi sáng' : 'Buổi chiều';
 }
+const todayVietnam = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+function isOverdueWithinGrace(date?: string | null): boolean { return Boolean(date && date.slice(0, 10) < todayVietnam); }
 function isChildBirthDate(dateOfBirth?: string | null): boolean { return !!dateOfBirth && isUnderFourteen(dateOfBirth); }
 function parseRequestNotes(notes?: string | null): { guardian: string | null; note: string | null } {
   if (!notes) return { guardian: null, note: null };
@@ -233,14 +227,14 @@ async function reject(){if(disposed||approvalBusy.value||busy.value||needsReview
 watch(identity,()=>{generation++;busy.value=false;clear();error.value='';message.value='';if(!disposed)void load();});onMounted(()=>void load());onUnmounted(()=>{disposed=true;generation++;reviewDialogEl?.close();reviewDialogEl=null;clear();message.value='';});
 </script>
 <style scoped>
-.review { max-width: 1040px; margin: 0 auto; padding: 1.5rem; color: #1e293b; box-sizing: border-box; }
+.review { width: 100%; max-width: none; margin: 0; padding: 0.25rem 0; color: #1e293b; box-sizing: border-box; }
 .header-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem; }
 .header-icon { font-size: 2.25rem; background: #e0f2fe; width: 3.5rem; height: 3.5rem; display: flex; align-items: center; justify-content: center; border-radius: 12px; }
 .header-titles { flex: 1; min-width: 260px; }
 .header-titles h1 { margin: 0; font-size: 1.6rem; color: #0f172a; font-weight: 700; }
 .subtitle { margin: 0.25rem 0 0; color: #64748b; font-size: 0.95rem; }
 
-.requests-grid { display: flex; flex-direction: column; gap: 1rem; list-style: none; padding: 0; margin: 0 0 1.5rem; }
+.requests-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 1rem; list-style: none; padding: 0; margin: 0 0 1.5rem; }
 .request-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1.25rem; box-shadow: 0 1px 3px rgba(0,0,0,0.04); transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease; }
 .request-card:hover { border-color: #cbd5e1; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06); transform: translateY(-1px); }
 .request-card--active { border-color: #0284c7; box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.16); }
@@ -249,6 +243,7 @@ watch(identity,()=>{generation++;busy.value=false;clear();error.value='';message
 .patient-main h2 { margin: 0; font-size: 1.2rem; color: #0f172a; }
 .badge-returning { background: #dcfce7; color: #15803d; font-size: 0.75rem; font-weight: 600; padding: 0.2rem 0.5rem; border-radius: 9999px; }
 .badge-child { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; font-size: 0.75rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 9999px; }
+.badge-overdue { background: #fffbeb; color: #92400e; border: 1px solid #fcd34d; font-size: 0.75rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 9999px; }
 .request-guardian { background: #eff8ff; border: 1px solid #bfdbfe; border-left: 3px solid #1857b6; border-radius: 8px; padding: 0.55rem 0.85rem; font-size: 0.85rem; color: #102e56; margin: 0.5rem 0; }
 .request-id { font-size: 0.85rem; color: #64748b; font-weight: 600; }
 
@@ -287,7 +282,7 @@ textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 
   padding: 0;
   border: 1px solid #dbe5ed;
   border-radius: 16px;
-  width: min(700px, calc(100% - 1.25rem));
+  width: min(760px, calc(100% - 1.5rem));
   max-height: calc(100dvh - 1.5rem);
   overflow: hidden;
   background: #ffffff;
@@ -369,7 +364,7 @@ textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 
 .pagination-controls { display: flex; gap: 0.5rem; }
 
 @media (max-width: 640px) {
-  .review { padding: 1rem; }
+  .review { padding: 0; }
   .header-banner { flex-direction: column; align-items: flex-start; }
   .actions-bar { flex-direction: column; }
   .btn { width: 100%; }

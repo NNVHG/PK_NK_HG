@@ -21,7 +21,8 @@ public sealed class AppointmentRepository : IAppointmentRepository
 
     public Task<Appointment?> GetByIdAsync(int appointmentId, CancellationToken ct = default)
         => _db.Appointments
-            .Include(a => a.Patient)
+            .Include(a => a.Patient!)
+                .ThenInclude(p => p.User)
             .Include(a => a.CreatedByUser)
             .FirstOrDefaultAsync(a => a.AppointmentId == appointmentId && a.Status != "Pending" && a.Status != "Rejected", ct);
 
@@ -50,11 +51,19 @@ public sealed class AppointmentRepository : IAppointmentRepository
 
     public Task<bool> HasPendingOnlineRequestAsync(string phone, string fullName, DateOnly dateOfBirth, DateOnly date, CancellationToken ct = default)
         => _db.Appointments.AnyAsync(a => a.Source == "Online" &&
-            a.Status == "Pending" &&
+            (a.Status == AppointmentStatuses.Scheduled || a.Status == "Pending") &&
             a.GuestPhone == phone &&
             a.GuestFullName == fullName &&
             a.GuestDateOfBirth == dateOfBirth &&
             a.AppointmentDate == date, ct);
+
+    public async Task<IReadOnlyList<Appointment>> GetOnlineAppointmentsForCleanupAsync(DateOnly maxExpiredAppointmentDate, CancellationToken ct = default)
+        => await _db.Appointments
+            .Where(a => a.Source == "Online" &&
+                (a.Status == "Pending" ||
+                 a.Status == AppointmentStatuses.Scheduled && a.AppointmentDate <= maxExpiredAppointmentDate))
+            .OrderBy(a => a.AppointmentId)
+            .ToListAsync(ct);
 
     public Task<bool> HasCompletedVisitForPatientAsync(int patientId, CancellationToken ct = default)
         => _db.Visits.AnyAsync(v => v.PatientId == patientId && v.Status == VisitStatuses.Completed, ct);
@@ -66,13 +75,18 @@ public sealed class AppointmentRepository : IAppointmentRepository
         int page,
         int pageSize,
         CancellationToken ct = default,
-        int? ownerUserId = null)
+        int? ownerUserId = null,
+        bool includeUnlinked = false)
     {
         var query = _db.Appointments
             .AsNoTracking()
-            .Include(a => a.Patient)
+            .Include(a => a.Patient!)
+                .ThenInclude(p => p.User)
             .Include(a => a.CreatedByUser)
             .Where(a => a.Status != "Pending" && a.Status != "Rejected");
+
+        if (!includeUnlinked)
+            query = query.Where(a => a.PatientId.HasValue);
 
         if (ownerUserId.HasValue)
             query = query.Where(a => a.Patient != null && (

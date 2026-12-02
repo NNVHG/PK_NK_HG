@@ -467,9 +467,11 @@ onMounted(() => { void loadTargets(); void loadStock(); if (visitId.value > 0) v
 
 <style scoped>
 .issue-page {
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 1rem 1.25rem;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
   color: #1e293b;
 }
 
@@ -627,7 +629,7 @@ onMounted(() => { void loadTargets(); void loadStock(); if (visitId.value > 0) v
 
 .targets-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 0.55rem;
   max-height: 158px;
   overflow-y: auto;
@@ -677,8 +679,8 @@ onMounted(() => { void loadTargets(); void loadStock(); if (visitId.value > 0) v
 
 .workspace-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(350px, 440px);
-  gap: 1rem;
+  grid-template-columns: minmax(0, 1.6fr) minmax(360px, 0.95fr);
+  gap: 1.15rem;
   align-items: start;
 }
 
@@ -848,7 +850,7 @@ onMounted(() => { void loadTargets(); void loadStock(); if (visitId.value > 0) v
 }
 
 @media (max-width: 640px) {
-  .issue-page { padding: 0.85rem; }
+  .issue-page { padding: 0; }
   .visit-strip-controls, .inline-search { width: 100%; }
 }
 </style>

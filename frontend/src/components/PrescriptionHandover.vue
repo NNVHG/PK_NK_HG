@@ -99,20 +99,61 @@ onUnmounted(() => { disposed = true; generation++; clear(); });
 </script>
 <style scoped>
 .handover {
-  margin: 1.25rem 0;
+  margin: 0;
   padding: 1.25rem;
   background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(15, 45, 89, 0.04);
+  border: 1px solid #dce7f0;
+  border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(15, 45, 89, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
 }
 
-.handover h2,
+.handover h2 {
+  color: #0f2d59;
+  font-size: 1.05rem;
+  font-weight: 800;
+  margin: 0;
+}
+
 .handover h3 {
   color: #0f2d59;
-  font-weight: 600;
-  margin-top: 0;
-  margin-bottom: 0.75rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  margin: 0.5rem 0 0.35rem;
+}
+
+.handover p {
+  margin: 0;
+  font-size: 0.87rem;
+  line-height: 1.5;
+  color: #334155;
+}
+
+.handover ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.15rem;
+  font-size: 0.85rem;
+  color: #334155;
+}
+
+.handover > button {
+  align-self: flex-start;
+  min-height: 36px;
+  padding: 0.42rem 0.85rem;
+  font-size: 0.84rem;
+  border-radius: 9px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  margin: 0;
+}
+
+.handover > button:hover:not(:disabled) {
+  background: #eef5fd;
+  border-color: #93c5fd;
+  color: #102e56;
 }
 
 .handover label {

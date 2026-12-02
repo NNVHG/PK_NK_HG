@@ -29,6 +29,6 @@ public sealed class BookingApprovalController(BookingApprovalService service, IC
         return r.IsSuccess ? Ok(r.Value) : Failure(r.Error);
     }
     private IActionResult Failure(Error e) => StatusCode(e.Code switch {
-        "GEN_001" => 404, "GEN_002" => 403, "APP_APPROVAL_CONFLICT" => 409, _ => 400
+        "GEN_001" => 404, "GEN_002" => 403, "APP_APPROVAL_CONFLICT" or "APP_APPROVAL_EXPIRED" => 409, _ => 400
     }, new { code = e.Code, message = e.Message });
 }

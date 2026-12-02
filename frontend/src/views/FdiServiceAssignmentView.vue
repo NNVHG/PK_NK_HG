@@ -19,7 +19,7 @@
     <div class="page-header-row">
       <div>
         <h1 class="page-title">Chỉ định dịch vụ · Lần khám #{{ visitId }}</h1>
-        <p v-if="visit" class="page-subtitle">Bệnh nhân #{{ visit.patientId }} · Trạng thái: <strong>{{ visit.status }}</strong></p>
+        <p v-if="visit" class="page-subtitle">Bệnh nhân #{{ visit.patientId }} · Trạng thái: <strong>{{ formatVisitStatus(visit.status) }}</strong></p>
       </div>
       <div class="header-actions">
         <RouterLink v-if="!busy && ['ADMIN', 'DENTIST', 'RECEPTIONIST', 'PATIENT'].includes(auth.role)" :to="{ path: `${portalPrefix}/clinical/visits/${visitId}/invoice-draft`, query: visitNavQuery }" class="btn-secondary">Hoàn tất khám / Xem hóa đơn nháp →</RouterLink>
@@ -171,8 +171,26 @@ const queueEntryIdParam = computed(() => {
   const raw = route.query?.queueEntryId;
   return typeof raw === 'string' && /^\d+$/.test(raw) ? raw : null;
 });
-const visitNavQuery = computed(() => queueEntryIdParam.value ? { queueEntryId: queueEntryIdParam.value } : undefined);
+const returnTimelinePatientId = computed(() => {
+  if (route.query?.returnTo !== 'timeline') return null;
+  const raw = route.query?.patientId;
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) return null;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 2147483647 ? String(parsed) : null;
+});
+const visitNavQuery = computed(() => {
+  const query: Record<string, string> = {};
+  if (queueEntryIdParam.value) query.queueEntryId = queueEntryIdParam.value;
+  if (returnTimelinePatientId.value) {
+    query.returnTo = 'timeline';
+    query.patientId = returnTimelinePatientId.value;
+  }
+  return Object.keys(query).length ? query : undefined;
+});
 const clinicalBackLocation = computed(() => {
+  if (returnTimelinePatientId.value) {
+    return { path: `${portalPrefix.value}/patients/${returnTimelinePatientId.value}`, query: { tab: 'timeline' } };
+  }
   if (['ADMIN', 'DENTIST'].includes(auth.role)) {
     return queueEntryIdParam.value && Number.isInteger(visitId.value) && visitId.value > 0
       ? { path: '/management/clinical/diagnosis', query: { queueEntryId: queueEntryIdParam.value, visitId: String(visitId.value) } }
@@ -182,11 +200,14 @@ const clinicalBackLocation = computed(() => {
   return '/management/queue/today';
 });
 const clinicalBackLabel = computed(() => {
+  if (returnTimelinePatientId.value) return '← Quay lại Lịch sử khám';
   if (['ADMIN', 'DENTIST'].includes(auth.role)) return '← Quay lại khám bệnh';
   if (auth.role === 'PATIENT') return '← Hồ sơ của tôi';
   return '← Hàng đợi hôm nay';
 });
 const visit = ref<VisitDetails | null>(null);
+const visitStatuses: Record<string, string> = { Created: 'Đã tạo', InProgress: 'Đang khám', Completed: 'Hoàn thành', Cancelled: 'Đã hủy', Correcting: 'Đang đính chính' };
+function formatVisitStatus(status: string): string { return visitStatuses[status] ?? status; }
 const busy = ref(false);
 const error = ref('');
 const success = ref('');
@@ -307,9 +328,10 @@ onUnmounted(() => { version++; store.reset(); visit.value = null; catalog.value 
 
 <style scoped>
 .assignment-page {
-  max-width: 1200px;
-  margin: 1.5rem auto;
-  padding: 1rem;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0.25rem 0;
   box-sizing: border-box;
   color: #18354c;
 }

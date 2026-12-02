@@ -32,7 +32,7 @@
       <p v-if="visitError" class="notice error" role="alert">{{ visitError }}</p>
 
       <nav class="tabs" aria-label="Thông tin bệnh nhân">
-        <button v-for="tab in tabs" :key="tab.id" type="button" :class="{ active: activeTab === tab.id }" :aria-current="activeTab === tab.id ? 'page' : undefined" @click="activeTab = tab.id">{{ tab.label }}</button>
+        <button v-for="tab in tabs" :key="tab.id" type="button" :class="{ active: activeTab === tab.id }" :aria-current="activeTab === tab.id ? 'page' : undefined" @click="selectTab(tab.id)">{{ tab.label }}</button>
       </nav>
 
       <Transition name="detail-tab-fade" mode="out-in">
@@ -65,30 +65,99 @@
       </section>
 
       <section v-else-if="activeTab === 'timeline'" key="tab-timeline" class="panel content-panel">
-        <header class="section-heading"><div><p class="eyebrow">CÁC LẦN KHÁM</p><h2>Lịch sử khám</h2></div></header>
+        <header class="section-heading">
+          <div>
+            <p class="eyebrow">CÁC LẦN KHÁM</p>
+            <h2>Lịch sử khám</h2>
+          </div>
+          <span v-if="timeline.length" class="timeline-count-badge">
+            {{ timelinePage.totalCount || timeline.length }} lần khám
+          </span>
+        </header>
         <p v-if="timelineError" class="notice error" role="alert">{{ timelineError }}</p>
         <p v-else-if="timelineLoading && !timeline.length" class="empty-state">Đang tải lịch sử khám...</p>
         <p v-else-if="!timeline.length" class="empty-state">Chưa có lần khám nào được ghi nhận.</p>
         <ol v-else class="timeline-list">
           <li v-for="visit in timeline" :key="visit.visitId" class="timeline-item">
-            <span class="timeline-dot" aria-hidden="true"></span>
-            <div class="timeline-card">
-              <div class="timeline-top"><strong>Lần khám #{{ visit.visitId }}</strong><span :class="['status-pill', `status-${visit.status.toLowerCase()}`]">{{ formatVisitStatus(visit.status) }}</span></div>
-              <p>{{ visit.startedAt ? formatDateTime(visit.startedAt) : 'Chưa bắt đầu' }}<template v-if="visit.endedAt"> — {{ formatDateTime(visit.endedAt) }}</template></p>
-              <p>Nha sĩ: {{ visit.dentistName || 'Chưa phân công' }}</p>
-              <p v-if="isPatientView && visit.diagnosis" class="visit-diagnosis"><strong>Chẩn đoán:</strong> {{ visit.diagnosis }}</p>
-              <div class="visit-links">
-                <RouterLink :to="`${portalPrefix}/clinical/visits/${visit.visitId}/fdi`">{{ isPatientView ? 'Tình trạng răng' : 'Xem tình trạng răng của lần khám' }}</RouterLink>
-                <RouterLink :to="`${portalPrefix}/clinical/visits/${visit.visitId}/prescription`">{{ authStore.role === 'PATIENT' ? 'Xem đơn thuốc' : 'Xem / kê đơn thuốc' }}</RouterLink>
-                <RouterLink v-if="['ADMIN', 'DENTIST', 'RECEPTIONIST', 'PATIENT'].includes(authStore.role)" :to="`${portalPrefix}/clinical/visits/${visit.visitId}/invoice-draft`">{{ authStore.role === 'PATIENT' ? 'Xem hóa đơn' : 'Xem hóa đơn nháp' }}</RouterLink>
+            <span :class="['timeline-dot', `dot-${visit.status.toLowerCase()}`]" aria-hidden="true"></span>
+            <article class="timeline-card">
+              <div class="timeline-top">
+                <div class="timeline-title-group">
+                  <strong class="timeline-visit-title">Lần khám #{{ visit.visitId }}</strong>
+                  <span class="timeline-time-inline">
+                    <span class="meta-chip-icon" aria-hidden="true">🕒</span>
+                    <span>
+                      {{ visit.startedAt ? formatDateTime(visit.startedAt) : 'Chưa bắt đầu' }}<template v-if="visit.endedAt"> — {{ formatDateTime(visit.endedAt) }}</template>
+                    </span>
+                  </span>
+                </div>
+                <span :class="['status-pill', `status-${visit.status.toLowerCase()}`]">{{ formatVisitStatus(visit.status) }}</span>
               </div>
-              <div v-if="!isPatientView" class="visit-flags"><span>{{ visit.hasMedicalHistory ? 'Có tiền sử' : 'Chưa ghi tiền sử' }}</span><span>{{ visit.hasVitalSigns ? 'Có sinh hiệu' : 'Chưa ghi sinh hiệu' }}</span></div>
-              <div class="post-treatment-section">
-                <button class="button button-quiet" v-if="postTreatmentExpandedMap[visit.visitId]" :disabled="savingAddendumMap[visit.visitId] || postTreatmentLoadingMap[visit.visitId]" @click="loadPostTreatmentNotes(visit.visitId)">Tải lại ghi chú</button>
-                <button class="button button-quiet post-treatment-toggle" type="button" @click="togglePostTreatmentNotes(visit.visitId)">
-                  {{ postTreatmentExpandedMap[visit.visitId] ? '▲ Đóng ghi chú hậu điều trị' : '▼ Ghi chú hậu điều trị' + (postTreatmentNotesMap[visit.visitId] ? ` (${postTreatmentNotesMap[visit.visitId].length})` : '') }}
-                </button>
-                <div v-if="postTreatmentExpandedMap[visit.visitId]" class="post-treatment-panel">
+
+              <div class="timeline-body">
+                <div class="timeline-meta">
+                  <span class="timeline-meta-chip">
+                    <span class="meta-chip-icon" aria-hidden="true">👨‍⚕️</span>
+                    <span>Nha sĩ: <strong>{{ visit.dentistName || 'Chưa phân công' }}</strong></span>
+                  </span>
+                  <div v-if="!isPatientView" class="visit-flags">
+                    <span>{{ visit.hasMedicalHistory ? 'Có tiền sử' : 'Chưa ghi tiền sử' }}</span>
+                    <span>{{ visit.hasVitalSigns ? 'Có sinh hiệu' : 'Chưa ghi sinh hiệu' }}</span>
+                  </div>
+                </div>
+
+                <p v-if="isPatientView && visit.diagnosis" class="visit-diagnosis">
+                  <strong>Chẩn đoán:</strong> {{ visit.diagnosis }}
+                </p>
+              </div>
+
+              <div class="timeline-footer">
+                <div class="visit-links">
+                  <RouterLink
+                    :to="{ path: `${portalPrefix}/clinical/visits/${visit.visitId}/fdi`, query: timelineVisitNavQuery }"
+                    class="visit-link-btn"
+                  >
+                    <span class="visit-link-icon" aria-hidden="true">🦷</span>
+                    <span>{{ isPatientView ? 'Tình trạng răng' : 'Xem tình trạng răng của lần khám' }}</span>
+                    <span class="visit-link-arrow" aria-hidden="true">→</span>
+                  </RouterLink>
+                  <RouterLink
+                    :to="{ path: `${portalPrefix}/clinical/visits/${visit.visitId}/prescription`, query: timelineVisitNavQuery }"
+                    class="visit-link-btn"
+                  >
+                    <span class="visit-link-icon" aria-hidden="true">💊</span>
+                    <span>{{ authStore.role === 'PATIENT' ? 'Xem đơn thuốc' : 'Xem / kê đơn thuốc' }}</span>
+                    <span class="visit-link-arrow" aria-hidden="true">→</span>
+                  </RouterLink>
+                  <RouterLink
+                    v-if="['ADMIN', 'DENTIST', 'RECEPTIONIST', 'PATIENT'].includes(authStore.role)"
+                    :to="{ path: `${portalPrefix}/clinical/visits/${visit.visitId}/invoice-draft`, query: timelineVisitNavQuery }"
+                    class="visit-link-btn visit-link-btn--invoice"
+                  >
+                    <span class="visit-link-icon" aria-hidden="true">🧾</span>
+                    <span>{{ authStore.role === 'PATIENT' ? 'Xem hóa đơn' : 'Xem hóa đơn nháp' }}</span>
+                    <span class="visit-link-arrow" aria-hidden="true">→</span>
+                  </RouterLink>
+                </div>
+
+                <div class="post-treatment-toolbar">
+                  <button class="button button-quiet post-treatment-toggle" type="button" @click="togglePostTreatmentNotes(visit.visitId)">
+                    {{ postTreatmentExpandedMap[visit.visitId] ? '▲ Đóng ghi chú hậu điều trị' : '▼ Ghi chú hậu điều trị' + (postTreatmentNotesMap[visit.visitId] ? ` (${postTreatmentNotesMap[visit.visitId].length})` : '') }}
+                  </button>
+                  <button
+                    v-if="postTreatmentExpandedMap[visit.visitId]"
+                    class="button button-quiet post-treatment-toggle"
+                    type="button"
+                    :disabled="savingAddendumMap[visit.visitId] || postTreatmentLoadingMap[visit.visitId]"
+                    @click="loadPostTreatmentNotes(visit.visitId)"
+                  >
+                    🔄 Tải lại ghi chú
+                  </button>
+                </div>
+              </div>
+
+              <div v-if="postTreatmentExpandedMap[visit.visitId]" class="post-treatment-section">
+                <div class="post-treatment-panel">
                   <p v-if="postTreatmentLoadingMap[visit.visitId]" class="empty-state">Đang tải ghi chú hậu điều trị...</p>
                   <p v-else-if="postTreatmentErrorMap[visit.visitId]" class="notice error" role="alert">{{ postTreatmentErrorMap[visit.visitId] }}</p>
                   <template v-else>
@@ -127,7 +196,7 @@
                   </template>
                 </div>
               </div>
-            </div>
+            </article>
           </li>
         </ol>
         <button v-if="timelinePage.hasNextPage" class="button button-quiet load-more" type="button" :disabled="timelineLoading" @click="loadMoreTimeline">{{ timelineLoading ? 'Đang tải...' : 'Xem thêm' }}</button>
@@ -255,7 +324,7 @@
 <script setup lang="ts">
 import axios from 'axios';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import SafetyAlertBanner from '@/components/SafetyAlertBanner.vue';
 import PatientPrescriptionHistory from '@/components/PatientPrescriptionHistory.vue';
 import PatientCitizenId from '@/components/PatientCitizenId.vue';
@@ -286,9 +355,16 @@ interface MedicalHistoryFormItem { rowId: number; type: 'Allergy' | 'Condition';
 interface VitalForm { systolicBp: string; diastolicBp: string; pulseBpm: string; temperatureC: string; note: string }
 
 const route = useRoute();
+const router = useRouter();
 const authStore = useAuthStore();
 const portalPrefix = computed(() => authStore.role === 'PATIENT' ? '/patient' : '/management');
 const patientId = Number(route.params.id);
+const timelineVisitNavQuery = computed(() => {
+  const id = patient.value?.patientId ?? patientId;
+  return Number.isSafeInteger(id) && id > 0 && id <= 2147483647
+    ? { returnTo: 'timeline', patientId: String(id) }
+    : undefined;
+});
 const hasVisitLink = computed(() => route.query.visitId !== undefined);
 const linkedVisitId = computed(() => {
   const value = typeof route.query.visitId === 'string' && /^\d+$/.test(route.query.visitId) ? Number(route.query.visitId) : 0;
@@ -367,6 +443,14 @@ watch([requestedTab, () => route.query.visitId], ([tab]) => {
   medicalHistoryFormVisible.value = false;
   vitalFormVisible.value = false;
 });
+
+function selectTab(tabId: TabId) {
+  activeTab.value = tabId;
+  const currentTab = Array.isArray(route.query.tab) ? route.query.tab[0] : route.query.tab;
+  if (currentTab !== tabId) {
+    void router.replace({ query: { ...route.query, tab: tabId } });
+  }
+}
 
 const postTreatmentNotesMap = ref<Record<number, PostTreatmentNote[]>>({});
 const postTreatmentLoadingMap = ref<Record<number, boolean>>({});
@@ -585,7 +669,7 @@ async function createVisit() {
     openVisits.value = [visit];
     openVisitError.value = '';
     successMessage.value = `Đã tạo lần khám #${visit.visitId}.`;
-    activeTab.value = 'timeline';
+    selectTab('timeline');
     await loadTimeline(true);
   } catch (error: unknown) {
     visitError.value = apiError(error, 'Không tạo được lần khám. Vui lòng thử lại.');
@@ -834,7 +918,7 @@ function formatVisitStatus(status: string): string {
 </script>
 
 <style scoped>
-.detail-page { width: 100%; max-width: 1440px; margin: 0 auto; display: grid; gap: 1rem; color: #26394c; }
+.detail-page { width: 100%; max-width: none; margin: 0; display: grid; gap: 1rem; color: #26394c; }
 .back-row a { color: #267da8; font-weight: 700; text-decoration: none; }
 .panel { padding: 1.35rem; border: 1px solid #dce7f0; border-radius: 16px; background: #fff; box-shadow: 0 10px 28px rgba(16, 46, 86, 0.05); }
 .profile-header, .section-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
@@ -867,6 +951,7 @@ function formatVisitStatus(status: string): string {
 .section-heading h2 { margin: 0; font-size: 1.25rem; font-weight: 800; color: #102e56; }
 .profile-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.85rem; margin: 0; }
 .vital-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem; margin: 0; }
+@media (min-width: 1360px) { .profile-grid, .vital-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 960px) { .profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .profile-grid > div, .vital-grid > div { padding: 0.85rem 1rem; border-radius: 12px; background: #f8fbff; border: 1px solid #e4eef7; transition: border-color 0.15s ease; }
 .profile-grid > div:hover, .vital-grid > div:hover { border-color: #c5dcf0; }
@@ -876,21 +961,35 @@ dd { margin: 0.3rem 0 0; color: #102e56; font-size: 0.98rem; font-weight: 700; w
 .state-panel { padding: 2rem; }
 .state-panel h1 { margin: 0 0 0.5rem; }
 .empty-state { margin: 0; padding: 1.25rem; border-radius: 12px; background: #f8fbff; border: 1px dashed #cbdbe8; color: #5f7588; text-align: center; font-size: 0.9rem; }
-.timeline-list { position: relative; display: grid; gap: 0.95rem; margin: 0; padding: 0 0 0 1.2rem; list-style: none; }
-.timeline-list::before { position: absolute; top: 0.9rem; bottom: 0.9rem; left: 0.36rem; width: 2px; background: #d5e4f0; content: ''; }
-.timeline-item { position: relative; padding-left: 1rem; }
-.timeline-dot { position: absolute; top: 0.95rem; left: -1.16rem; width: 0.72rem; height: 0.72rem; border: 2px solid #fff; border-radius: 50%; background: #1857b6; box-shadow: 0 0 0 2px #cde2f5; }
-.timeline-card { padding: 1rem 1.15rem; border: 1px solid #dce7f0; border-radius: 12px; background: #ffffff; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
-.timeline-card:hover { border-color: #b7d2e8; box-shadow: 0 6px 18px rgba(16, 46, 86, 0.05); }
-.timeline-card p { margin: 0.45rem 0 0; color: #526a7c; font-size: 0.9rem; }
-.timeline-top { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
-.timeline-top strong { color: #102e56; font-size: 1rem; }
-.status-pill { border-radius: 99px; padding: 0.24rem 0.65rem; background: #edf3f6; font-size: 0.75rem; font-weight: 700; }
+.timeline-count-badge { display: inline-flex; align-items: center; padding: 0.32rem 0.8rem; border-radius: 99px; background: #eef5fd; border: 1px solid #cde2f5; color: #1857b6; font-size: 0.82rem; font-weight: 700; }
+.timeline-list { position: relative; display: grid; gap: 1.05rem; margin: 0; padding: 0 0 0 1.75rem; list-style: none; }
+.timeline-list::before { position: absolute; top: 1rem; bottom: 1rem; left: 0.5rem; width: 2px; background: linear-gradient(180deg, #bfdbfe 0%, #dbe7f2 100%); content: ''; }
+.timeline-item { position: relative; padding-left: 0.65rem; }
+.timeline-dot { position: absolute; top: 1.25rem; left: calc(-1.25rem - 6px); width: 14px; height: 14px; border: 3px solid #fff; border-radius: 50%; background: #1857b6; box-shadow: 0 0 0 2px #cde2f5; }
+.timeline-dot.dot-completed { background: #16a34a; box-shadow: 0 0 0 2px #bbf7d0; }
+.timeline-dot.dot-inprogress { background: #0284c7; box-shadow: 0 0 0 2px #bae6fd; }
+.timeline-dot.dot-cancelled { background: #dc2626; box-shadow: 0 0 0 2px #fecaca; }
+.timeline-dot.dot-correcting { background: #d97706; box-shadow: 0 0 0 2px #fde68a; }
+.timeline-card { display: flex; flex-direction: column; overflow: hidden; border: 1px solid #dbe7f2; border-radius: 14px; background: #ffffff; box-shadow: 0 2px 10px rgba(16, 46, 86, 0.04); transition: border-color 0.16s ease, box-shadow 0.16s ease; }
+.timeline-card:hover { border-color: #9bc2e6; box-shadow: 0 8px 22px rgba(16, 46, 86, 0.08); }
+.timeline-top { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; padding: 0.9rem 1.25rem; background: linear-gradient(180deg, #fafdff 0%, #ffffff 100%); border-bottom: 1px solid #edf3f8; }
+.timeline-title-group { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 0.85rem; }
+.timeline-visit-title { color: #102e56; font-size: 1.02rem; font-weight: 800; letter-spacing: -0.01em; }
+.timeline-time-inline { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.84rem; font-weight: 600; color: #526a7c; }
+.timeline-body { display: flex; flex-direction: column; gap: 0.65rem; padding: 0.9rem 1.25rem; }
+.timeline-meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem 0.75rem; }
+.timeline-meta-chip { display: inline-flex; align-items: center; gap: 0.38rem; padding: 0.32rem 0.72rem; border-radius: 8px; background: #f8fbff; border: 1px solid #e4eef7; color: #3b556a; font-size: 0.85rem; line-height: 1.35; }
+.timeline-meta-chip strong { color: #102e56; font-weight: 700; }
+.meta-chip-icon { font-size: 0.9rem; line-height: 1; }
+.timeline-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.65rem 1rem; padding: 0.75rem 1.25rem; background: #f8fbff; border-top: 1px solid #e8f0f7; }
+.status-pill { border-radius: 99px; padding: 0.28rem 0.72rem; background: #edf3f6; color: #334155; font-size: 0.76rem; font-weight: 700; letter-spacing: 0.01em; }
+.status-created { background: #eef2ff; color: #3730a3; }
 .status-inprogress { background: #e0f2fe; color: #0369a1; }
 .status-completed { background: #dcfce7; color: #166534; }
 .status-cancelled { background: #fee2e2; color: #991b1b; }
-.visit-flags { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.65rem; }
-.visit-flags span { font-size: 0.74rem; }
+.status-correcting { background: #fef3c7; color: #b45309; }
+.visit-flags { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.visit-flags span { font-size: 0.76rem; }
 .load-more { display: block; margin: 0.5rem auto 0; }
 .record-meta { margin: 0; color: #5f7588; font-size: 0.85rem; font-weight: 600; }
 .history-note { margin: 0; border-left: 4px solid #397bcc; padding: 0.75rem 0.95rem; border-radius: 0 10px 10px 0; background: #f4faff; color: #18354c; white-space: pre-wrap; }
@@ -921,10 +1020,15 @@ dd { margin: 0.3rem 0 0; color: #102e56; font-size: 0.98rem; font-weight: 700; w
 .critical-tag { border-radius: 99px; padding: 0.2rem 0.55rem; background: #fee2e2; color: #b91c1c; font-size: 0.72rem; font-weight: 800; }
 .history-list li p { margin: 0.5rem 0 0; color: #334155; white-space: pre-wrap; }
 .history-list li.history-critical { border-color: #fecaca; border-left-color: #dc2626; background: #fff5f5; }
-.visit-diagnosis { color: #1e293b; background: #f8fbff; padding: 0.45rem 0.7rem; border-radius: 8px; border: 1px solid #e2edf7; }
-.visit-links { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
-.visit-links a { border: 1px solid #cde2f5; border-radius: 9px; padding: 0.42rem 0.8rem; background: #f4faff; color: #1857b6; font-size: 0.84rem; font-weight: 700; text-decoration: none; transition: all 0.15s ease; }
-.visit-links a:hover { background: #e0f0fe; border-color: #397bcc; }
+.visit-diagnosis { margin: 0; color: #1e293b; background: #f4f9ff; padding: 0.6rem 0.85rem; border-radius: 9px; border: 1px solid #dceaf8; border-left: 3px solid #1857b6; font-size: 0.9rem; line-height: 1.48; }
+.visit-links { display: flex; flex-wrap: wrap; gap: 0.55rem; }
+.visit-link-btn { display: inline-flex; align-items: center; gap: 0.42rem; min-height: 38px; border: 1px solid #cde2f5; border-radius: 10px; padding: 0.45rem 0.88rem; background: #f4faff; color: #1857b6; font-size: 0.85rem; font-weight: 700; text-decoration: none; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease; }
+.visit-link-btn:hover { background: #1857b6; border-color: #1857b6; color: #ffffff; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(24, 87, 182, 0.2); text-decoration: none; }
+.visit-link-btn--invoice { background: #f0fdf4; border-color: #bbf7d0; color: #15803d; }
+.visit-link-btn--invoice:hover { background: #15803d; border-color: #15803d; color: #ffffff; box-shadow: 0 4px 12px rgba(21, 128, 61, 0.2); }
+.visit-link-icon { font-size: 0.92rem; line-height: 1; }
+.visit-link-arrow { font-size: 0.85rem; opacity: 0.72; transition: transform 0.15s ease, opacity 0.15s ease; }
+.visit-link-btn:hover .visit-link-arrow { opacity: 1; transform: translateX(2px); }
 .vital-history { display: grid; gap: 0.8rem; }
 .vital-history .vital-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0.65rem 0 0; }
 .vital-history .vital-grid > div { padding: 0.65rem; border-radius: 10px; background: #f4faff; border: 1px solid #dcebf7; text-align: center; }
@@ -941,9 +1045,10 @@ dd { margin: 0.3rem 0 0; color: #102e56; font-size: 0.98rem; font-weight: 700; w
 .modal-actions { display: flex; justify-content: flex-end; gap: 0.6rem; padding-top: 0.5rem; }
 .duplicate-list li { display: grid; gap: 0.3rem; }
 .duplicate-list span { color: #6e808a; font-size: 0.84rem; }
-.post-treatment-section { margin-top: 0.75rem; border-top: 1px dashed #dbe6ec; padding-top: 0.6rem; }
-.post-treatment-toggle { font-size: 0.82rem; padding: 0.3rem 0.6rem; }
-.post-treatment-panel { margin-top: 0.5rem; padding: 0.7rem; border-radius: 8px; background: #fbfdfe; border: 1px solid #e5edf1; display: grid; gap: 0.6rem; }
+.post-treatment-section { padding: 0 1.25rem 1rem; background: #f8fbff; }
+.post-treatment-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.post-treatment-toggle { font-size: 0.82rem; padding: 0.42rem 0.82rem; border-radius: 9px; background: #ffffff; }
+.post-treatment-panel { padding: 0.85rem; border-radius: 10px; background: #ffffff; border: 1px solid #dce7f0; display: grid; gap: 0.6rem; }
 .post-treatment-list { display: grid; gap: 0.45rem; margin: 0; padding: 0; list-style: none; }
 .post-treatment-item { padding: 0.5rem 0.7rem; border-radius: 6px; background: #fff; border: 1px solid #e2eaee; font-size: 0.88rem; }
 .note-author { color: #1c5d80; font-size: 0.82rem; display: block; margin-bottom: 0.2rem; }
@@ -953,6 +1058,7 @@ dd { margin: 0.3rem 0 0; color: #102e56; font-size: 0.98rem; font-weight: 700; w
 .addendum-form textarea { width: 100%; border: 1px solid #cbdbe4; border-radius: 7px; padding: 0.5rem; font: inherit; font-size: 0.88rem; box-sizing: border-box; }
 .addendum-actions { display: flex; justify-content: space-between; align-items: center; }
 @media (max-width: 760px) { .editable-record-row { grid-template-columns: 1fr 1fr; } .editable-record-row label:nth-child(3) { grid-column: 1 / -1; } }
-@media (max-width: 640px) { .vital-history .vital-grid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .vital-history .vital-grid { grid-template-columns: 1fr; } .timeline-list { padding-left: 1.3rem; } .timeline-list::before { left: 0.35rem; } .timeline-item { padding-left: 0.45rem; } .timeline-dot { left: calc(-0.95rem - 6px); } .timeline-top, .timeline-body, .timeline-footer { padding-inline: 0.95rem; } .post-treatment-section { padding: 0 0.95rem 0.9rem; } .timeline-footer { flex-direction: column; align-items: stretch; } .visit-links { display: grid; grid-template-columns: 1fr; } .visit-link-btn { justify-content: space-between; } .post-treatment-toolbar { width: 100%; } .post-treatment-toggle { flex: 1 1 auto; text-align: center; } }
+@media (prefers-reduced-motion: reduce) { .visit-link-btn, .visit-link-arrow, .timeline-card { transition: none; } .visit-link-btn:hover { transform: none; } }
 @media (max-width: 640px) { .profile-header { align-items: flex-start; flex-direction: column; } .profile-grid, .vital-grid, .edit-form, .vital-form { grid-template-columns: 1fr; } .edit-form label:nth-of-type(6), .edit-form .notice, .modal-actions, .vital-form .form-context, .vital-form .field-label, .vital-form .notice { grid-column: auto; } .editable-record-row { grid-template-columns: 1fr; } .editable-record-row label:nth-child(3) { grid-column: auto; } .tabs { overflow-x: auto; flex-wrap: nowrap; } .tabs button { white-space: nowrap; } }
 </style>

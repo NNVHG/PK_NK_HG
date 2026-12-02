@@ -21,5 +21,11 @@ public sealed record AppointmentResponse(
     bool PatientAccountCreated = false,
     DateOnly? PatientDateOfBirth = null,
     bool IsChildPatient = false,
-    bool MissingGuardianAccount = false
+    bool MissingGuardianAccount = false,
+    string Source = "Counter",
+    bool HasPatientProfile = false,
+    bool HasPatientAccount = false,
+    string? PatientGender = null,
+    string? PatientEmail = null,
+    string? PatientCitizenIdMasked = null
 );

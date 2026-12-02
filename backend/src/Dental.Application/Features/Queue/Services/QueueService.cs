@@ -100,6 +100,9 @@ public sealed class QueueService
     private async Task<Result<QueueEntryResponse>> CheckInCoreAsync(
         int actorUserId, CheckInRequest request, string? ipAddress, CancellationToken ct)
     {
+        if (request.PatientId == 0 && request.AppointmentId is > 0)
+            return await CheckInGuestOnlineAppointmentCoreAsync(actorUserId, request, ipAddress, ct);
+
         var patient = await _patientRepository.GetByIdAsync(request.PatientId, ct);
         if (patient is null)
             return Result<QueueEntryResponse>.Failure(Error.NotFound);
@@ -126,8 +129,18 @@ public sealed class QueueService
         if (request.AppointmentId.HasValue)
         {
             appointment = await _appointmentRepository.GetByIdAsync(request.AppointmentId.Value, ct);
-            if (appointment is null || appointment.PatientId != request.PatientId)
+            var isUnlinkedOnlineAppointment = appointment is not null && !appointment.PatientId.HasValue && appointment.Source == "Online";
+            if (appointment is null || (appointment.PatientId != request.PatientId && !isUnlinkedOnlineAppointment))
                 return Result<QueueEntryResponse>.Failure(Error.AppointmentNotFound);
+
+            if (isUnlinkedOnlineAppointment &&
+                (!string.Equals(appointment.GuestFullName?.Trim(), patient.FullName.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                 appointment.GuestDateOfBirth != patient.DateOfBirth ||
+                 !string.Equals(appointment.GuestPhone?.Trim(), patient.Phone.Trim(), StringComparison.Ordinal)))
+            {
+                return Result<QueueEntryResponse>.Failure(Error.Validation.Code,
+                    "Họ tên, ngày sinh hoặc số điện thoại của hồ sơ không khớp lịch hẹn. Hãy đối chiếu lại trước khi gắn hồ sơ.");
+            }
 
             if (appointment.AppointmentDate != today)
                 return Result<QueueEntryResponse>.Failure(Error.AppointmentCannotCheckIn);
@@ -263,6 +276,11 @@ public sealed class QueueService
         }
         if (appointment is not null)
         {
+            if (!appointment.PatientId.HasValue)
+            {
+                appointment.PatientId = patient.PatientId;
+                appointment.ReviewedByUserId = actorUserId;
+            }
             appointment.Status = AppointmentStatuses.CheckedIn;
             appointment.UpdatedAt = _vietnamClock.UtcNow;
         }
@@ -278,6 +296,218 @@ public sealed class QueueService
             patientAccountCreated = accountResult.Value;
         }
         return await CreateCheckInAsync(actorUserId, request, today, isPriority, patientAccountCreated, ipAddress, ct);
+    }
+
+    /// <summary>
+    /// DL-385: Tiếp đón khách đặt lịch trực tuyến chưa có hồ sơ/tài khoản trực tiếp từ Lịch Hẹn Chờ Đến.
+    /// Thu nhận CCCD (hoặc xác minh giám hộ cho trẻ &lt; 14), tạo hồ sơ + tài khoản (người lớn), gắn lịch hẹn và cấp số trong 1 giao dịch.
+    /// </summary>
+    private async Task<Result<QueueEntryResponse>> CheckInGuestOnlineAppointmentCoreAsync(
+        int actorUserId, CheckInRequest request, string? ipAddress, CancellationToken ct)
+    {
+        var today = _vietnamClock.Today;
+        var appointment = await _appointmentRepository.GetByIdAsync(request.AppointmentId!.Value, ct);
+        if (appointment is null || appointment.Source != "Online")
+            return Result<QueueEntryResponse>.Failure(Error.AppointmentNotFound);
+        if (appointment.PatientId.HasValue)
+            return Result<QueueEntryResponse>.Failure(
+                appointment.Status == AppointmentStatuses.CheckedIn ? Error.QueueEntryAlreadyOpen : Error.AppointmentNotFound);
+
+        if (appointment.AppointmentDate != today || appointment.Status != AppointmentStatuses.Scheduled)
+            return Result<QueueEntryResponse>.Failure(Error.AppointmentCannotCheckIn);
+
+        if (request.DentistId.HasValue)
+        {
+            var dentist = await _userRepository.FindByIdAsync(request.DentistId.Value, ct);
+            if (dentist is null || !dentist.IsActive || dentist.Role?.RoleCode != RoleCodes.Dentist)
+                return Result<QueueEntryResponse>.Failure(Error.Validation.Code, "Nha sĩ được chọn không hợp lệ hoặc không hoạt động.");
+        }
+
+        var fullName = (string.IsNullOrWhiteSpace(request.FullName) ? appointment.GuestFullName : request.FullName)?.Trim();
+        if (fullName is not { Length: >= 2 and <= 100 } || fullName.Any(char.IsControl))
+            return Result<QueueEntryResponse>.Failure(Error.Validation.Code, "Họ tên người bệnh không hợp lệ (2–100 ký tự).");
+
+        var dob = request.DateOfBirth ?? appointment.GuestDateOfBirth;
+        if (!dob.HasValue || dob.Value < new DateOnly(1900, 1, 1) || dob.Value > today)
+            return Result<QueueEntryResponse>.Failure(Error.Validation.Code, "Ngày sinh người bệnh không hợp lệ.");
+
+        var rawGender = (string.IsNullOrWhiteSpace(request.Gender) ? appointment.GuestGender : request.Gender)?.Trim();
+        var gender = string.Equals(rawGender, "Male", StringComparison.OrdinalIgnoreCase) || string.Equals(rawGender, "Nam", StringComparison.OrdinalIgnoreCase)
+            ? "Male"
+            : string.Equals(rawGender, "Female", StringComparison.OrdinalIgnoreCase) || string.Equals(rawGender, "Nữ", StringComparison.OrdinalIgnoreCase)
+                ? "Female"
+                : "Other";
+
+        var phone = (string.IsNullOrWhiteSpace(request.Phone) ? appointment.GuestPhone : request.Phone)?.Trim();
+        if (phone is not { Length: 10 } || phone[0] != '0' || phone.Any(c => c is < '0' or > '9'))
+            return Result<QueueEntryResponse>.Failure(Error.Validation.Code, "Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0.");
+
+        var email = string.IsNullOrWhiteSpace(request.Email) ? appointment.GuestEmail : request.Email.Trim();
+        if (email is { Length: > 100 })
+            return Result<QueueEntryResponse>.Failure(Error.Validation.Code, "Email không được vượt quá 100 ký tự.");
+
+        var address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
+        if (address is { Length: > 200 })
+            return Result<QueueEntryResponse>.Failure(Error.Validation.Code, "Địa chỉ không được vượt quá 200 ký tự.");
+
+        var documentType = request.DocumentType ?? IdentityDocumentType.CitizenId;
+        var hasIdentityDocumentInput = !string.IsNullOrWhiteSpace(request.CitizenId) ||
+            request.DocumentType.HasValue || !string.IsNullOrWhiteSpace(request.NationalityCode);
+        var isChild = PatientAccountAge.IsUnderMinimumAge(dob.Value, today);
+
+        Dental.Domain.Entities.Patient patient;
+        var identityVerified = false;
+        if (isChild)
+        {
+            if (hasIdentityDocumentInput)
+                return Result<QueueEntryResponse>.Failure(Error.Validation.Code,
+                    "Trẻ dưới 14 tuổi không cần và không sử dụng giấy tờ định danh riêng khi tiếp đón.");
+
+            var guardianName = request.GuardianFullName?.Trim();
+            var guardianRelationship = request.GuardianRelationship?.Trim();
+            if (!request.GuardianVerifiedAtCounter || guardianName is not { Length: >= 2 and <= 100 } ||
+                guardianName.Any(char.IsControl) || string.IsNullOrWhiteSpace(guardianRelationship) || guardianRelationship.Length > 50)
+                return Result<QueueEntryResponse>.Failure(Error.Validation.Code,
+                    "Vui lòng ghi nhận họ tên, quan hệ và xác nhận đã đối chiếu người giám hộ trực tiếp tại quầy.");
+
+            var guardianNote = $"Người giám hộ đã xác minh tại quầy: {guardianName} ({guardianRelationship})";
+            var receptionNotes = string.IsNullOrWhiteSpace(request.Notes)
+                ? guardianNote
+                : $"{request.Notes.Trim()} | {guardianNote}";
+            if (receptionNotes.Length > 500)
+                return Result<QueueEntryResponse>.Failure(Error.Validation.Code,
+                    "Ghi chú tiếp đón quá dài khi kèm thông tin người giám hộ. Vui lòng rút gọn ghi chú.");
+            request = request with { Notes = receptionNotes };
+
+            var possibleMatches = await _patientRepository.FindPossibleDuplicatesAsync(phone, fullName, dob.Value, ct);
+            if (possibleMatches.Any(match => match.DateOfBirth == dob.Value &&
+                string.Equals(match.FullName.Trim(), fullName, StringComparison.OrdinalIgnoreCase)))
+            {
+                return Result<QueueEntryResponse>.Failure(Error.Validation.Code,
+                    "Có hồ sơ trẻ trùng thông tin. Hãy tìm và chọn đúng hồ sơ sau khi đối chiếu người giám hộ.");
+            }
+
+            patient = new Dental.Domain.Entities.Patient
+            {
+                FullName = fullName,
+                DateOfBirth = dob.Value,
+                Gender = gender,
+                Phone = phone,
+                Email = email,
+                Address = address,
+                IsActive = true,
+                CreatedAt = _vietnamClock.UtcNow
+            };
+            await _patientRepository.AddAsync(patient, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+
+            await _auditLogger.LogRequiredAsync(
+                AuditActions.PatientCreated,
+                "Patient",
+                patient.PatientId,
+                actorUserId,
+                JsonSerializer.Serialize(new { source = "GuestAppointmentCheckInChild", appointmentId = appointment.AppointmentId, decision = "DL-385" }),
+                ipAddress,
+                ct);
+        }
+        else
+        {
+            if (!hasIdentityDocumentInput)
+                return Result<QueueEntryResponse>.Failure(Error.Validation.Code,
+                    "Vui lòng cung cấp CCCD hoặc hộ chiếu của người bệnh trước khi tạo hồ sơ và tiếp đón.");
+
+            var identifier = request.CitizenId?.Trim() ?? string.Empty;
+            var nationalityCode = request.NationalityCode?.Trim().ToUpperInvariant();
+            var documentName = documentType == IdentityDocumentType.Passport ? "Hộ chiếu" : "CCCD";
+            var validDocument = documentType switch
+            {
+                IdentityDocumentType.CitizenId => identifier.Length == 12 && identifier.All(c => c is >= '0' and <= '9') &&
+                    string.IsNullOrWhiteSpace(nationalityCode),
+                IdentityDocumentType.Passport => identifier.Length is >= 6 and <= 12 &&
+                    identifier.All(char.IsAsciiLetterOrDigit) && nationalityCode is { Length: 2 or 3 } &&
+                    nationalityCode.All(char.IsAsciiLetter),
+                _ => false
+            };
+            if (!validDocument)
+                return Result<QueueEntryResponse>.Failure(Error.Validation.Code,
+                    $"{documentName} không hợp lệ. Hãy đối soát giấy tờ định danh trước khi tiếp đón.");
+
+            if (_identityHasher is null) return Result<QueueEntryResponse>.Failure(Error.ServerError);
+            var citizenIdHash = _identityHasher.Hash(identifier, documentType, nationalityCode);
+            var duplicate = await _patientRepository.FindByCitizenIdHashAsync(citizenIdHash, null, ct);
+            if (documentType == IdentityDocumentType.CitizenId)
+                duplicate ??= await _patientRepository.FindByCitizenIdHashAsync(CitizenIdIdentity.Hash(identifier), null, ct);
+            if (duplicate is not null)
+                return await CheckInCoreAsync(actorUserId, request with { PatientId = duplicate.PatientId, Phone = phone }, ipAddress, ct);
+
+            var patientRole = await _userRepository.FindRoleByCodeAsync(RoleCodes.Patient, ct);
+            if (patientRole is null || _passwordHasher is null)
+                return Result<QueueEntryResponse>.Failure(Error.Conflict);
+
+            var keyVersion = _identityHasher.CurrentVersion > 0
+                ? _identityHasher.CurrentVersion
+                : IdentityDocumentConstants.CurrentHmacKeyVersion;
+
+            patient = new Dental.Domain.Entities.Patient
+            {
+                FullName = fullName,
+                DateOfBirth = dob.Value,
+                Gender = gender,
+                Phone = phone,
+                Email = email,
+                Address = address,
+                CitizenIdHash = citizenIdHash,
+                CitizenIdMasked = _identityHasher.Mask(identifier, documentType),
+                DocumentType = documentType,
+                IssuingCountryCode = nationalityCode,
+                HashScheme = IdentityHashScheme.HmacCanonical,
+                IdentityKeyVersion = keyVersion,
+                CitizenIdVersion = 1,
+                IsActive = true,
+                CreatedAt = _vietnamClock.UtcNow
+            };
+            await _patientRepository.AddAsync(patient, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+
+            await _auditLogger.LogRequiredAsync(
+                AuditActions.PatientCreated,
+                "Patient",
+                patient.PatientId,
+                actorUserId,
+                JsonSerializer.Serialize(new { source = "GuestAppointmentCheckIn", appointmentId = appointment.AppointmentId, documentType = documentType.ToString(), decision = "DL-385" }),
+                ipAddress,
+                ct);
+
+            identityVerified = true;
+        }
+
+        var scheduledDateTime = appointment.AppointmentDate.ToDateTime(appointment.SlotTime);
+        var nowVietnam = _vietnamClock.Now;
+        var isPriority = nowVietnam >= scheduledDateTime.AddMinutes(-30) &&
+                         nowVietnam <= scheduledDateTime.AddMinutes(15);
+
+        var patientAccountCreated = false;
+        if (identityVerified)
+        {
+            var accountResult = await EnsurePatientAccountAsync(patient, documentType, actorUserId, ipAddress, ct);
+            if (accountResult.IsFailure) return Result<QueueEntryResponse>.Failure(accountResult.Error);
+            patientAccountCreated = accountResult.Value;
+        }
+
+        appointment.PatientId = patient.PatientId;
+        appointment.Status = AppointmentStatuses.CheckedIn;
+        appointment.ReviewedByUserId = actorUserId;
+        appointment.CreatedAccount = patientAccountCreated;
+        appointment.UpdatedAt = _vietnamClock.UtcNow;
+
+        return await CreateCheckInAsync(
+            actorUserId,
+            request with { PatientId = patient.PatientId },
+            today,
+            isPriority,
+            patientAccountCreated,
+            ipAddress,
+            ct);
     }
 
       private async Task<Result<bool>> EnsurePatientAccountAsync(Dental.Domain.Entities.Patient patient, IdentityDocumentType documentType, int actorUserId, string? ipAddress, CancellationToken ct)

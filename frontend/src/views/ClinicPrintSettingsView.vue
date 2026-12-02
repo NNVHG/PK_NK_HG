@@ -117,9 +117,11 @@ onMounted(() => load()); onUnmounted(() => { disposed = true; generation++; clea
 </script>
 <style scoped>
 .page-container {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 0 1.5rem;
+  box-sizing: border-box;
   color: #1e293b;
   display: flex;
   flex-direction: column;
@@ -425,5 +427,18 @@ input:focus {
   padding: 2.5rem 1rem;
   color: #64748b;
   font-size: 0.925rem;
+}
+
+@media (min-width: 1024px) {
+  .panel-body {
+    display: grid;
+    grid-template-columns: minmax(340px, 0.95fr) minmax(0, 1.2fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+
+  .print-preview-box {
+    margin-bottom: 0;
+  }
 }
 </style>

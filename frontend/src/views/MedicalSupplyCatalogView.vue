@@ -242,9 +242,11 @@ onUnmounted(() => { disposed = true; generation++; items.value = []; Object.assi
 </script>
 <style scoped>
 .page-container {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 0 1.5rem;
+  box-sizing: border-box;
   color: #1e293b;
   display: flex;
   flex-direction: column;
@@ -490,7 +492,7 @@ h1 {
 .desc-cell {
   color: #64748b;
   font-size: 0.825rem;
-  max-width: 300px;
+  max-width: 560px;
 }
 
 .status-pill {

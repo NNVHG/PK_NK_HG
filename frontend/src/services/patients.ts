@@ -11,6 +11,7 @@ export interface PatientSummary {
   hasActiveGuardian?: boolean;
   isUnderFourteen?: boolean;
   missingGuardianAccount?: boolean;
+  citizenIdMasked?: string | null;
 }
 
 export interface PatientDetails extends PatientSummary {

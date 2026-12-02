@@ -122,16 +122,36 @@
           </div>
         </article>
 
-        <!-- Card 2: Biểu mẫu đối chiếu & xác nhận tiếp đón (Hiển thị khi đã chọn bệnh nhân) -->
-        <article v-if="selectedPatient" class="app-card checkin-form-card" :class="{ 'checkin-form-card--child': isChild }">
+        <!-- Card 2: Biểu mẫu đối chiếu & xác nhận tiếp đón (Hiển thị khi đã chọn bệnh nhân hoặc lịch đặt trực tuyến) -->
+        <article
+          v-if="selectedPatient || selectedGuestAppointment"
+          class="app-card checkin-form-card"
+          :class="{ 'checkin-form-card--child': isChild }"
+        >
           <div class="app-card-header">
             <div class="app-card-title-group">
-              <span class="app-card-icon">{{ isChild ? '👶' : '📋' }}</span>
+              <span class="app-card-icon">{{ isChild ? '👶' : (selectedPatient && hasSelectedAccount ? '✅' : '🆕') }}</span>
               <div>
-                <h2 class="app-card-title">{{ isChild ? 'Tiếp Đón Trẻ Em' : 'Đối Chiếu Giấy Tờ' }}: {{ selectedPatient.fullName }}</h2>
+                <h2 class="app-card-title">
+                  <template v-if="selectedPatient">
+                    {{ isChild ? 'Tiếp Đón Trẻ Em' : (hasSelectedAccount ? 'Đối Chiếu Khách Có Tài Khoản' : 'Cung Cấp CCCD & Tạo Tài Khoản') }}: {{ selectedPatient.fullName }}
+                  </template>
+                  <template v-else-if="selectedGuestAppointment">
+                    {{ isChild ? 'Tiếp Đón Trẻ Em (Đặt Trực Tuyến)' : 'Đối Soát Khách Chưa Có Tài Khoản' }}: {{ guestFullName || selectedGuestAppointment.patientName }}
+                  </template>
+                </h2>
                 <p class="app-card-subtitle checkin-subtitle-row">
-                  <span class="meta-chip">Mã: <strong>{{ selectedPatient.patientCode }}</strong></span>
-                  <span class="meta-chip">Sinh: <strong>{{ selectedPatient.dateOfBirth }}</strong></span>
+                  <template v-if="selectedPatient">
+                    <span class="meta-chip">Mã: <strong>{{ selectedPatient.patientCode }}</strong></span>
+                    <span class="meta-chip">Sinh: <strong>{{ formatDate(selectedPatient.dateOfBirth) }}</strong></span>
+                    <span v-if="!isChild && hasSelectedAccount" class="account-pill account-pill--has">✅ Đã có tài khoản</span>
+                    <span v-else-if="!isChild" class="account-pill account-pill--none">🆕 Chưa có tài khoản</span>
+                  </template>
+                  <template v-else-if="selectedGuestAppointment">
+                    <span class="meta-chip">Lịch hẹn: <strong>#{{ selectedGuestAppointment.appointmentId }}</strong></span>
+                    <span class="meta-chip">🌤️ <strong>{{ formatSessionLabel(selectedGuestAppointment.slotTime) }} ({{ selectedGuestAppointment.slotTime.slice(0, 5) }})</strong></span>
+                    <span v-if="!isChild" class="account-pill account-pill--none">🆕 Chưa có tài khoản</span>
+                  </template>
                   <span v-if="isChild" class="child-header-pill">Trẻ em (&lt; 14 tuổi)</span>
                 </p>
               </div>
@@ -142,6 +162,41 @@
           </div>
 
           <div class="app-card-body">
+            <!-- Phân loại quy trình theo trạng thái tài khoản -->
+            <div v-if="selectedPatient && !isChild && hasSelectedAccount" class="account-mode-banner account-mode-banner--existing">
+              <div class="account-mode-head">
+                <strong>✅ Khách đã có hồ sơ khám &amp; tài khoản</strong>
+                <span>So sánh số CCCD và thông tin cá nhân khớp hồ sơ rồi xác nhận cấp số.</span>
+              </div>
+              <div class="profile-compare-grid">
+                <div><span>Họ tên</span><strong>{{ selectedPatient.fullName }}</strong></div>
+                <div><span>Ngày sinh</span><strong>{{ formatDate(selectedPatient.dateOfBirth) }}</strong></div>
+                <div><span>Giới tính</span><strong>{{ formatGender(selectedPatient.gender) }}</strong></div>
+                <div><span>Số điện thoại</span><strong>{{ selectedPatient.phone }}</strong></div>
+                <div v-if="selectedPatient.citizenIdMasked"><span>CCCD đã lưu</span><strong>{{ selectedPatient.citizenIdMasked }}</strong></div>
+              </div>
+            </div>
+
+            <div v-else-if="selectedPatient && !isChild && !hasSelectedAccount" class="account-mode-banner account-mode-banner--new">
+              <div class="account-mode-head">
+                <strong>🆕 Hồ sơ chưa có tài khoản</strong>
+                <span>Vui lòng cung cấp CCCD/hộ chiếu và đối soát thông tin cá nhân để kích hoạt tài khoản &amp; cấp số.</span>
+              </div>
+              <div class="profile-compare-grid">
+                <div><span>Họ tên</span><strong>{{ selectedPatient.fullName }}</strong></div>
+                <div><span>Ngày sinh</span><strong>{{ formatDate(selectedPatient.dateOfBirth) }}</strong></div>
+                <div><span>Giới tính</span><strong>{{ formatGender(selectedPatient.gender) }}</strong></div>
+                <div><span>Số điện thoại</span><strong>{{ selectedPatient.phone }}</strong></div>
+              </div>
+            </div>
+
+            <div v-else-if="selectedGuestAppointment && !isChild" class="account-mode-banner account-mode-banner--new">
+              <div class="account-mode-head">
+                <strong>🆕 Khách đặt trực tuyến — Chưa có hồ sơ &amp; tài khoản</strong>
+                <span>Thu nhận CCCD/hộ chiếu (nhập tay hoặc quét QR) và đối soát thông tin cá nhân để tạo hồ sơ, tài khoản và cấp số thứ tự.</span>
+              </div>
+            </div>
+
             <!-- Trẻ dưới 14 tuổi không dùng giấy tờ định danh riêng. -->
             <template v-if="!isChild">
             <div class="app-form-group">
@@ -159,7 +214,11 @@
             <div class="app-form-group">
               <div class="label-with-action">
                 <label class="app-label" for="checkin-citizen-id">
-                  <span>{{ documentType === 'passport' ? 'Số hộ chiếu người bệnh' : 'Số CCCD người bệnh (12 chữ số)' }}</span>
+                  <span>
+                    {{ documentType === 'passport'
+                      ? 'Số hộ chiếu người bệnh'
+                      : (selectedPatient && hasSelectedAccount ? 'Số CCCD để so sánh với hồ sơ (12 chữ số)' : 'Cung cấp số CCCD người bệnh (12 chữ số)') }}
+                  </span>
                   <span class="app-label-required">*</span>
                 </label>
                 <button v-if="documentType === 'citizenId'" type="button" class="text-link-btn" @click="openScanner">
@@ -176,8 +235,35 @@
                 autocomplete="off"
                 maxlength="12"
                 :placeholder="documentType === 'passport' ? 'Nhập số hộ chiếu 6–12 ký tự' : 'Nhập đúng 12 chữ số trên thẻ CCCD'"
+                @input="onCitizenIdInput"
+                @blur="onCitizenIdBlur"
               />
               <p v-if="fieldErrors.citizenId" id="citizen-error" class="error-msg">{{ fieldErrors.citizenId }}</p>
+
+              <!-- Tự động đối soát CCCD tránh tạo trùng khi tiếp đón khách đặt trực tuyến -->
+              <p v-if="selectedGuestAppointment && guestCccdLookupLoading" class="app-hint" role="status">
+                Đang kiểm tra CCCD trong hệ thống hồ sơ…
+              </p>
+              <div v-else-if="selectedGuestAppointment && guestCccdMatchedPatient" class="guest-match-banner" role="status">
+                <div class="guest-match-copy">
+                  <strong>✅ CCCD này đã có hồ sơ: {{ guestCccdMatchedPatient.fullName }} ({{ guestCccdMatchedPatient.patientCode }})</strong>
+                  <p>SĐT: {{ guestCccdMatchedPatient.phone }} · NS: {{ formatDate(guestCccdMatchedPatient.dateOfBirth) }}. Dùng hồ sơ sẵn có để tránh tạo trùng.</p>
+                </div>
+                <button
+                  type="button"
+                  class="app-btn app-btn--primary app-btn--sm"
+                  :disabled="checkingIn || selecting"
+                  @click="attachGuestAppointmentToMatchedPatient"
+                >
+                  Dùng hồ sơ này &amp; gắn lịch →
+                </button>
+              </div>
+              <p
+                v-else-if="selectedGuestAppointment && guestCccdLookupDone && documentType === 'citizenId' && /^[0-9]{12}$/.test(citizenId.trim())"
+                class="info-pill-note"
+              >
+                <span>✨ CCCD chưa có trong hệ thống — Sẽ tự động tạo hồ sơ và tài khoản bệnh nhân (đăng nhập bằng CCCD, mật khẩu ban đầu là SĐT).</span>
+              </p>
             </div>
 
             <!-- Quốc gia cấp nếu là hộ chiếu -->
@@ -199,10 +285,37 @@
               <p v-if="fieldErrors.nationalityCode" id="country-error" class="error-msg">{{ fieldErrors.nationalityCode }}</p>
             </div>
 
+            <!-- Đối soát thông tin cá nhân cho khách đặt trực tuyến chưa có hồ sơ -->
+            <div v-if="selectedGuestAppointment" class="guest-personal-panel">
+              <p class="panel-section-title">Đối soát thông tin cá nhân (khớp theo giấy tờ)</p>
+              <div class="guest-personal-grid">
+                <div class="app-form-group guest-personal-wide">
+                  <label class="app-label" for="guest-full-name">Họ và tên <span class="app-label-required">*</span></label>
+                  <input id="guest-full-name" v-model.trim="guestFullName" class="app-input" maxlength="100" placeholder="Họ tên theo CCCD" />
+                </div>
+                <div class="app-form-group">
+                  <label class="app-label" for="guest-dob">Ngày sinh <span class="app-label-required">*</span></label>
+                  <input id="guest-dob" v-model="guestDateOfBirth" type="date" class="app-input" :max="todayLocal()" />
+                </div>
+                <div class="app-form-group">
+                  <label class="app-label" for="guest-gender">Giới tính <span class="app-label-required">*</span></label>
+                  <select id="guest-gender" v-model="guestGender" class="app-select">
+                    <option value="Male">Nam</option>
+                    <option value="Female">Nữ</option>
+                    <option value="Other">Khác</option>
+                  </select>
+                </div>
+                <div class="app-form-group guest-personal-wide">
+                  <label class="app-label" for="guest-address">Địa chỉ cư trú (không bắt buộc)</label>
+                  <input id="guest-address" v-model.trim="guestAddress" class="app-input" maxlength="200" placeholder="Tự điền nếu quét QR CCCD" />
+                </div>
+              </div>
+            </div>
+
             <!-- Số điện thoại người lớn -->
             <div class="app-form-group">
               <label class="app-label" for="checkin-phone">
-                <span>Số điện thoại đăng ký trong hồ sơ</span>
+                <span>{{ selectedGuestAppointment ? 'Số điện thoại liên hệ (dùng làm mật khẩu ban đầu)' : 'Số điện thoại đăng ký trong hồ sơ' }}</span>
                 <span class="app-label-required">*</span>
               </label>
               <input
@@ -214,7 +327,7 @@
                 inputmode="tel"
                 autocomplete="tel"
                 maxlength="10"
-                placeholder="Nhập số điện thoại đã lưu"
+                placeholder="Nhập số điện thoại liên hệ (10 số)"
               />
               <p v-if="fieldErrors.phone" id="phone-error" class="error-msg">{{ fieldErrors.phone }}</p>
               <span class="app-hint">Hệ thống đối chiếu bảo mật tại quầy, không lưu bản rõ số giấy tờ trong nhật ký.</span>
@@ -230,30 +343,55 @@
                 </div>
               </div>
 
-              <p v-if="guardianLoading" class="app-hint" role="status">Đang kiểm tra liên kết giám hộ…</p>
-              <div v-else-if="guardianLookupFailed" class="error-banner" role="alert">
-                Không kiểm tra được liên kết giám hộ. Tải lại hồ sơ trước khi tiếp đón.
-                <button type="button" class="app-btn app-btn--secondary app-btn--sm" @click="loadActiveGuardian(selectedPatient)">Thử lại</button>
-              </div>
-              <div v-else-if="linkedGuardian" class="guardian-status-card guardian-status-card--linked" role="status">
-                <span class="status-icon" aria-hidden="true">✅</span>
-                <div class="status-copy">
-                  <strong>Đã liên kết giám hộ: {{ linkedGuardian.guardianFullName }} ({{ linkedGuardian.relationship }})</strong>
-                  <p>Vẫn cần xác minh người giám hộ đang có mặt tại quầy. <span v-if="guardianLinkSuccess">{{ guardianLinkSuccess }}</span></p>
-                </div>
-              </div>
-              <div v-else class="guardian-status-card guardian-status-card--unlinked" role="status">
-                <div class="status-main">
-                  <span class="status-icon" aria-hidden="true">👨‍👩‍👧</span>
-                  <div class="status-copy">
-                    <strong>Chưa liên kết tài khoản giám hộ</strong>
-                    <p>Vẫn có thể tiếp đón sau khi xác minh người đi cùng (SĐT trùng không tự cấp quyền).</p>
+              <!-- Thông tin trẻ đặt trực tuyến nếu chưa có hồ sơ -->
+              <div v-if="selectedGuestAppointment" class="guest-personal-panel">
+                <p class="panel-section-title">Đối soát thông tin trẻ đặt trực tuyến</p>
+                <div class="guest-personal-grid">
+                  <div class="app-form-group guest-personal-wide">
+                    <label class="app-label" for="guest-child-name">Họ và tên trẻ <span class="app-label-required">*</span></label>
+                    <input id="guest-child-name" v-model.trim="guestFullName" class="app-input" maxlength="100" />
+                  </div>
+                  <div class="app-form-group">
+                    <label class="app-label" for="guest-child-dob">Ngày sinh <span class="app-label-required">*</span></label>
+                    <input id="guest-child-dob" v-model="guestDateOfBirth" type="date" class="app-input" :max="todayLocal()" />
+                  </div>
+                  <div class="app-form-group">
+                    <label class="app-label" for="guest-child-gender">Giới tính <span class="app-label-required">*</span></label>
+                    <select id="guest-child-gender" v-model="guestGender" class="app-select">
+                      <option value="Male">Nam</option>
+                      <option value="Female">Nữ</option>
+                      <option value="Other">Khác</option>
+                    </select>
                   </div>
                 </div>
-                <RouterLink class="app-btn app-btn--secondary app-btn--sm guardian-profile-link" :to="`/management/patients/${selectedPatient.patientId}`" target="_blank">
-                  Quản lý ở Hồ sơ →
-                </RouterLink>
               </div>
+
+              <template v-if="selectedPatient">
+                <p v-if="guardianLoading" class="app-hint" role="status">Đang kiểm tra liên kết giám hộ…</p>
+                <div v-else-if="guardianLookupFailed" class="error-banner" role="alert">
+                  Không kiểm tra được liên kết giám hộ. Tải lại hồ sơ trước khi tiếp đón.
+                  <button type="button" class="app-btn app-btn--secondary app-btn--sm" @click="loadActiveGuardian(selectedPatient)">Thử lại</button>
+                </div>
+                <div v-else-if="linkedGuardian" class="guardian-status-card guardian-status-card--linked" role="status">
+                  <span class="status-icon" aria-hidden="true">✅</span>
+                  <div class="status-copy">
+                    <strong>Đã liên kết giám hộ: {{ linkedGuardian.guardianFullName }} ({{ linkedGuardian.relationship }})</strong>
+                    <p>Vẫn cần xác minh người giám hộ đang có mặt tại quầy. <span v-if="guardianLinkSuccess">{{ guardianLinkSuccess }}</span></p>
+                  </div>
+                </div>
+                <div v-else class="guardian-status-card guardian-status-card--unlinked" role="status">
+                  <div class="status-main">
+                    <span class="status-icon" aria-hidden="true">👨‍👩‍👧</span>
+                    <div class="status-copy">
+                      <strong>Chưa liên kết tài khoản giám hộ</strong>
+                      <p>Vẫn có thể tiếp đón sau khi xác minh người đi cùng (SĐT trùng không tự cấp quyền).</p>
+                    </div>
+                  </div>
+                  <RouterLink class="app-btn app-btn--secondary app-btn--sm guardian-profile-link" :to="`/management/patients/${selectedPatient.patientId}`" target="_blank">
+                    Quản lý ở Hồ sơ →
+                  </RouterLink>
+                </div>
+              </template>
 
               <div class="guardian-fields-panel">
                 <p class="panel-section-title">Thông tin người giám hộ đi cùng</p>
@@ -304,7 +442,7 @@
                       placeholder="Ví dụ: 0912345678"
                     />
                     <button
-                      v-if="!linkedGuardian && !guardianLookupFailed"
+                      v-if="selectedPatient && !linkedGuardian && !guardianLookupFailed"
                       type="button"
                       class="app-btn app-btn--secondary app-btn--sm guardian-lookup-btn"
                       :disabled="guardianAccountSearchLoading || !/^0[0-9]{9}$/.test(checkInPhone.trim())"
@@ -318,7 +456,7 @@
                 </div>
 
                 <div
-                  v-if="!linkedGuardian && !guardianLookupFailed && (guardianAccountSearchError || guardianAccountSearchComplete || guardianCandidates.length > 0 || guardianLinkError || guardianLinkSuccess)"
+                  v-if="selectedPatient && !linkedGuardian && !guardianLookupFailed && (guardianAccountSearchError || guardianAccountSearchComplete || guardianCandidates.length > 0 || guardianLinkError || guardianLinkSuccess)"
                   class="guardian-lookup-drawer"
                 >
                   <p v-if="guardianAccountSearchError" class="error-msg" role="alert">{{ guardianAccountSearchError }}</p>
@@ -358,44 +496,50 @@
               </div>
             </section>
 
-            <!-- Khối cảnh báo công nợ nếu có -->
-            <div v-if="debtLoading" class="app-hint" role="status">Đang đối soát công nợ cũ…</div>
-            <div v-else-if="debtLookupFailed" class="warning-callout" role="alert">
-              <p>Không thể tải công nợ cũ. Bạn vẫn có thể tiếp tục tiếp đón nhưng cần kiểm tra hóa đơn sau.</p>
-              <button type="button" class="app-btn app-btn--secondary app-btn--sm" @click="loadOutstandingDebt(selectedPatient)">Thử lại</button>
-            </div>
-            <div v-else-if="outstandingDebt && outstandingDebt.totalOutstandingDebt > 0" class="debt-callout" role="alert">
-              <div class="debt-callout-header">
-                <span class="debt-icon">⚠️</span>
-                <strong>Bệnh nhân còn dư nợ cũ: {{ formatCurrency(outstandingDebt.totalOutstandingDebt) }}</strong>
+            <!-- Khối cảnh báo công nợ nếu có (chỉ với hồ sơ đã tồn tại) -->
+            <template v-if="selectedPatient">
+              <div v-if="debtLoading" class="app-hint" role="status">Đang đối soát công nợ cũ…</div>
+              <div v-else-if="debtLookupFailed" class="warning-callout" role="alert">
+                <p>Không thể tải công nợ cũ. Bạn vẫn có thể tiếp tục tiếp đón nhưng cần kiểm tra hóa đơn sau.</p>
+                <button type="button" class="app-btn app-btn--secondary app-btn--sm" @click="loadOutstandingDebt(selectedPatient)">Thử lại</button>
               </div>
-              <p class="debt-sub">Vui lòng nhắc bệnh nhân tất toán các hóa đơn trước khi vào phòng khám:</p>
-              <ul class="debt-list">
-                <li v-for="invoiceCode in outstandingDebt.invoiceCodes" :key="invoiceCode">
-                  Mã hóa đơn: <strong>{{ invoiceCode }}</strong>
-                </li>
-              </ul>
-            </div>
+              <div v-else-if="outstandingDebt && outstandingDebt.totalOutstandingDebt > 0" class="debt-callout" role="alert">
+                <div class="debt-callout-header">
+                  <span class="debt-icon">⚠️</span>
+                  <strong>Bệnh nhân còn dư nợ cũ: {{ formatCurrency(outstandingDebt.totalOutstandingDebt) }}</strong>
+                </div>
+                <p class="debt-sub">Vui lòng nhắc bệnh nhân tất toán các hóa đơn trước khi vào phòng khám:</p>
+                <ul class="debt-list">
+                  <li v-for="invoiceCode in outstandingDebt.invoiceCodes" :key="invoiceCode">
+                    Mã hóa đơn: <strong>{{ invoiceCode }}</strong>
+                  </li>
+                </ul>
+              </div>
 
-            <!-- Lịch hẹn hôm nay -->
-            <div v-if="loadingAppointments" class="app-hint">Đang kiểm tra lịch hẹn hôm nay…</div>
-            <div v-else-if="appointmentLookupFailed" class="error-banner" role="alert">
-              <p>Không thể kiểm tra lịch hẹn hôm nay. Vui lòng thử lại trước khi check-in.</p>
-              <button type="button" class="app-btn app-btn--secondary app-btn--sm" @click="loadAppointments(selectedPatient)">Thử lại</button>
-            </div>
-            <div v-else-if="appointments.length" class="app-form-group">
-              <label class="app-label" for="appointment">
-                <span>Lịch hẹn đã đặt hôm nay</span>
-              </label>
-              <select id="appointment" v-model.number="appointmentId" class="app-select">
-                <option v-for="appointment in appointments" :key="appointment.appointmentId" :value="appointment.appointmentId">
-                  Khung giờ: {{ appointment.slotTime.slice(0, 5) }} · Trạng thái: {{ appointment.status }}
-                </option>
-              </select>
-              <span class="app-hint">Check-in sẽ gắn lượt chờ với lịch đã chọn và tự động gắn mức độ ưu tiên đúng giờ hẹn.</span>
-            </div>
-            <div v-else class="info-pill-note">
-              <span>ℹ️ Không có lịch hẹn đặt trước hôm nay. Tiếp đón sẽ ghi nhận lượt Khách Vãng Lai.</span>
+              <!-- Lịch hẹn hôm nay -->
+              <div v-if="loadingAppointments" class="app-hint">Đang kiểm tra lịch hẹn hôm nay…</div>
+              <div v-else-if="appointmentLookupFailed" class="error-banner" role="alert">
+                <p>Không thể kiểm tra lịch hẹn hôm nay. Vui lòng thử lại trước khi check-in.</p>
+                <button type="button" class="app-btn app-btn--secondary app-btn--sm" @click="loadAppointments(selectedPatient)">Thử lại</button>
+              </div>
+              <div v-else-if="appointments.length" class="app-form-group">
+                <label class="app-label" for="appointment">
+                  <span>Lịch hẹn đã đặt hôm nay</span>
+                </label>
+                <select id="appointment" v-model.number="appointmentId" class="app-select">
+                  <option v-for="appointment in appointments" :key="appointment.appointmentId" :value="appointment.appointmentId">
+                    {{ formatSessionLabel(appointment.slotTime) }} ({{ appointment.slotTime.slice(0, 5) }}) · {{ appointment.source === 'Online' ? 'Đặt trực tuyến' : 'Tại quầy' }} · Trạng thái: {{ appointment.status }}
+                  </option>
+                </select>
+                <span class="app-hint">Check-in sẽ gắn lượt chờ với lịch đã chọn và tự động gắn mức độ ưu tiên đúng giờ hẹn.</span>
+              </div>
+              <div v-else class="info-pill-note">
+                <span>ℹ️ Không có lịch hẹn đặt trước hôm nay. Tiếp đón sẽ ghi nhận lượt Khách Vãng Lai.</span>
+              </div>
+            </template>
+
+            <div v-else-if="selectedGuestAppointment" class="info-pill-note">
+              <span>📅 Lịch đặt trực tuyến #{{ selectedGuestAppointment.appointmentId }} · <strong>{{ formatSessionLabel(selectedGuestAppointment.slotTime) }} ({{ selectedGuestAppointment.slotTime.slice(0, 5) }})</strong>. Xác nhận sẽ tự động tạo hồ sơ và gắn lượt chờ với lịch hẹn này.</span>
             </div>
 
             <!-- Ghi chú tiếp đón -->
@@ -423,11 +567,17 @@
               type="button"
               class="app-btn app-btn--primary app-btn--lg checkin-submit-btn"
               v-if="!existingEntry"
-              :disabled="checkingIn || loadingExistingEntry || loadingAppointments || appointmentLookupFailed || debtLoading || guardianLoading || guardianLookupFailed || guardianLinkSaving"
+              :disabled="checkingIn || loadingExistingEntry || loadingAppointments || appointmentLookupFailed || debtLoading || guardianLoading || guardianLookupFailed || guardianLinkSaving || guestCccdLookupLoading"
               @click="submitCheckIn"
             >
               <span v-if="checkingIn" class="spin-icon">⏳</span>
-              <span>{{ checkingIn ? 'Đang cấp số thứ tự…' : 'Xác Nhận Khách Đã Đến &amp; Cấp Số Thứ Tự' }}</span>
+              <span v-else-if="selectedGuestAppointment">
+                {{ isChild ? 'Xác Nhận Tạo Hồ Sơ Trẻ &amp; Cấp Số Thứ Tự' : 'Xác Nhận Tạo Hồ Sơ, Tài Khoản &amp; Cấp Số Thứ Tự' }}
+              </span>
+              <span v-else-if="selectedPatient && !isChild && !hasSelectedAccount">
+                Xác Nhận Tạo Tài Khoản &amp; Cấp Số Thứ Tự
+              </span>
+              <span v-else>Xác Nhận Khách Đã Đến &amp; Cấp Số Thứ Tự</span>
             </button>
           </div>
         </article>
@@ -477,35 +627,81 @@
               <span class="app-card-icon">📅</span>
               <div>
                 <h2 class="app-card-title">Lịch Hẹn Chờ Đến ({{ deskTotal }})</h2>
-                <p class="app-card-subtitle">Bệnh nhân đã đặt lịch trước trong ngày</p>
+                <p class="app-card-subtitle">Bao gồm lịch đặt trực tuyến &amp; tại quầy — phân loại theo trạng thái tài khoản</p>
               </div>
             </div>
           </div>
 
           <div class="app-card-body">
+            <!-- Thanh phân loại Đã có tài khoản / Chưa có tài khoản -->
+            <div v-if="deskRows.length" class="desk-filter-bar" role="tablist" aria-label="Phân loại lịch hẹn theo tài khoản">
+              <button
+                type="button"
+                role="tab"
+                class="desk-filter-chip"
+                :class="{ 'is-active': deskAccountFilter === 'all' }"
+                :aria-selected="deskAccountFilter === 'all'"
+                @click="deskAccountFilter = 'all'"
+              >
+                Tất cả ({{ deskRows.length }})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="desk-filter-chip desk-filter-chip--has"
+                :class="{ 'is-active': deskAccountFilter === 'hasAccount' }"
+                :aria-selected="deskAccountFilter === 'hasAccount'"
+                @click="deskAccountFilter = 'hasAccount'"
+              >
+                ✅ Đã có tài khoản ({{ deskWithAccountCount }})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="desk-filter-chip desk-filter-chip--none"
+                :class="{ 'is-active': deskAccountFilter === 'noAccount' }"
+                :aria-selected="deskAccountFilter === 'noAccount'"
+                @click="deskAccountFilter = 'noAccount'"
+              >
+                🆕 Chưa có tài khoản ({{ deskWithoutAccountCount }})
+              </button>
+            </div>
+
             <p v-if="deskLoading" class="app-hint" role="status">Đang tải lịch hẹn…</p>
             <p v-else-if="deskError" class="error-banner" role="alert">{{ deskError }} <button class="app-btn app-btn--secondary app-btn--sm" @click="loadDesk(deskPage)">Thử lại</button></p>
             <template v-else>
               <p v-if="!deskRows.length" class="app-hint">Không còn lịch hẹn nào chờ tiếp đón trong ngày.</p>
+              <p v-else-if="!filteredDeskRows.length" class="app-hint">Không có lịch hẹn nào thuộc nhóm phân loại này trên trang hiện tại.</p>
               <div v-else class="desk-appointment-list">
                 <div
-                  v-for="row in deskRows"
+                  v-for="row in filteredDeskRows"
                   :key="row.appointmentId"
                   class="desk-appointment-item"
-                  :class="{ 'desk-appointment-item--active': selectedPatient?.patientId === row.patientId && appointmentId === row.appointmentId }"
+                  :class="{
+                    'desk-appointment-item--active': (row.patientId > 0 && selectedPatient?.patientId === row.patientId && appointmentId === row.appointmentId) || (selectedGuestAppointment?.appointmentId === row.appointmentId),
+                    'desk-appointment-item--guest': !row.hasPatientAccount
+                  }"
                 >
                   <div class="desk-time-box">
                     <strong>{{ row.slotTime.slice(0, 5) }}</strong>
-                    <span>Khung giờ</span>
+                    <span>{{ formatSessionLabel(row.slotTime) }}</span>
                   </div>
                   <div class="desk-patient-info">
                     <div class="desk-patient-name-row">
                       <strong>{{ row.patientName }}</strong>
+                      <span v-if="row.hasPatientAccount" class="app-badge app-badge--success">✅ Đã có TK</span>
+                      <span v-else class="app-badge app-badge--warn">🆕 Chưa có TK</span>
+                      <span v-if="row.source === 'Online'" class="app-badge app-badge--online">🌐 Trực tuyến</span>
                       <span v-if="row.isChildPatient || (row.patientDateOfBirth && isUnderFourteen(row.patientDateOfBirth))" class="app-badge app-badge--info">👶 Trẻ &lt;14</span>
                     </div>
-                    <span>Mã: {{ row.patientCode }}</span>
+                    <span v-if="row.patientId > 0">
+                      Mã: {{ row.patientCode }}<template v-if="row.patientCitizenIdMasked"> · CCCD: {{ row.patientCitizenIdMasked }}</template><template v-if="row.patientPhone"> · {{ row.patientPhone }}</template>
+                    </span>
+                    <span v-else>
+                      Chưa có hồ sơ · SĐT: {{ row.patientPhone || '—' }}<template v-if="row.patientDateOfBirth"> · NS: {{ formatDate(row.patientDateOfBirth) }}</template>
+                    </span>
                   </div>
-                  <RouterLink v-if="openDeskEntries[row.patientId]" class="app-btn app-btn--secondary app-btn--sm"
+                  <RouterLink v-if="row.patientId > 0 && openDeskEntries[row.patientId]" class="app-btn app-btn--secondary app-btn--sm"
                     :to="openQueueLocation(openDeskEntries[row.patientId]!.queueEntryId)">Mở lượt chờ</RouterLink>
                   <button
                     v-else
@@ -514,7 +710,7 @@
                     :disabled="checkingIn || selecting"
                     @click="selectFromDesk(row)"
                   >
-                    Check-in
+                    {{ row.hasPatientAccount ? 'Đối chiếu' : 'Check-in' }}
                   </button>
                 </div>
               </div>
@@ -522,7 +718,7 @@
 
             <nav v-if="deskTotal > 0" class="pagination-bar" aria-label="Phân trang lịch hẹn">
               <button class="app-btn app-btn--secondary app-btn--sm" :disabled="deskLoading || deskPage <= 1" @click="loadDesk(deskPage - 1)">Trước</button>
-              <span class="pagination-text">Trang {{ deskPage }} / {{ Math.ceil(deskTotal / 10) || 1 }}</span>
+              <span class="pagination-text">Trang {{ deskPage }} / {{ Math.ceil(deskTotal / 20) || 1 }}</span>
               <button class="app-btn app-btn--secondary app-btn--sm" :disabled="deskLoading || !deskNext" @click="loadDesk(deskPage + 1)">Sau</button>
             </nav>
           </div>
@@ -608,7 +804,36 @@ const canCheckIn = computed(() => ['ADMIN', 'RECEPTIONIST'].includes(auth.role ?
 const keyword = ref('');
 const patients = ref<PatientSummary[]>([]);
 const selectedPatient = ref<PatientSummary | null>(null);
-const isChild = computed(() => selectedPatient.value ? isUnderFourteen(selectedPatient.value.dateOfBirth) : false);
+const selectedGuestAppointment = ref<AppointmentResponse | null>(null);
+const selectedDeskAccountState = ref<'unknown' | 'hasAccount' | 'noAccount'>('unknown');
+const deskAccountFilter = ref<'all' | 'hasAccount' | 'noAccount'>('all');
+const guestFullName = ref('');
+const guestDateOfBirth = ref('');
+const guestGender = ref<'Male' | 'Female' | 'Other'>('Other');
+const guestEmail = ref('');
+const guestAddress = ref('');
+const guestCccdLookupLoading = ref(false);
+const guestCccdLookupDone = ref(false);
+const guestCccdMatchedPatient = ref<PatientSummary | null>(null);
+let guestCccdLookupSequence = 0;
+let pendingPreselectAppointmentId: number | null = typeof window !== 'undefined'
+  ? (Number(new URLSearchParams(window.location.search).get('appointmentId')) || null)
+  : null;
+
+const hasSelectedAccount = computed(() => {
+  if (!selectedPatient.value) return false;
+  if (selectedPatient.value.hasUserAccount === true) return true;
+  if (selectedPatient.value.hasUserAccount === false) return false;
+  return selectedDeskAccountState.value === 'hasAccount';
+});
+const isChild = computed(() => {
+  if (selectedPatient.value) return isUnderFourteen(selectedPatient.value.dateOfBirth);
+  if (selectedGuestAppointment.value) {
+    const dob = guestDateOfBirth.value || selectedGuestAppointment.value.patientDateOfBirth || '';
+    return dob ? isUnderFourteen(dob) : Boolean(selectedGuestAppointment.value.isChildPatient);
+  }
+  return false;
+});
 const appointments = ref<AppointmentResponse[]>([]);
 const appointmentId = ref<number | null>(null);
 const notes = ref('');
@@ -650,6 +875,13 @@ let debtRequestSequence = 0;
 
 const searchPage = ref(1), searchTotal = ref(0), searchNext = ref(false);
 const deskRows = ref<AppointmentResponse[]>([]), deskPage = ref(1), deskTotal = ref(0), deskNext = ref(false);
+const deskWithAccountCount = computed(() => deskRows.value.filter(r => r.hasPatientAccount === true).length);
+const deskWithoutAccountCount = computed(() => deskRows.value.filter(r => !r.hasPatientAccount).length);
+const filteredDeskRows = computed(() => {
+  if (deskAccountFilter.value === 'hasAccount') return deskRows.value.filter(r => r.hasPatientAccount === true);
+  if (deskAccountFilter.value === 'noAccount') return deskRows.value.filter(r => !r.hasPatientAccount);
+  return deskRows.value;
+});
 const openDeskEntries = ref<Partial<Record<number, OpenCheckInEntry>>>({});
 const existingEntry = ref<OpenCheckInEntry | null>(null);
 const loadingExistingEntry = ref(false);
@@ -660,6 +892,29 @@ let searchSequence = 0, deskSequence = 0, waitingSequence = 0, selectionSequence
 let selectionOwnerSequence = 0;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 let disposed = false;
+
+function formatSessionLabel(slot?: string | null): string {
+  if (!slot) return 'Buổi sáng';
+  return slot.slice(0, 5) < '12:00' ? 'Buổi sáng' : 'Buổi chiều';
+}
+
+function formatDate(iso?: string | null): string {
+  if (!iso) return '—';
+  const parts = iso.slice(0, 10).split('-');
+  return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : iso;
+}
+
+function formatGender(gender?: string | null): string {
+  if (gender === 'Male' || gender === 'Nam') return 'Nam';
+  if (gender === 'Female' || gender === 'Nữ') return 'Nữ';
+  return 'Khác';
+}
+
+function normalizeGenderOption(gender?: string | null): 'Male' | 'Female' | 'Other' {
+  if (gender === 'Male' || gender === 'Nam') return 'Male';
+  if (gender === 'Female' || gender === 'Nữ') return 'Female';
+  return 'Other';
+}
 
 function openQueueLocation(queueEntryId: number) {
   return { name: 'management-daily-queue', query: { queueEntryId } };
@@ -684,10 +939,26 @@ async function loadDesk(page = 1) {
   try {
     const result = await appointmentsService.getForDesk(todayLocal(), page, 'Scheduled');
     if (sequence !== deskSequence || disposed) return;
-    const entries = await queueService.getOpenCheckInEntries(result.items.map(row => row.patientId)).catch(() => []);
+    const linkedIds = result.items.map(row => row.patientId).filter(id => id > 0);
+    const entries = linkedIds.length > 0
+      ? await queueService.getOpenCheckInEntries(linkedIds).catch(() => [])
+      : [];
     if (sequence !== deskSequence || disposed) return;
     openDeskEntries.value = Object.fromEntries(entries.map(entry => [entry.patientId, entry]));
     deskRows.value = result.items; deskTotal.value = result.totalCount; deskNext.value = result.hasNextPage;
+    if (pendingPreselectAppointmentId) {
+      const targetId = pendingPreselectAppointmentId;
+      pendingPreselectAppointmentId = null;
+      const selectionAtLookup = selectionOwnerSequence;
+      const target = result.items.find(row => row.appointmentId === targetId)
+        ?? await appointmentsService.getById(targetId).catch(() => null);
+      if (sequence !== deskSequence || disposed || selectionAtLookup !== selectionOwnerSequence) return;
+      if (target?.appointmentDate === todayLocal() && target.status === 'Scheduled') {
+        void selectFromDesk(target);
+      } else {
+        deskError.value = 'Lịch hẹn đã chọn không còn ở trạng thái chờ đến hôm nay.';
+      }
+    }
   } catch { if (sequence === deskSequence) deskError.value = 'Không tải được lịch hẹn hôm nay.'; }
   finally { if (sequence === deskSequence) deskLoading.value = false; }
 }
@@ -703,6 +974,14 @@ async function loadWaiting(page = 1) {
   finally { if (sequence === waitingSequence) waitingLoading.value = false; }
 }
 async function refreshToday() { await Promise.all([loadDesk(), loadWaiting()]); }
+
+function resetGuestLookup() {
+  guestCccdLookupSequence++;
+  guestCccdLookupLoading.value = false;
+  guestCccdLookupDone.value = false;
+  guestCccdMatchedPatient.value = null;
+}
+
 async function selectFromDesk(row: AppointmentResponse) {
   if (!canCheckIn.value || checkingIn.value || selecting.value) return;
   const owner = ++selectionOwnerSequence;
@@ -710,12 +989,54 @@ async function selectFromDesk(row: AppointmentResponse) {
   searchSequence++;
   searching.value = false;
   selecting.value = true; searchError.value = '';
+
+  if (!row.patientId || row.patientId <= 0) {
+    closeQr();
+    guardianRequestSequence++;
+    appointmentSequence++; debtRequestSequence++;
+    selectedPatient.value = null;
+    selectedGuestAppointment.value = row;
+    selectedDeskAccountState.value = 'noAccount';
+    guestFullName.value = row.patientName || '';
+    guestDateOfBirth.value = row.patientDateOfBirth || '';
+    guestGender.value = normalizeGenderOption(row.patientGender);
+    guestEmail.value = row.patientEmail || '';
+    guestAddress.value = '';
+    resetGuestLookup();
+    citizenId.value = '';
+    documentType.value = 'citizenId';
+    nationalityCode.value = '';
+    checkInPhone.value = row.patientPhone || '';
+    notes.value = row.notes || '';
+    guardianFullName.value = ''; guardianRelationship.value = ''; guardianVerifiedAtCounter.value = false;
+    linkedGuardian.value = null; guardianLoading.value = false; guardianLookupFailed.value = false;
+    resetGuardianAccountSearch();
+    appointments.value = [row];
+    appointmentId.value = row.appointmentId;
+    loadingAppointments.value = false; appointmentLookupFailed.value = false;
+    outstandingDebt.value = null; debtLoading.value = false; debtLookupFailed.value = false;
+    fieldErrors.value = {}; checkInError.value = ''; ticket.value = null;
+    existingEntry.value = null; loadingExistingEntry.value = false;
+    if (isChild.value) applyGuardianHintFromNotes(row.notes);
+    selecting.value = false;
+    return;
+  }
+
   try {
     const patient = await patientsService.getById(row.patientId);
     if (owner !== selectionOwnerSequence || sequence !== selectionSequence || disposed) return;
     await selectPatient(patient, '', owner);
     if (owner === selectionOwnerSequence && sequence === selectionSequence && !disposed) {
-      if (appointments.value.some(a => a.appointmentId === row.appointmentId)) appointmentId.value = row.appointmentId;
+      selectedDeskAccountState.value = (row.hasPatientAccount || patient.hasUserAccount) ? 'hasAccount' : 'noAccount';
+      if (!isUnderFourteen(patient.dateOfBirth) && (row.hasPatientAccount || patient.hasUserAccount) && !checkInPhone.value) {
+        checkInPhone.value = patient.phone;
+      }
+      if (appointments.value.some(a => a.appointmentId === row.appointmentId)) {
+        appointmentId.value = row.appointmentId;
+      } else {
+        appointments.value = [row, ...appointments.value];
+        appointmentId.value = row.appointmentId;
+      }
       applyGuardianHintFromNotes(row.notes);
     }
   } catch { if (owner === selectionOwnerSequence && sequence === selectionSequence) searchError.value = 'Không tải được hồ sơ. Vui lòng thử lại.'; }
@@ -725,7 +1046,10 @@ function clearSelection() {
   closeQr();
   guardianRequestSequence++;
   appointmentSequence++; debtRequestSequence++; selectionSequence++; selectionOwnerSequence++;
-  selecting.value = false; selectedPatient.value = null; citizenId.value = ''; documentType.value = 'citizenId'; nationalityCode.value = ''; checkInPhone.value = ''; notes.value = '';
+  selecting.value = false; selectedPatient.value = null; selectedGuestAppointment.value = null; selectedDeskAccountState.value = 'unknown';
+  guestFullName.value = ''; guestDateOfBirth.value = ''; guestGender.value = 'Other'; guestEmail.value = ''; guestAddress.value = '';
+  resetGuestLookup();
+  citizenId.value = ''; documentType.value = 'citizenId'; nationalityCode.value = ''; checkInPhone.value = ''; notes.value = '';
   guardianFullName.value = ''; guardianRelationship.value = ''; guardianVerifiedAtCounter.value = false; linkedGuardian.value = null; guardianLoading.value = false; guardianLookupFailed.value = false;
   resetGuardianAccountSearch();
   appointments.value = []; appointmentId.value = null; loadingAppointments.value = false; appointmentLookupFailed.value = false;
@@ -839,6 +1163,12 @@ async function selectPatient(patient: PatientSummary, scannedCitizenId = '', par
     return;
   }
   const owner = parentOwner ?? selectionOwnerSequence;
+  const guest = selectedGuestAppointment.value;
+  const matchingChildAppointment = guest && isUnderFourteen(patient.dateOfBirth)
+    && guest.patientDateOfBirth === patient.dateOfBirth && guest.patientPhone?.trim() === patient.phone.trim()
+    && guest.patientName.trim().toLowerCase() === patient.fullName.trim().toLowerCase()
+    ? guest
+    : null;
   closeQr();
   notes.value = '';
   if (isUnderFourteen(patient.dateOfBirth) && scannedCitizenId) {
@@ -846,6 +1176,9 @@ async function selectPatient(patient: PatientSummary, scannedCitizenId = '', par
     scannedCitizenId = '';
   }
   selectedPatient.value = patient;
+  selectedGuestAppointment.value = null;
+  selectedDeskAccountState.value = patient.hasUserAccount === true ? 'hasAccount' : patient.hasUserAccount === false ? 'noAccount' : 'unknown';
+  resetGuestLookup();
   existingEntry.value = null;
   citizenId.value = scannedCitizenId;
   documentType.value = 'citizenId';
@@ -857,6 +1190,10 @@ async function selectPatient(patient: PatientSummary, scannedCitizenId = '', par
   checkInPhone.value = scannedCitizenId || isUnderFourteen(patient.dateOfBirth) ? patient.phone : '';
   await Promise.all([loadAppointments(patient), loadOutstandingDebt(patient), loadActiveGuardian(patient), loadExistingEntry(patient.patientId)]);
   if (owner !== selectionOwnerSequence || selectedPatient.value?.patientId !== patient.patientId || disposed) return;
+  if (matchingChildAppointment) {
+    appointments.value = [matchingChildAppointment, ...appointments.value.filter(row => row.appointmentId !== matchingChildAppointment.appointmentId)];
+    appointmentId.value = matchingChildAppointment.appointmentId;
+  }
   if (isUnderFourteen(patient.dateOfBirth) && !linkedGuardian.value && !guardianFullName.value) {
     const targetAppointment = appointments.value.find(a => a.appointmentId === appointmentId.value) ?? appointments.value[0];
     applyGuardianHintFromNotes(targetAppointment?.notes);
@@ -1018,13 +1355,85 @@ function onDocumentTypeChanged() {
   closeQr();
   citizenId.value = '';
   nationalityCode.value = '';
+  resetGuestLookup();
   fieldErrors.value = {};
   checkInError.value = '';
 }
 
+function onCitizenIdInput() {
+  if (!selectedGuestAppointment.value || documentType.value !== 'citizenId') return;
+  const trimmed = citizenId.value.trim();
+  if (/^[0-9]{12}$/.test(trimmed)) {
+    void lookupGuestCitizenId(trimmed);
+  } else {
+    resetGuestLookup();
+  }
+}
+
+function onCitizenIdBlur() {
+  if (!selectedGuestAppointment.value || documentType.value !== 'citizenId') return;
+  const trimmed = citizenId.value.trim();
+  if (/^[0-9]{12}$/.test(trimmed) && !guestCccdLookupDone.value && !guestCccdLookupLoading.value) {
+    void lookupGuestCitizenId(trimmed);
+  }
+}
+
+async function lookupGuestCitizenId(id12?: string) {
+  const targetId = (id12 ?? citizenId.value).trim();
+  if (!selectedGuestAppointment.value || documentType.value !== 'citizenId' || !/^[0-9]{12}$/.test(targetId) || disposed) return;
+  const seq = ++guestCccdLookupSequence;
+  const guestApptId = selectedGuestAppointment.value.appointmentId;
+  guestCccdLookupLoading.value = true;
+  guestCccdLookupDone.value = false;
+  guestCccdMatchedPatient.value = null;
+  try {
+    const lookup = await qrPatientIntakeService.lookup(targetId);
+    if (seq !== guestCccdLookupSequence || disposed || selectedGuestAppointment.value?.appointmentId !== guestApptId) return;
+    if (lookup.existing?.isActive) {
+      const existing = await patientsService.getById(lookup.existing.patientId);
+      if (seq !== guestCccdLookupSequence || disposed || selectedGuestAppointment.value?.appointmentId !== guestApptId) return;
+      guestCccdMatchedPatient.value = existing;
+    }
+    guestCccdLookupDone.value = true;
+  } catch {
+    if (seq === guestCccdLookupSequence) guestCccdLookupDone.value = false;
+  } finally {
+    if (seq === guestCccdLookupSequence) guestCccdLookupLoading.value = false;
+  }
+}
+
+async function attachGuestAppointmentToMatchedPatient() {
+  const matched = guestCccdMatchedPatient.value;
+  const guestAppt = selectedGuestAppointment.value;
+  if (!matched || !guestAppt || checkingIn.value || selecting.value) return;
+  const currentCitizenId = citizenId.value.trim();
+  await selectPatient(matched, currentCitizenId);
+  if (selectedPatient.value?.patientId === matched.patientId && !disposed) {
+    selectedDeskAccountState.value = matched.hasUserAccount ? 'hasAccount' : 'noAccount';
+    if (!appointments.value.some(a => a.appointmentId === guestAppt.appointmentId)) {
+      appointments.value = [guestAppt, ...appointments.value];
+    }
+    appointmentId.value = guestAppt.appointmentId;
+  }
+}
+
 async function submitCheckIn() {
-  if (!canCheckIn.value || !selectedPatient.value || existingEntry.value || loadingExistingEntry.value || checkingIn.value || guardianLinkSaving.value || loadingAppointments.value || appointmentLookupFailed.value || debtLoading.value) return;
-  if (guardianLoading.value || guardianLookupFailed.value) return;
+  if (!canCheckIn.value || existingEntry.value || loadingExistingEntry.value || checkingIn.value || guardianLinkSaving.value || guestCccdLookupLoading.value) return;
+  if (!selectedPatient.value && !selectedGuestAppointment.value) return;
+  if (selectedPatient.value && (loadingAppointments.value || appointmentLookupFailed.value || debtLoading.value || guardianLoading.value || guardianLookupFailed.value)) return;
+
+  if (selectedGuestAppointment.value) {
+    const trimmedName = guestFullName.value.trim();
+    if (trimmedName.length < 2 || trimmedName.length > 100) {
+      checkInError.value = 'Vui lòng đối soát họ tên người bệnh hợp lệ (2–100 ký tự) trước khi cấp số.';
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(guestDateOfBirth.value) || guestDateOfBirth.value > todayLocal()) {
+      checkInError.value = 'Vui lòng nhập ngày sinh hợp lệ trước khi cấp số.';
+      return;
+    }
+  }
+
   fieldErrors.value = validateCheckIn(citizenId.value, checkInPhone.value, notes.value, documentType.value,
     nationalityCode.value, isChild.value, guardianFullName.value, guardianRelationship.value, guardianVerifiedAtCounter.value);
   checkInError.value = '';
@@ -1032,20 +1441,45 @@ async function submitCheckIn() {
   checkingIn.value = true;
   checkInError.value = '';
   try {
-    ticket.value = await queueService.checkIn({
-      patientId: selectedPatient.value.patientId,
-      appointmentId: appointmentId.value,
-      dentistId: null,
-      notes: notes.value.trim() || null,
-      citizenId: isChild.value ? null : citizenId.value.trim(),
-      phone: checkInPhone.value.trim(),
-      documentType: isChild.value ? null : documentType.value === 'passport' ? 2 : 1,
-      nationalityCode: isChild.value || documentType.value !== 'passport' ? null : nationalityCode.value.trim().toUpperCase(),
-      guardianFullName: isChild.value ? guardianFullName.value.trim() : null,
-      guardianRelationship: isChild.value ? guardianRelationship.value.trim() : null,
-      guardianVerifiedAtCounter: isChild.value && guardianVerifiedAtCounter.value
-    });
-    notes.value = ''; citizenId.value = ''; checkInPhone.value = ''; documentType.value = 'citizenId'; nationalityCode.value = ''; selectedPatient.value = null;
+    const isGuestMode = !selectedPatient.value && !!selectedGuestAppointment.value;
+    const payload = isGuestMode
+      ? {
+          patientId: 0,
+          appointmentId: selectedGuestAppointment.value!.appointmentId,
+          dentistId: null,
+          notes: notes.value.trim() || null,
+          citizenId: isChild.value ? null : citizenId.value.trim(),
+          phone: checkInPhone.value.trim(),
+          documentType: isChild.value ? null : (documentType.value === 'passport' ? 2 as const : 1 as const),
+          nationalityCode: isChild.value || documentType.value !== 'passport' ? null : nationalityCode.value.trim().toUpperCase(),
+          guardianFullName: isChild.value ? guardianFullName.value.trim() : null,
+          guardianRelationship: isChild.value ? guardianRelationship.value.trim() : null,
+          guardianVerifiedAtCounter: isChild.value && guardianVerifiedAtCounter.value,
+          fullName: guestFullName.value.trim(),
+          dateOfBirth: guestDateOfBirth.value,
+          gender: guestGender.value,
+          email: guestEmail.value.trim() || null,
+          address: guestAddress.value.trim() || null
+        }
+      : {
+          patientId: selectedPatient.value!.patientId,
+          appointmentId: appointmentId.value,
+          dentistId: null,
+          notes: notes.value.trim() || null,
+          citizenId: isChild.value ? null : citizenId.value.trim(),
+          phone: checkInPhone.value.trim(),
+          documentType: isChild.value ? null : (documentType.value === 'passport' ? 2 as const : 1 as const),
+          nationalityCode: isChild.value || documentType.value !== 'passport' ? null : nationalityCode.value.trim().toUpperCase(),
+          guardianFullName: isChild.value ? guardianFullName.value.trim() : null,
+          guardianRelationship: isChild.value ? guardianRelationship.value.trim() : null,
+          guardianVerifiedAtCounter: isChild.value && guardianVerifiedAtCounter.value
+        };
+
+    ticket.value = await queueService.checkIn(payload);
+    notes.value = ''; citizenId.value = ''; checkInPhone.value = ''; documentType.value = 'citizenId'; nationalityCode.value = '';
+    selectedPatient.value = null; selectedGuestAppointment.value = null; selectedDeskAccountState.value = 'unknown';
+    guestFullName.value = ''; guestDateOfBirth.value = ''; guestGender.value = 'Other'; guestEmail.value = ''; guestAddress.value = '';
+    resetGuestLookup();
     guardianFullName.value = ''; guardianRelationship.value = ''; guardianVerifiedAtCounter.value = false; linkedGuardian.value = null;
     await refreshToday();
   } catch (error) {
@@ -1088,16 +1522,20 @@ async function processQrString(raw: string) {
   const userId = auth.user?.userId;
   const role = auth.role;
   const patientId = selectedPatient.value?.patientId;
+  const guestAppointmentId = selectedGuestAppointment.value?.appointmentId;
   const isCurrent = () => generation === qrScanGeneration && !disposed
     && canCheckIn.value && auth.user?.userId === userId && auth.role === role
-    && selectedPatient.value?.patientId === patientId;
+    && selectedPatient.value?.patientId === patientId
+    && selectedGuestAppointment.value?.appointmentId === guestAppointmentId;
   searchError.value = '';
   try {
     let id12 = '';
     let decodedName = '';
+    let decodedIdentity: ScannedIdentity | null = null;
     if (value.includes('|')) {
       const decoded = await decodeCitizenQr(value);
       if (!isCurrent()) return;
+      decodedIdentity = decoded;
       id12 = decoded.citizenId;
       decodedName = decoded.fullName;
     } else if (/^[0-9]{12}$/.test(value)) {
@@ -1107,7 +1545,18 @@ async function processQrString(raw: string) {
       return;
     }
 
-    if (!selectedPatient.value) {
+    if (selectedGuestAppointment.value) {
+      documentType.value = 'citizenId';
+      nationalityCode.value = '';
+      citizenId.value = id12;
+      if (decodedIdentity) {
+        if (decodedIdentity.fullName) guestFullName.value = decodedIdentity.fullName;
+        if (decodedIdentity.dateOfBirth) guestDateOfBirth.value = decodedIdentity.dateOfBirth;
+        if (decodedIdentity.gender) guestGender.value = normalizeGenderOption(decodedIdentity.gender);
+        if (decodedIdentity.address) guestAddress.value = decodedIdentity.address;
+      }
+      await lookupGuestCitizenId(id12);
+    } else if (!selectedPatient.value) {
       const lookup = await qrPatientIntakeService.lookup(id12);
       if (!isCurrent()) return;
       const patient = lookup.existing?.isActive ? await patientsService.getById(lookup.existing.patientId) : null;
@@ -1144,9 +1593,10 @@ function todayLocal(): string {
 
 <style scoped>
 .checkin-page {
-  max-width: 1380px;
-  margin: 0 auto;
-  padding: var(--spacing-6);
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
   box-sizing: border-box;
 }
 
@@ -1156,7 +1606,7 @@ function todayLocal(): string {
   justify-content: space-between;
   align-items: flex-start;
   gap: var(--spacing-4);
-  margin-block-end: var(--spacing-6);
+  margin-block-end: var(--spacing-5);
   padding-block-end: var(--spacing-4);
   border-block-end: 1px solid var(--color-border-subtle);
   flex-wrap: wrap;
@@ -1204,8 +1654,8 @@ function todayLocal(): string {
 /* Bố cục Grid 2 Cột */
 .checkin-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: var(--spacing-6);
+  grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+  gap: clamp(1rem, 1.4vw, 1.5rem);
   align-items: start;
 }
 
@@ -1962,6 +2412,207 @@ function todayLocal(): string {
 @keyframes spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+
+@media (min-width: 1440px) {
+  .patient-results-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  }
+}
+
+/* Phân loại theo tài khoản trong Lịch Hẹn Chờ Đến & Form đối soát */
+.desk-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.desk-filter-chip {
+  height: 32px;
+  padding: 0 0.7rem;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.desk-filter-chip:hover:not(.is-active) {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.desk-filter-chip.is-active {
+  background: #0f2d59;
+  border-color: #0f2d59;
+  color: #ffffff;
+}
+
+.desk-filter-chip--has.is-active {
+  background: #15803d;
+  border-color: #15803d;
+}
+
+.desk-filter-chip--none.is-active {
+  background: #b45309;
+  border-color: #b45309;
+}
+
+.desk-appointment-item--guest {
+  border-left: 3px solid #f59e0b;
+}
+
+.app-badge--warn {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.app-badge--online {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.account-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.account-pill--has {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #86efac;
+}
+
+.account-pill--none {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.account-mode-banner {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+
+.account-mode-banner--existing {
+  background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+  border-color: #86efac;
+  border-left: 4px solid #16a34a;
+  color: #14532d;
+}
+
+.account-mode-banner--new {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border-color: #fcd34d;
+  border-left: 4px solid #d97706;
+  color: #78350f;
+}
+
+.account-mode-head {
+  display: grid;
+  gap: 0.18rem;
+}
+
+.account-mode-head strong {
+  font-size: 0.9rem;
+}
+
+.account-mode-head span {
+  font-size: 0.8rem;
+  opacity: 0.92;
+}
+
+.profile-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 0.45rem 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px dashed rgba(15, 23, 42, 0.14);
+}
+
+.profile-compare-grid > div {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.profile-compare-grid span {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  opacity: 0.78;
+}
+
+.profile-compare-grid strong {
+  font-size: 0.84rem;
+}
+
+.guest-match-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-top: 0.45rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 9px;
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  color: #166534;
+}
+
+.guest-match-copy {
+  display: grid;
+  gap: 0.15rem;
+  flex: 1 1 200px;
+}
+
+.guest-match-copy strong {
+  font-size: 0.85rem;
+}
+
+.guest-match-copy p {
+  margin: 0;
+  font-size: 0.78rem;
+}
+
+.guest-personal-panel {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 10px;
+  border: 1px solid #dbe5ed;
+  background: #f8fafc;
+}
+
+.guest-personal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.guest-personal-wide {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 640px) {
+  .guest-personal-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Responsive adjustments */

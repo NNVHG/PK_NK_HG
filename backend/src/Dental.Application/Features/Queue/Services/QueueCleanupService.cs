@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Dental.Application.Common;
+using Dental.Application.Features.MOD_APP;
 using Dental.Application.Features.Queue.DTOs;
 using Dental.Application.Interfaces;
 using Dental.Domain.Constants;
@@ -12,7 +13,7 @@ namespace Dental.Application.Features.Queue.Services;
 
 /// <summary>
 /// Tự động đóng các lượt chưa bắt đầu khám khi qua ngày mới (00:00 giờ Việt Nam)
-/// và chuyển thành yêu cầu đặt lịch trực tuyến chờ duyệt cho ngày hôm sau (DL-381).
+/// và chuyển thành lịch hẹn chờ đến. Xử lý lịch trực tuyến cũ theo DL-385.
 /// </summary>
 public sealed class QueueCleanupService(
     IQueueRepository queues,
@@ -21,6 +22,8 @@ public sealed class QueueCleanupService(
     IAuditLogger audit,
     VietnamClock clock)
 {
+    private const string AutoScheduledAuditAction = "MOD_APP_REQUEST_AUTO_SCHEDULED";
+
     public Task<Result<QueueCleanupResponse>> RunAutomaticallyAsync(CancellationToken ct = default)
         => CleanupAsync(ct);
 
@@ -34,7 +37,9 @@ public sealed class QueueCleanupService(
                 var today = DateOnly.FromDateTime(vietnamNow);
                 var cutoff = QueueExpiryRules.LastExpiredDate(vietnamNow);
                 var candidates = await queues.GetExpiredUnstartedAsync(cutoff, transactionCt);
-                if (candidates.Count == 0)
+                var expiredRequestCutoff = BookingRequestExpiryRules.LastExpiredAppointmentDate(today);
+                var onlineAppointments = (await appointments.GetOnlineAppointmentsForCleanupAsync(expiredRequestCutoff, transactionCt)) ?? [];
+                if (candidates.Count == 0 && onlineAppointments.Count == 0)
                     return Result<QueueCleanupResponse>.Success(new(0, 0, cutoff));
 
                 var schedule = (await appointments.GetScheduleAsync(transactionCt))?.Schedule ?? ClinicSchedule.Default;
@@ -93,8 +98,8 @@ public sealed class QueueCleanupService(
                         bookingRequest = new Appointment
                         {
                             Source = "Online",
-                            Status = "Pending",
-                            PatientId = null,
+                            Status = AppointmentStatuses.Scheduled,
+                            PatientId = patient.PatientId,
                             SubmittedByUserId = null,
                             ClientRequestId = DeterministicGuid($"queue-rollover:{entry.QueueEntryId}:{entry.QueueDate:yyyy-MM-dd}"),
                             IntentDigest = Sha256Hex($"queue-rollover:{entry.QueueEntryId}:{entry.QueueDate:yyyy-MM-dd}:{targetDate:yyyy-MM-dd}:{availableSlot:HH:mm}"),
@@ -120,7 +125,7 @@ public sealed class QueueCleanupService(
                     var reason = bookingRequest is not null
                         ? string.Format(
                             CultureInfo.InvariantCulture,
-                            "Tự động đóng lượt chưa khám ngày {0:dd/MM/yyyy} và chuyển sang yêu cầu đặt lịch chờ duyệt ngày {1:dd/MM/yyyy} (DL-381)",
+                            "Tự động đóng lượt chưa khám ngày {0:dd/MM/yyyy} và chuyển sang lịch hẹn chờ đến ngày {1:dd/MM/yyyy} (DL-385)",
                             entry.QueueDate,
                             targetDate)
                         : noCapacity
@@ -171,7 +176,62 @@ public sealed class QueueCleanupService(
                     cancelledCount++;
                 }
 
-                return Result<QueueCleanupResponse>.Success(new(cancelledCount, rolledOverCount, cutoff));
+                var autoRejectedRequestCount = 0;
+                var autoScheduledRequestCount = 0;
+                foreach (var req in onlineAppointments)
+                {
+                    if (req.Source != "Online" || req.Status is not ("Pending" or AppointmentStatuses.Scheduled))
+                        continue;
+
+                    if (!BookingRequestExpiryRules.IsExpiredAfterGraceWindow(req.AppointmentDate, today))
+                    {
+                        if (req.Status != "Pending") continue;
+
+                        // Pending đã chiếm chỗ. Đổi trạng thái tại chỗ để giữ lịch và công suất hiện có.
+                        req.Status = AppointmentStatuses.Scheduled;
+                        req.Version++;
+                        req.UpdatedAt = clock.UtcNow;
+                        await uow.SaveChangesAsync(transactionCt);
+                        await audit.LogRequiredAsync(
+                            AutoScheduledAuditAction,
+                            "BookingRequest",
+                            req.AppointmentId,
+                            null,
+                            JsonSerializer.Serialize(new
+                            {
+                                previousStatus = "Pending",
+                                status = AppointmentStatuses.Scheduled,
+                                version = req.Version,
+                                decision = "DL-385",
+                                source = "Automatic"
+                            }),
+                            ct: transactionCt);
+                        autoScheduledRequestCount++;
+                        continue;
+                    }
+
+                    BookingRequestExpiryRules.RejectAsNoShow(req, clock.UtcNow);
+                    await uow.SaveChangesAsync(transactionCt);
+
+                    await audit.LogRequiredAsync(
+                        BookingRequestExpiryRules.AutoRejectedAuditAction,
+                        "BookingRequest",
+                        req.AppointmentId,
+                        null,
+                        JsonSerializer.Serialize(new
+                        {
+                            version = req.Version,
+                            reason = BookingRequestExpiryRules.AutoRejectReason,
+                            originalDate = req.AppointmentDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                            graceDays = BookingRequestExpiryRules.MaxGraceDays,
+                            source = "Automatic"
+                        }),
+                        ct: transactionCt);
+                    autoRejectedRequestCount++;
+                }
+
+                return Result<QueueCleanupResponse>.Success(new(cancelledCount, rolledOverCount, cutoff,
+                    autoRejectedRequestCount, autoScheduledRequestCount));
             }, ct);
         }
         catch (ConcurrentOperationException)

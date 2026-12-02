@@ -352,9 +352,11 @@ onUnmounted(() => { disposed = true; generation++; report.value = null; loadedKe
 
 <style scoped>
 .revenue-report {
-  max-width: 1300px;
-  margin: 0 auto;
-  padding: 1.5rem 1rem 3rem;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 0 1.5rem;
+  box-sizing: border-box;
   color: #1e293b;
   display: flex;
   flex-direction: column;

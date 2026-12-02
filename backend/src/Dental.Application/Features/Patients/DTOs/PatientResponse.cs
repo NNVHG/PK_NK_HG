@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Dental.Application.Features.Patients.DTOs;
 
 public sealed record PatientResponse(
@@ -13,4 +15,5 @@ public sealed record PatientResponse(
     bool HasUserAccount = false,
     bool HasActiveGuardian = false,
     bool IsUnderFourteen = false,
-    bool MissingGuardianAccount = false);
+    bool MissingGuardianAccount = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CitizenIdMasked = null);

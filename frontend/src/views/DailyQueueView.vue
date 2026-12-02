@@ -12,10 +12,10 @@
       <div class="hero-actions">
         <router-link
           v-if="canViewBookingRequests"
-          to="/management/appointments/requests"
+          to="/management/queue/check-in"
           class="hero-btn hero-btn-ghost"
         >
-          Yêu cầu chờ duyệt →
+          Lịch Hẹn Chờ Đến →
         </router-link>
         <router-link to="/queue/display" target="_blank" class="hero-btn hero-btn-solid">
           Mở màn hình phòng chờ <span aria-hidden="true">↗</span>
@@ -28,16 +28,16 @@
       <div class="rollover-copy">
         <strong>Chuyển ngày tự động lúc 00:00</strong>
         <span>
-          Sau khi qua ngày mới theo giờ Việt Nam, các lượt chưa kịp bắt đầu khám còn trong hàng đợi sẽ được hệ thống tự động chuyển thành
-          <strong>Yêu cầu đặt hẹn trực tuyến chờ duyệt</strong> cho ngày hôm sau. Ca đang khám hoặc đã khóa được giữ nguyên.
+          Sau khi qua ngày mới theo giờ Việt Nam, các lượt chưa kịp bắt đầu khám còn trong hàng đợi sẽ được hệ thống tự động chuyển sang
+          <strong>Lịch Hẹn Chờ Đến</strong> cho ngày hôm sau. Ca đang khám hoặc đã khóa được giữ nguyên.
         </span>
       </div>
       <router-link
         v-if="canViewBookingRequests"
-        to="/management/appointments/requests"
+        to="/management/queue/check-in"
         class="rollover-link"
       >
-        Xem danh sách chờ duyệt
+        Mở Lịch Hẹn Chờ Đến
       </router-link>
     </section>
 
@@ -738,9 +738,10 @@ onUnmounted(() => {
   --teal: #0f746f;
   --teal-dark: #0a5c59;
   --surface: #ffffff;
-  max-width: 1380px;
-  margin: 0 auto 2.5rem;
-  padding: 1.5rem clamp(1rem, 2vw, 2rem) 2.5rem;
+  width: 100%;
+  max-width: none;
+  margin: 0 0 1.5rem;
+  padding: 0;
   box-sizing: border-box;
   color: var(--ink);
   display: grid;
@@ -1118,6 +1119,17 @@ input:focus-visible {
   margin: 0;
   display: grid;
   gap: 0.85rem;
+}
+
+.entries > :only-child {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 1360px) {
+  .entries {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
 }
 
 .queue-entry {
@@ -1537,7 +1549,7 @@ nav[aria-label="Phân trang hàng đợi"] {
 
 @media (max-width: 760px) {
   .page {
-    padding: 1rem 0.8rem 2rem;
+    padding: 0 0 1.5rem;
   }
   .hero-actions {
     width: 100%;

@@ -499,10 +499,10 @@ onUnmounted(() => {
   display: grid;
   gap: 1.25rem;
   width: 100%;
-  max-width: 1240px;
+  max-width: none;
   min-width: 0;
-  margin: 0 auto;
-  padding: clamp(0.75rem, 2vw, 1.5rem);
+  margin: 0;
+  padding: 0;
   color: var(--ink);
 }
 

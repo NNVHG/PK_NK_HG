@@ -372,9 +372,11 @@ onMounted(() => { void loadStock(); void loadHistory(); });
 
 <style scoped>
 .stock-page {
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 1rem 1.25rem;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
   color: #1e293b;
 }
 
@@ -459,8 +461,8 @@ onMounted(() => { void loadStock(); void loadHistory(); });
 
 .workspace-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(350px, 440px);
-  gap: 1rem;
+  grid-template-columns: minmax(0, 1.6fr) minmax(360px, 0.95fr);
+  gap: 1.15rem;
   align-items: start;
 }
 
@@ -756,7 +758,7 @@ onMounted(() => { void loadStock(); void loadHistory(); });
 }
 
 @media (max-width: 640px) {
-  .stock-page { padding: 0.85rem; }
+  .stock-page { padding: 0; }
   .input-with-icon input { width: 100%; }
   .inline-search { width: 100%; }
 }

@@ -1,11 +1,13 @@
 <template>
- <section aria-label="Mã QR tra cứu đơn đã lưu">
-  <button :disabled="busy || !canRead" @click="generate">{{ busy ? 'Đang tạo QR…' : 'Hiện mã QR tra cứu đơn đã lưu' }}</button>
+ <section class="qr-card" aria-label="Mã QR tra cứu đơn đã lưu">
+  <h2 class="qr-title">Mã QR tra cứu đơn</h2>
+  <p class="qr-desc">Tạo mã QR chính thức để quét và tra cứu đơn thuốc đã lưu bằng CCCD chủ đơn.</p>
+  <button type="button" class="qr-btn" :disabled="busy || !canRead" @click="generate">{{ busy ? 'Đang tạo QR…' : 'Hiện mã QR tra cứu đơn đã lưu' }}</button>
   <p v-if="error" role="alert">{{ error }}</p>
   <figure v-if="qr">
    <img :src="qr.image" width="228" height="228" :alt="'QR tra cứu đơn ' + code" />
    <figcaption>{{ code }} · Quét rồi nhập CCCD của chủ đơn để xem.</figcaption>
-   <a :href="qr.url">Mở trang tra cứu</a>
+   <a :href="qr.url" class="qr-lookup-link">Mở trang tra cứu →</a>
   </figure>
  </section>
 </template>
@@ -36,46 +38,115 @@ watch(identity, () => { generation++; busy.value = false; clear(); });
 onUnmounted(() => { disposed = true; generation++; clear(); });
 </script>
 <style scoped>
-section {
-  margin: 1.25rem 0;
+.qr-card {
+  margin: 0;
   padding: 1.25rem;
   background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(15, 45, 89, 0.04);
+  border: 1px solid #dce7f0;
+  border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(15, 45, 89, 0.04);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.qr-title {
+  margin: 0;
+  color: #0f2d59;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.qr-desc {
+  margin: 0;
+  font-size: 0.84rem;
+  color: #64748b;
+  line-height: 1.45;
+}
+
+.qr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0.55rem 1.05rem;
+  border-radius: 10px;
+  border: 1px solid #bfdbfe;
+  background: #f0f7ff;
+  color: #1857b6;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.qr-btn:hover:not(:disabled) {
+  background: #e0f0fe;
+  border-color: #60a5fa;
+  color: #102e56;
+}
+
+.qr-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 figure {
-  margin: 1rem 0;
+  margin: 0.25rem auto 0;
   display: flex;
   flex-direction: column;
   align-items: center;
+  text-align: center;
+  gap: 0.5rem;
 }
 
 img {
   display: block;
-  max-width: 200px;
+  max-width: 196px;
   height: auto;
   image-rendering: pixelated;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border: 1px solid #dce7f0;
+  border-radius: 10px;
   padding: 0.5rem;
   background: #ffffff;
 }
 
 figcaption {
-  margin-top: 0.5rem;
-  font-size: 0.9rem;
+  font-size: 0.84rem;
   color: #475569;
 }
 
+.qr-lookup-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.35rem 0.8rem;
+  border-radius: 8px;
+  background: #eef5fd;
+  border: 1px solid #cde2f5;
+  color: #1857b6;
+  font-size: 0.84rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.qr-lookup-link:hover {
+  background: #1857b6;
+  color: #ffffff;
+  text-decoration: none;
+}
+
 [role="alert"] {
+  width: 100%;
+  box-sizing: border-box;
   color: #b91c1c;
   background: #fef2f2;
   border: 1px solid #fecaca;
-  padding: 0.75rem 1rem;
+  padding: 0.65rem 0.9rem;
   border-radius: 8px;
-  font-weight: 500;
-  margin: 0.75rem 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  margin: 0;
 }
 </style>

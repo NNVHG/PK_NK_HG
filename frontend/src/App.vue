@@ -322,6 +322,7 @@
       :class="{
         'main-content--public': ['/', '/book-appointment', '/login'].includes(route.path),
         'main-content--patient': isPatient,
+        'main-content--portal': isPortalRoute && !isPatient,
         'main-content--with-dual-sidebar': isAdmin && isPortalRoute
       }"
       tabindex="-1"
@@ -1570,6 +1571,13 @@ async function handleLogout() {
 .main-content--patient {
   max-width: 1460px;
   padding: 1.15rem 1.5rem 2rem;
+}
+
+.main-content--portal {
+  max-width: none;
+  margin: 0;
+  width: 100%;
+  padding: clamp(0.95rem, 1.35vw, 1.35rem) clamp(1rem, 1.5vw, 1.5rem);
 }
 
 .main-content--with-dual-sidebar {

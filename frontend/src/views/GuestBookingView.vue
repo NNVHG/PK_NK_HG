@@ -28,7 +28,7 @@
           </div>
 
           <div class="card-body">
-            <p class="status-message" :class="{ 'status-visible': receipt }" role="status" aria-live="polite">{{receipt?(receipt.status==='Pending'?'Đã nhận yêu cầu và giữ chỗ. Vui lòng chờ Lễ tân xác nhận lịch.':receipt.status==='Approved'?'Lễ tân đã xác nhận lịch. Liên hệ phòng khám nếu cần đối chiếu thêm.':'Yêu cầu đã bị từ chối và chỗ đã được nhả. Vui lòng liên hệ phòng khám.'):''}}</p>
+            <p class="status-message" :class="{ 'status-visible': receipt }" role="status" aria-live="polite">{{ receiptMessage }}</p>
             <p v-if="error" class="alert-message" role="alert">{{error}}</p>
             <p v-if="profilesError" class="alert-message" role="alert">{{profilesError}}</p>
             <p v-if="busy && !catalog" class="loading-message" role="status">Đang tải khung hẹn…</p>
@@ -155,7 +155,7 @@
           </div>
           <div class="info-card">
             <span class="info-icon" aria-hidden="true">i</span>
-            <div><h2>Trước khi đến khám</h2><p>Yêu cầu hợp lệ sẽ giữ chỗ trong khi chờ Lễ tân xác nhận. Phòng khám sẽ sắp xếp nha sĩ phù hợp.</p><p v-if="isChild || lastSubmittedIsChild">Trẻ dưới 14 tuổi không cần CCCD riêng; người giám hộ vui lòng đi cùng và mang CCCD hoặc hộ chiếu để đối chiếu tại quầy.</p><p v-else>Khi đến, vui lòng mang CCCD hoặc hộ chiếu để đối chiếu thông tin.</p></div>
+            <div><h2>Trước khi đến khám</h2><p>Lịch hẹn hợp lệ được đưa trực tiếp vào <strong>Lịch Hẹn Chờ Đến</strong> của phòng khám. Phòng khám sẽ sắp xếp nha sĩ phù hợp.</p><p v-if="isChild || lastSubmittedIsChild">Trẻ dưới 14 tuổi không cần CCCD riêng; người giám hộ vui lòng đi cùng và mang CCCD hoặc hộ chiếu để đối chiếu tại quầy.</p><p v-else>Khi đến, vui lòng mang CCCD hoặc hộ chiếu để đối chiếu thông tin (hoặc tạo hồ sơ/tài khoản nếu khám lần đầu) và nhận số thứ tự.</p></div>
           </div>
         </aside>
       </div>
@@ -198,6 +198,16 @@ const selectedSession=computed<'morning'|'afternoon'|''>(()=>!form.slot?'':form.
 const morningRangeLabel=computed(()=>{const first=(catalog.value?.slots||[]).find(s=>s<'12:00');return first?`Từ ${first} – 12:00`:'08:00 – 12:00';});
 const afternoonRangeLabel=computed(()=>{const first=(catalog.value?.slots||[]).find(s=>s>='12:00');return first?`Từ ${first} – 20:00`:'13:30 – 20:00';});
 const busy=ref(false),confirmed=ref(false),error=ref(''),receipt=ref<BookingReceipt|null>(null),retryBody=ref<BookingSubmission|null>(null),lastSubmittedIsChild=ref(false);let snapshot:BookingIntent|null=null,generation=0,disposed=false;
+const receiptMessage = computed(() => {
+  switch (receipt.value?.status) {
+    case 'Scheduled': return 'Đặt lịch thành công. Lễ tân sẽ đối chiếu thông tin và cấp số khi bạn đến khám.';
+    case 'Approved': return 'Lễ tân đã xác nhận lịch. Liên hệ phòng khám nếu cần đối chiếu thêm.';
+    case 'Pending': return 'Đã nhận yêu cầu và giữ chỗ. Vui lòng chờ Lễ tân xác nhận lịch.';
+    case 'Rejected': return 'Yêu cầu đã bị từ chối và chỗ đã được nhả. Vui lòng liên hệ phòng khám.';
+    case 'Cancelled': return 'Lịch hẹn đã bị hủy và chỗ đã được nhả. Vui lòng liên hệ phòng khám.';
+    default: return '';
+  }
+});
 let nowTimer:ReturnType<typeof setInterval>|null=null;
 const identity=()=>`${auth.user?.userId}/${auth.role}`;
 function alive(ticket:number,owner:string){return !disposed&&ticket===generation&&owner===identity();}
@@ -268,7 +278,23 @@ async function submit(){
  if(disposed||busy.value||receipt.value)return;
  if(!retryBody.value){const payload=intent();if(!confirmed.value||!payload){error.value='Kiểm tra lại thông tin cá nhân, người giám hộ, ngày và khung giờ; rút gọn ghi chú nếu cần.';return;}snapshot=payload;retryBody.value={intent:payload,clientRequestId:crypto.randomUUID(),confirmed:true};}
  const body=retryBody.value,ticket=generation,owner=identity();busy.value=true;error.value='';
- try{const data=await bookingRequestsService.submit(body);if(!alive(ticket,owner))return;if(data.requestId!==body.clientRequestId||!['Pending','Rejected','Approved'].includes(data.status))throw Error();const submittedChild=isChild.value;receipt.value=data;lastSubmittedIsChild.value=submittedChild;retryBody.value=null;snapshot=null;confirmed.value=false;Object.assign(form,{fullName:'',phone:'',dateOfBirth:'',gender:'',email:'',notes:''});guardianForm.fullName='';guardianForm.relationship='Bố/Mẹ';patient.value=null;patientId.value=0;}
+ try {
+  const data = await bookingRequestsService.submit(body);
+  if (!alive(ticket, owner)) return;
+  if (data.requestId !== body.clientRequestId ||
+      !['Scheduled', 'Approved', 'Pending', 'Rejected', 'Cancelled'].includes(data.status)) throw Error();
+  const submittedChild = isChild.value;
+  receipt.value = data;
+  lastSubmittedIsChild.value = submittedChild;
+  retryBody.value = null;
+  snapshot = null;
+  confirmed.value = false;
+  Object.assign(form, { fullName: '', phone: '', dateOfBirth: '', gender: '', email: '', notes: '' });
+  guardianForm.fullName = '';
+  guardianForm.relationship = 'Bố/Mẹ';
+  patient.value = null;
+  patientId.value = 0;
+ }
  catch(cause){if(alive(ticket,owner)){
   const response=isAxiosError(cause)?cause.response:undefined;
   if(response&&[400,401,403,404,409].includes(response.status)){

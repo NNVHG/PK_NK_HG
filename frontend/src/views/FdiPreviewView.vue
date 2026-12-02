@@ -134,9 +134,11 @@ function clearSelections() {
 
 <style scoped>
 .fdi-preview-page {
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 24px 16px 48px;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 1rem 1.25rem 2rem;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 20px;

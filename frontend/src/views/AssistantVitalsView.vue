@@ -668,8 +668,9 @@ onUnmounted(() => { life++; loadVersion++; });
 <style scoped>
 .clinical-page {
   container-type: inline-size;
-  max-width: 1320px;
-  margin: 0 auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
   color: #172b42;
 }
 
@@ -729,9 +730,9 @@ onUnmounted(() => { life++; loadVersion++; });
 
 .candidate-grid {
   width: 100%;
-  max-width: 820px;
+  max-width: none;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 0.7rem;
   text-align: left;
 }
@@ -932,6 +933,11 @@ onUnmounted(() => { life++; loadVersion++; });
 
 @container (min-width: 820px) {
   .clinical-cockpit { grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.95fr); }
+}
+
+@container (min-width: 1200px) {
+  .clinical-cockpit { grid-template-columns: minmax(0, 1.4fr) minmax(360px, 1fr); gap: 1.25rem; }
+  .vital-inputs-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 560px) {

@@ -21,8 +21,8 @@
           <h1>Hóa đơn viện phí · Lần khám #{{ visitId }}</h1>
           <div v-if="visit" class="visit-status-tag">
             <span>Trạng thái ca khám:</span>
-            <strong :class="['badge-status', isCorrection ? 'status-correcting' : 'status-normal']">
-              {{ isCorrection ? 'Đang đính chính' : visit.status }}
+            <strong :class="['badge-status', visitStatusClass(visit.status)]">
+              {{ formatVisitStatus(visit.status) }}
             </strong>
           </div>
         </div>
@@ -304,8 +304,26 @@ const queueEntryIdParam = computed(() => {
   const raw = route.query?.queueEntryId;
   return typeof raw === 'string' && /^\d+$/.test(raw) ? raw : null;
 });
-const visitNavQuery = computed(() => queueEntryIdParam.value ? { queueEntryId: queueEntryIdParam.value } : undefined);
+const returnTimelinePatientId = computed(() => {
+  if (route.query?.returnTo !== 'timeline') return null;
+  const raw = route.query?.patientId;
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) return null;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 2147483647 ? String(parsed) : null;
+});
+const visitNavQuery = computed(() => {
+  const query: Record<string, string> = {};
+  if (queueEntryIdParam.value) query.queueEntryId = queueEntryIdParam.value;
+  if (returnTimelinePatientId.value) {
+    query.returnTo = 'timeline';
+    query.patientId = returnTimelinePatientId.value;
+  }
+  return Object.keys(query).length ? query : undefined;
+});
 const clinicalBackLocation = computed(() => {
+  if (returnTimelinePatientId.value) {
+    return { path: `${portalPrefix.value}/patients/${returnTimelinePatientId.value}`, query: { tab: 'timeline' } };
+  }
   if (['ADMIN', 'DENTIST'].includes(auth.role)) {
     return queueEntryIdParam.value && Number.isInteger(visitId.value) && visitId.value > 0
       ? { path: '/management/clinical/diagnosis', query: { queueEntryId: queueEntryIdParam.value, visitId: String(visitId.value) } }
@@ -315,6 +333,7 @@ const clinicalBackLocation = computed(() => {
   return '/management/invoices';
 });
 const clinicalBackLabel = computed(() => {
+  if (returnTimelinePatientId.value) return '← Quay lại Lịch sử khám';
   if (['ADMIN', 'DENTIST'].includes(auth.role)) return '← Quay lại khám bệnh';
   if (auth.role === 'PATIENT') return '← Hóa đơn của tôi';
   return '← Danh sách hóa đơn';
@@ -340,6 +359,14 @@ const canUnlock = computed(() => ready.value && auth.role === 'ADMIN' && visit.v
   (!invoice.value || invoice.value.paidAmount === 0 && [0, 1].includes(invoice.value.status)));
 const canCancelDraft = computed(() => auth.role === 'ADMIN' && invoice.value?.status === 0 && invoice.value.paidAmount === 0);
 const statuses: Record<number, string> = { 0: 'Nháp', 1: 'Chờ thanh toán', 2: 'Thanh toán một phần', 3: 'Đã thanh toán', 4: 'Đã hủy', 5: 'Đã hoàn một phần', 6: 'Đã hoàn toàn bộ' };
+const visitStatuses: Record<string, string> = { Created: 'Đã tạo', InProgress: 'Đang khám', Completed: 'Hoàn thành', Cancelled: 'Đã hủy', Correcting: 'Đang đính chính' };
+function formatVisitStatus(status: string): string { return visitStatuses[status] ?? status; }
+function visitStatusClass(status: string): string {
+  if (status === 'Correcting') return 'status-correcting';
+  if (status === 'Completed') return 'status-completed';
+  if (status === 'Cancelled') return 'status-cancelled';
+  return 'status-normal';
+}
 const canComplete = computed(() => ['InProgress', 'Correcting'].includes(visit.value?.status ?? '') && !visit.value?.isLocked && !correctionDirty.value && !correctionNeedsReview.value &&
   (auth.role === 'ADMIN' || auth.role === 'DENTIST' && visit.value?.dentistId === auth.user?.userId));
 const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
@@ -461,9 +488,12 @@ onUnmounted(() => { version++; ready.value = false; store.replace(null); visit.v
 
 <style scoped>
 .invoice-page {
-  max-width: 980px;
-  margin: 1.5rem auto;
-  padding: 1.5rem;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 1.25rem 1.5rem;
+  border-radius: 14px;
+  box-sizing: border-box;
   background: #f8fafc;
   color: #1e293b;
   font-family: inherit;
@@ -557,9 +587,21 @@ h1 {
 }
 
 .status-normal {
-  background: #f1f5f9;
-  color: #334155;
-  border: 1px solid #cbd5e1;
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+}
+
+.status-completed {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #86efac;
+}
+
+.status-cancelled {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
 }
 
 .status-correcting {
@@ -1141,7 +1183,7 @@ textarea:focus-visible {
 
 @media (max-width: 640px) {
   .invoice-page {
-    padding: 1rem 0.75rem;
+    padding: 0.9rem;
   }
   .header-main {
     flex-direction: column;

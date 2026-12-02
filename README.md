@@ -39,15 +39,15 @@ Hệ thống được xây dựng cho **Phòng khám Nha khoa Hoàng Gia** nhằ
 |---|---|:---:|---|
 | `MOD_AUTH` | Xác thực & phân quyền | 6 | Kích hoạt tài khoản bệnh nhân, đăng nhập JWT + RBAC, hồ sơ cá nhân & đổi mật khẩu, khôi phục mật khẩu (OTP), quản lý vai trò, nhật ký thao tác (Audit Log). |
 | `MOD_PAT` | Bệnh nhân & hồ sơ | 9 | Tạo hồ sơ (kèm đối soát/quét QR CCCD), tìm kiếm nhanh, kiểm tra trùng, tiền sử & dị ứng, sinh hiệu, cảnh báo an toàn, dòng thời gian điều trị, khóa hồ sơ, tạo đợt khám (Visit). |
-| `MOD_APP` | Đặt lịch bệnh nhân | 2 | Đặt lịch trực tuyến công khai (không cần đăng nhập) và đặt lịch tại quầy (Lễ tân đặt hộ). |
-| `MOD_CHK` | Tiếp đón & hàng đợi | 6 | Xác nhận khách đến (kèm nhắc công nợ), hàng đợi chung, gọi số & dẫn bệnh nhân, bắt đầu/kết thúc khám, lịch sử trạng thái hàng đợi, điều phối Nha sĩ/X-quang. |
+| `MOD_APP` | Đặt lịch bệnh nhân | 2 | Đặt lịch trực tuyến công khai/portal đi thẳng vào Lịch Hẹn Chờ Đến (tự hủy nếu quá 7 ngày chưa đến khám) và đặt lịch tại quầy (Lễ tân đặt hộ). |
+| `MOD_CHK` | Tiếp đón & hàng đợi | 6 | Tiếp đón phân loại khách đã có / chưa có tài khoản (kèm đối soát/quét QR CCCD và nhắc công nợ), hàng đợi chung tự chuyển ngày lúc `00:00`, gọi số & dẫn bệnh nhân, bắt đầu/kết thúc khám, lịch sử trạng thái, điều phối Nha sĩ/X-quang. |
 | `MOD_FDI` | Sơ đồ răng FDI | 7 | Hiển thị sơ đồ 32/20 răng, chọn răng/5 mặt răng, gán bệnh lý, chỉ định dịch vụ theo răng (lưu giá tại thời điểm chỉ định), cập nhật sau điều trị, lịch sử răng, ghi chú lâm sàng. |
-| `MOD_IMG` | Hình ảnh hồ sơ | 2 | Tải ảnh X-quang/ảnh chụp trong miệng gắn với ca khám và răng; xem/thu phóng ảnh qua API có kiểm tra quyền truy cập. |
-| `MOD_RX` | Đơn thuốc | 4 | Kê đơn thuốc điện tử, kiểm tra và cảnh báo tồn thuốc, in/xuất đơn thuốc (kèm mã QR tra cứu), lịch sử đơn thuốc. |
+| `MOD_IMG` | Hình ảnh hồ sơ | 2 | Tải ảnh X-quang/ảnh chụp trong miệng gắn với ca khám và răng; xem/thu phóng và so sánh Trước/Sau qua API có kiểm tra quyền truy cập. |
+| `MOD_RX` | Đơn thuốc | 4 | Kê đơn thuốc điện tử, kiểm tra và cảnh báo tồn thuốc, in/xuất đơn thuốc (mẫu A5 ký tay kèm mã QR tra cứu), lịch sử & popup chi tiết đơn thuốc. |
 | `MOD_BIL` | Thanh toán & hóa đơn | 5 | Tạo hóa đơn nháp từ dịch vụ ca khám, áp dụng giảm giá/khuyến mãi, thu tiền một lần hoặc nhiều đợt (tiền mặt/chuyển khoản), in biên lai, hủy/điều chỉnh hóa đơn nháp. |
 | `MOD_INV` | Kho & vật tư | 2 | Lập phiếu nhập kho vật tư (kèm cảnh báo ngưỡng tồn tối thiểu) và xác nhận xuất/tiêu hao vật tư thực tế theo ca khám. |
-| `MOD_ASS` | Nghiệp vụ phụ tá | 1 | Quản lý trạng thái phòng điều trị, ghế nha khoa và phân công hỗ trợ theo ngày. |
-| `MOD_MST` | Danh mục hệ thống | 7 | Quản lý dịch vụ & bảng giá, bệnh lý/triệu chứng, danh mục thuốc, vật tư & ngưỡng tồn, phòng & ghế, cấu hình hệ thống, tài khoản nhân viên. |
+| `MOD_ASS` | Nghiệp vụ phụ tá | 1 | Quản lý trạng thái phòng điều trị (`ClinicRooms`) và phân công nhóm Nha sĩ–Phụ tá theo ngày. |
+| `MOD_MST` | Danh mục hệ thống | 7 | Quản lý dịch vụ & bảng giá, bệnh lý/triệu chứng, gộp Thuốc & Tồn kho, vật tư & ngưỡng tồn, phòng điều trị, cấu hình hệ thống, tài khoản nhân viên. |
 | `MOD_RPT` | Báo cáo & thống kê | 1 | Báo cáo doanh thu theo kỳ và phương thức thanh toán (chỉ tính các giao dịch đã thu tiền thực tế). |
 
 ### 1.3. Phạm vi và giới hạn của hệ thống
@@ -174,7 +174,7 @@ Script đọc `secrets.json`, chờ PostgreSQL sẵn sàng, cài frontend bằng
 
 Lần chạy đầu cần Internet để Git clone, tải NuGet package và npm package. Nếu Windows báo chặn script, dùng đúng lệnh PowerShell ở trên; không cần đổi Execution Policy toàn máy.
 
-Luồng demo chính: khách đặt lịch công khai hoặc PATIENT đặt lịch trong portal → Lễ tân đối soát và xác nhận tiếp đón tại quầy → hàng đợi chung → Nha sĩ chọn phòng, xem cảnh báo an toàn, khám và cập nhật FDI → kê đơn/kết thúc khám → thu ngân xử lý hóa đơn. Sau đăng nhập, Nha sĩ chọn phòng và Phụ tá chọn nha sĩ hỗ trợ hoặc xác nhận làm việc độc lập. Đặt lịch công khai không tạo lượt chờ; gọi số không tự bắt đầu khám. Với trẻ dưới 14 tuổi không nhập CCCD trẻ; liên kết người giám hộ chỉ sau khi nhân viên xác minh trực tiếp. Menu không thay thế phân quyền backend.
+Luồng demo chính: khách đặt lịch công khai hoặc `PATIENT` đặt lịch trong portal → lịch vào thẳng **Lịch Hẹn Chờ Đến** (phân loại **Đã có tài khoản** vs **Chưa có tài khoản**; tự hủy nếu quá 7 ngày chưa đến khám) → Lễ tân đối chiếu CCCD (hoặc thu nhận CCCD và tạo hồ sơ + tài khoản nguyên tử cho khách mới) để cấp số vào hàng đợi chung → Nha sĩ chọn phòng, xem cảnh báo an toàn, khám và cập nhật FDI → kê đơn/kết thúc khám → thu ngân xử lý hóa đơn. Sau đăng nhập, Nha sĩ chọn phòng và Phụ tá chọn nha sĩ hỗ trợ hoặc xác nhận làm việc độc lập; khi Nha sĩ đăng xuất, máy chủ tự tạm dừng ca đang khám, nhả phòng và ngắt nhóm Phụ tá (kèm thông báo 15 giây). Đặt lịch công khai không tạo tài khoản hoặc lượt chờ; gọi số không tự bắt đầu khám. Với trẻ dưới 14 tuổi không nhập CCCD trẻ; liên kết người giám hộ chỉ sau khi nhân viên xác minh trực tiếp. Menu không thay thế phân quyền backend.
 
 Khi đặt hoặc đổi lịch, chọn ngày khám và **Buổi sáng** hoặc **Buổi chiều**. Giao diện chọn mốc giờ từ lịch cấu hình (DL-378). Máy chủ kiểm tra thời lượng, trùng lịch và công suất trước khi ghi.
 
@@ -190,7 +190,7 @@ Nếu cửa sổ API báo lỗi khởi động, hãy xử lý lỗi ở cửa s�
 
 Lược đồ hiện hành theo **DL-380** có **28 bảng trong `public`**, gồm 27 bảng nghiệp vụ và `__EFMigrationsHistory`. EF Core áp dụng 13 migration, mới nhất là [`20261125012236_ConsolidateSchemaTo28Tables`](backend/src/Dental.Infrastructure/Migrations/20261125012236_ConsolidateSchemaTo28Tables.cs). Bản này hợp nhất lược đồ từ 51 xuống 28 bảng:
 
-- `Appointments` lưu cả yêu cầu trực tuyến và lịch tại quầy. Yêu cầu trực tuyến có thể chưa gắn hồ sơ bệnh nhân.
+- `Appointments` lưu cả lịch đặt trực tuyến (`Source = 'Online'`, `Status = 'Scheduled'` vào thẳng Lịch Hẹn Chờ Đến) và lịch tại quầy. Lịch trực tuyến của khách chưa đăng nhập giữ `PatientId = NULL` và thông tin khách (`Guest*`) cho đến khi tiếp đón tại quầy.
 - `DentalServices` lưu giá hiện hành và lịch sử giá. Một số lịch sử nghiệp vụ được lưu dưới dạng `jsonb` trên bảng cha, chẳng hạn lịch sử hàng đợi trong `QueueEntries`.
 - `Medicines` và `MedicalSupplies` lưu số tồn. Hai bảng `InventoryTransactions` và `InventoryTransactionLines` lưu chứng từ nhập xuất của cả hai nhóm.
 - `InvoiceRefunds` lưu đề xuất, trạng thái và chi tiết hoàn tiền. `SystemConfigs` lưu cấu hình phòng khám và mẫu giảm giá.
@@ -209,10 +209,10 @@ Tại màn hình đăng nhập (`http://localhost:5173/login`), giữ tùy chọ
 | Vai trò | Mã vai trò | Tài khoản đăng nhập (SĐT / CCCD) | Mật khẩu thử nghiệm | Chức năng trải nghiệm chính |
 |---|---|---|---|---|
 | **Quản trị viên (Admin)** | `ADMIN` | `0900000001` | `AdminPassword@123` | Quản lý danh mục, nhân sự, cấu hình, kho, doanh thu và nhật ký thao tác. |
-| **Lễ tân / Thu ngân** | `RECEPTIONIST` | `0900000002` | `DemoPassword@123` | Đặt lịch tại quầy, quét QR CCCD, tiếp đón, quản lý hàng đợi và thu tiền. |
+| **Lễ tân / Thu ngân** | `RECEPTIONIST` | `0900000002` | `DemoPassword@123` | Tiếp đón phân loại tài khoản từ Lịch Hẹn Chờ Đến, đặt lịch tại quầy, quét QR CCCD, hàng đợi và thu tiền. |
 | **Nha sĩ** | `DENTIST` | `0900000003` | `DemoPassword@123` | Chọn phòng, mở ca khám, xem cảnh báo an toàn, cập nhật FDI, kê đơn và chốt hồ sơ. |
-| **Phụ tá** | `ASSISTANT` | `0900000004` | `DemoPassword@123` | Chọn Nha sĩ hỗ trợ, gọi số theo quyền, tải ảnh và xác nhận nhập hoặc tiêu hao vật tư. |
-| **Bệnh nhân** | `PATIENT` | `074088001234` *(CCCD mẫu)* | `DemoPassword@123` | Xem hồ sơ, đơn thuốc, hóa đơn và đặt lịch. |
+| **Phụ tá** | `ASSISTANT` | `0900000004` | `DemoPassword@123` | Chọn Nha sĩ hỗ trợ, gọi số & đo sinh hiệu, tải ảnh và xác nhận nhập hoặc tiêu hao vật tư. |
+| **Bệnh nhân** | `PATIENT` | `074088001234` *(CCCD mẫu)* | `DemoPassword@123` | Tổng quan `/patient/dashboard`, xem lịch sử khám, popup chi tiết đơn thuốc & in A5, so sánh ảnh Trước/Sau, hóa đơn và đặt lịch. |
 | **Bệnh nhân là người giám hộ** | `PATIENT` | `074088005678` *(CCCD mẫu của người lớn)* | `DemoPassword@123` | Đặt lịch và xem hồ sơ của trẻ có liên kết giám hộ đang hiệu lực. |
 
 Tài khoản mẫu bổ sung khi seed gồm Lễ tân 2 `0900000012`, Nha sĩ 2 `0900000013`, Phụ tá 2 `0900000014` và Bệnh nhân 3 `074082009012` (CCCD mẫu). Các tài khoản này dùng cùng mật khẩu demo hoặc giá trị `Seed__DemoPassword` nếu đã cấu hình.

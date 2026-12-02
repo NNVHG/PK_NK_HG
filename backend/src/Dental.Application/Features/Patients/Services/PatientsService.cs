@@ -168,7 +168,9 @@ public sealed class PatientsService
 
         var hasActiveGuardian = isGuardian ||
             (await GetActiveGuardianWardIdsAsync([patient], ct)).Contains(patient.PatientId);
-        return Result<PatientResponse>.Success(ToResponse(patient, hasActiveGuardian));
+        var includeMaskedIdentity = currentUserId is > 0 &&
+            (currentRoleCode is RoleCodes.Admin or RoleCodes.Receptionist);
+        return Result<PatientResponse>.Success(ToResponse(patient, hasActiveGuardian, includeMaskedIdentity));
     }
 
     public async Task<Result<PatientResponse>> UpdatePatientAsync(
@@ -285,7 +287,7 @@ public sealed class PatientsService
             isUnderFourteen && !hasActiveGuardian);
     }
 
-    private PatientResponse ToResponse(PatientEntity patient, bool hasActiveGuardian = false)
+    private PatientResponse ToResponse(PatientEntity patient, bool hasActiveGuardian, bool includeMaskedIdentity = false)
     {
         var isUnderFourteen = PatientAccountAge.IsUnderMinimumAge(patient.DateOfBirth, _vietnamClock.Today);
         var hasUserAccount = HasActiveUserAccount(patient);
@@ -302,7 +304,8 @@ public sealed class PatientsService
             hasUserAccount,
             hasActiveGuardian,
             isUnderFourteen,
-            isUnderFourteen && !hasActiveGuardian);
+            isUnderFourteen && !hasActiveGuardian,
+            includeMaskedIdentity ? patient.CitizenIdMasked : null);
     }
 
     private static bool HasActiveUserAccount(PatientEntity patient)

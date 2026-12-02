@@ -486,8 +486,9 @@ onUnmounted(() => { life++; queueVersion++; visitVersion++; dentistVersion++; pr
 <style scoped>
 .clinical-page {
   container-type: inline-size;
-  max-width: 1320px;
-  margin: 0 auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
   color: #172b42;
 }
 .clinical-topbar { margin-bottom: 0.9rem; }
@@ -619,6 +620,9 @@ onUnmounted(() => { life++; queueVersion++; visitVersion++; dentistVersion++; pr
 @container (min-width: 820px) {
   .pre-exam-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); }
   .clinical-cockpit { grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr); }
+}
+@container (min-width: 1200px) {
+  .clinical-cockpit { grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr); gap: 1.25rem; }
 }
 @media (max-width: 480px) {
   .vitals-grid, .care-links-grid { grid-template-columns: 1fr; }

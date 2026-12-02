@@ -10,7 +10,28 @@ public sealed class CheckInRequestValidator : AbstractValidator<CheckInRequest>
     {
         RuleFor(x => x.PatientId)
             .GreaterThan(0)
-            .WithMessage("Mã bệnh nhân không hợp lệ.");
+            .WithMessage("Mã bệnh nhân không hợp lệ.")
+            .When(x => !x.AppointmentId.HasValue || x.AppointmentId.Value <= 0);
+
+        RuleFor(x => x.PatientId)
+            .GreaterThanOrEqualTo(0)
+            .WithMessage("Mã bệnh nhân không hợp lệ.")
+            .When(x => x.AppointmentId.HasValue && x.AppointmentId.Value > 0);
+
+        RuleFor(x => x.FullName)
+            .MaximumLength(100)
+            .WithMessage("Họ tên không được vượt quá 100 ký tự.")
+            .When(x => !string.IsNullOrEmpty(x.FullName));
+
+        RuleFor(x => x.Email)
+            .MaximumLength(100)
+            .WithMessage("Email không được vượt quá 100 ký tự.")
+            .When(x => !string.IsNullOrEmpty(x.Email));
+
+        RuleFor(x => x.Address)
+            .MaximumLength(200)
+            .WithMessage("Địa chỉ không được vượt quá 200 ký tự.")
+            .When(x => !string.IsNullOrEmpty(x.Address));
 
         RuleFor(x => x.Notes)
             .MaximumLength(500)

@@ -5,9 +5,23 @@ export interface BookingSubmission {intent:BookingIntent;clientRequestId:string;
 export interface BookingReceipt {requestId:string;status:string}
 export interface BookingRequestRow {id:number;fullName:string;phone:string;dateOfBirth:string;appointmentDate:string;slotTime:string;slotDurationMinutes:number;notes:string|null;isReturning:boolean;createdAt:string;version:number}
 export interface BookingRequestPage {items:BookingRequestRow[];totalCount:number;page:number;pageSize:number;hasNextPage:boolean}
-export interface BookingApprovalResult {appointmentId:number;patientId:number;createdAccount:boolean;requiresPhoneActivation:boolean}
-export interface BookingApprovalContext {id:number;version:number;status:string;fullName:string;phone:string;dateOfBirth:string;gender:string;appointmentDate:string;slotTime:string;slotDurationMinutes:number;verifiedPatientId:number|null;account:{userId:number;fullName:string}|null;patients:{patientId:number;fullName:string;dateOfBirth:string;canSelect:boolean}[];requiresCounterConfirmation:boolean;blockReason:string|null;reviewStamp:string;result:BookingApprovalResult|null;notes?:string|null;isChildPatient?:boolean}
-export interface ApproveBookingRequest {expectedVersion:number;reviewStamp:string;patientId:number|null;confirmedNewPatient:boolean;confirmedAtCounter:boolean;confirmed:boolean}
+export interface BookingApprovalResult {
+ appointmentId:number;patientId:number;createdAccount:boolean;requiresPhoneActivation:boolean;
+ appointmentDate?:string|null;slotTime?:string|null;
+}
+export interface BookingApprovalContext {
+ id:number;version:number;status:string;fullName:string;phone:string;dateOfBirth:string;gender:string;
+ appointmentDate:string;slotTime:string;slotDurationMinutes:number;verifiedPatientId:number|null;
+ account:{userId:number;fullName:string}|null;patients:{patientId:number;fullName:string;dateOfBirth:string;canSelect:boolean}[];
+ requiresCounterConfirmation:boolean;blockReason:string|null;reviewStamp:string;result:BookingApprovalResult|null;
+ notes?:string|null;isChildPatient?:boolean;
+ effectiveAppointmentDate?:string|null;effectiveSession?:'morning'|'afternoon'|string|null;
+ isDateAdjustedToToday?:boolean;canMorning?:boolean;canAfternoon?:boolean;
+}
+export interface ApproveBookingRequest {
+ expectedVersion:number;reviewStamp:string;patientId:number|null;confirmedNewPatient:boolean;confirmedAtCounter:boolean;confirmed:boolean;
+ session?:'morning'|'afternoon';
+}
 export const bookingRequestsService={
  async catalog(){return(await apiClient.get<BookingCatalog>('/appointment-requests/catalog')).data;},
  async submit(body:BookingSubmission){return(await apiClient.post<BookingReceipt>('/appointment-requests',body)).data;},
