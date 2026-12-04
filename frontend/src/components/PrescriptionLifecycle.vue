@@ -1,6 +1,9 @@
 <template>
  <section class="lifecycle" aria-label="Hủy đơn và lịch sử trong lần khám">
-  <form v-if="mayCancel" @submit.prevent="cancelOrder">
+  <Teleport v-if="mayCancel" :to="cancelTarget ?? 'body'" :disabled="!cancelTarget">
+   <component :is="cancelTarget ? 'details' : 'div'" :class="{ 'rx-cancel-menu': cancelTarget }">
+    <summary v-if="cancelTarget" class="rx-cancel-trigger">Hủy đơn thuốc</summary>
+   <form @submit.prevent="cancelOrder">
    <h2>Hủy riêng đơn {{ prescription?.prescriptionCode }}</h2>
    <p>Giữ ca khám và dịch vụ, bỏ tiền thuốc của đơn này khỏi hóa đơn nháp. Đơn cũ giữ trong lịch sử; có thể kê đơn thay thế với mã mới. Các thay đổi chưa lưu trên màn hình sẽ bị bỏ khi tải lại.</p>
    <p v-if="colleagueOrder">Đơn do nha sĩ khác kê. Hủy đơn này rồi kê đơn thay thế mang tên và chữ ký của bạn; đơn cũ giữ nguyên người kê và nội dung.</p>
@@ -9,7 +12,9 @@
    </label>
    <label><input v-model="confirmed" type="checkbox" :disabled="busy || blocked || needsReview" /> Tôi xác nhận hủy đúng đơn đã lưu ở trên</label>
    <button :disabled="busy || blocked || needsReview || !confirmed || (colleagueOrder && !reason.trim())">Hủy riêng đơn thuốc</button>
-  </form>
+   </form>
+   </component>
+  </Teleport>
   <p v-if="error" role="alert">{{ error }}</p>
   <p v-if="message" role="status">{{ message }}</p>
   <button v-if="needsReview" :disabled="busy || blocked" @click="reload">Tải lại hồ sơ để đối chiếu</button>
@@ -35,7 +40,7 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { prescriptionsService, type Prescription } from '@/services/prescriptions';
 import type { PagedResult } from '@/services/patients';
-const props = defineProps<{ visitId: number; prescription: Prescription | null; canCancel: boolean; blocked: boolean }>();
+const props = defineProps<{ visitId: number; prescription: Prescription | null; canCancel: boolean; blocked: boolean; cancelTarget?: HTMLElement | null }>();
 const emit = defineEmits<{ changed: [] }>(), auth = useAuthStore();
 const history = ref<PagedResult<Prescription> | null>(null), busy = ref(false), error = ref(''), message = ref(''), confirmed = ref(false), needsReview = ref(false);
 const reason = ref('');
@@ -77,6 +82,8 @@ watch(identity, () => { generation++; busy.value = false; needsReview.value = fa
 onUnmounted(() => { disposed = true; generation++; clear(); });
 </script>
 <style scoped>
+.rx-cancel-menu form { display: grid; gap: 0.55rem; padding: 0.75rem; margin-block-start: 0.55rem; background: #fff8f7; border: 1px solid #fecaca; border-radius: 8px; }
+.rx-cancel-trigger { color: #a32323; background: #fff; border: 1px solid #fecaca; border-radius: 9px; padding: 0.6rem 0.75rem; font-weight: 700; cursor: pointer; }
 .lifecycle {
   margin: 0;
   padding: 1.25rem;

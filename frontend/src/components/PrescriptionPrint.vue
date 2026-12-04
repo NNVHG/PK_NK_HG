@@ -2,6 +2,7 @@
  <section class="mod-rx-print-panel" aria-label="In đơn thuốc A5">
   <div class="mod-rx-print-actions">
    <button
+    v-if="!inlinePreview || (error && !printDoc)"
     ref="trigger"
     type="button"
     class="mod-rx-btn mod-rx-btn-outline"
@@ -12,7 +13,7 @@
      <path d="M5 3.5h7.2L15.5 6.8V16.5H5V3.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
      <path d="M12 3.5V7h3.5M7.5 10h5M7.5 13h3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
     </svg>
-    <span>Xem phôi A5</span>
+    <span>{{ inlinePreview ? 'Thử lại bản xem trước' : 'Xem phôi A5' }}</span>
    </button>
    <button
     type="button"
@@ -26,13 +27,22 @@
     </svg>
     <span>In A5</span>
    </button>
+   <slot name="actions" />
   </div>
   <p v-if="error" class="mod-rx-print-alert" role="alert">{{ error }}</p>
   <p v-if="busy" class="mod-rx-print-status" role="status">Đang chuẩn bị dữ liệu đơn thuốc…</p>
   <p class="mod-rx-print-hint">Phôi in đơn thuốc A5 chừa sẵn phần ký tay cho Bác sĩ điều trị. Hộp thoại trình duyệt cho phép in hoặc lưu PDF.</p>
  </section>
- <Teleport to="body"><div v-if="printDoc" class="mod-rx-print-root" role="dialog" aria-modal="true" aria-label="Phôi in đơn thuốc A5" @keydown.esc="close">
-  <div class="mod-rx-print-controls">
+ <Teleport to="body" :disabled="inlinePreview && !printing"><div
+  v-if="printDoc"
+  :class="inlinePreview && !printing ? 'mod-rx-print-inline' : 'mod-rx-print-root'"
+  :role="inlinePreview && !printing ? 'region' : 'dialog'"
+  :aria-modal="inlinePreview && !printing ? undefined : 'true'"
+  :tabindex="inlinePreview && !printing ? 0 : undefined"
+  aria-label="Phôi in đơn thuốc A5"
+  @keydown.esc="!inlinePreview && close()"
+ >
+  <div v-if="!inlinePreview" class="mod-rx-print-controls">
    <div class="mod-rx-print-controls-row">
     <button ref="closer" type="button" class="mod-rx-btn mod-rx-btn-neutral" @click="close">Đóng phôi</button>
     <button type="button" class="mod-rx-btn mod-rx-btn-primary" :disabled="busy || printing || blocked" @click="prepare(true)">In A5 — lấy lại dữ liệu hiện tại</button>
@@ -54,7 +64,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { prescriptionPrintService, MOD_RX_validPrint, type PrescriptionPrintDocument } from '@/services/prescriptionPrint';
 import { MOD_RX_lookupQr } from '@/services/prescriptionQr';
-const props = defineProps<{ visitId: number; prescriptionId: number; prescriptionVersion: number; blocked: boolean }>(), auth = useAuthStore();
+const props = defineProps<{ visitId: number; prescriptionId: number; prescriptionVersion: number; blocked: boolean; inlinePreview?: boolean }>(), auth = useAuthStore();
 const printDoc = ref<PrescriptionPrintDocument | null>(null), qrImage = ref(''), busy = ref(false), printing = ref(false), error = ref('');
 const sheet = ref<HTMLElement | null>(null), trigger = ref<HTMLButtonElement | null>(null), closer = ref<HTMLButtonElement | null>(null);
 let generation = 0, disposed = false;
@@ -77,15 +87,35 @@ async function prepare(toPrinter = false) {
   if (!sheet.value) throw Error('Missing print sheet');
   for (const img of Array.from(sheet.value.querySelectorAll('img'))) await img.decode();
   if (!alive(n,id)) return;
-  if (toPrinter) { document.body.classList.add('mod-rx-printing'); printing.value = true; window.print(); }
-  else closer.value?.focus();
+  if (toPrinter) {
+   printing.value = true;
+   if (props.inlinePreview) await nextTick();
+   if (!alive(n,id)) return;
+   document.body.classList.add('mod-rx-printing');
+   window.print();
+  } else if (!props.inlinePreview) closer.value?.focus();
  } catch { if (!disposed && generation === n && id === identity()) { clear(); error.value = 'Không chuẩn bị được bản in: đơn có thể đã đổi/hủy, thiếu quyền hoặc thiếu thông tin địa chỉ, hotline phòng khám. Tải lại đơn và kiểm tra cấu hình trước khi in.'; } }
  finally { if (!disposed && generation === n && id === identity()) busy.value = false; }
 }
-function afterPrint() { if (printing.value) { clear(); trigger.value?.focus(); } }
-watch(identity, () => { generation++; busy.value = false; clear(); error.value = ''; });
-watch(() => props.blocked, blocked => { if (blocked) { generation++; busy.value = false; clear(); } });
-onMounted(() => window.addEventListener('afterprint',afterPrint));
+function afterPrint() {
+ if (!printing.value) return;
+ if (props.inlinePreview) {
+  printing.value = false;
+  document.body.classList.remove('mod-rx-printing');
+ } else { clear(); trigger.value?.focus(); }
+}
+watch(identity, () => {
+ generation++; busy.value = false; clear(); error.value = '';
+ if (props.inlinePreview) void prepare();
+});
+watch(() => props.blocked, blocked => {
+ if (blocked) { generation++; busy.value = false; clear(); }
+ else if (props.inlinePreview && !printDoc.value) void prepare();
+});
+onMounted(() => {
+ window.addEventListener('afterprint',afterPrint);
+ if (props.inlinePreview) void prepare();
+});
 onUnmounted(() => { disposed = true; generation++; clear(); window.removeEventListener('afterprint',afterPrint); });
 </script>
 <style>
@@ -104,6 +134,12 @@ onUnmounted(() => { disposed = true; generation++; clear(); window.removeEventLi
 .mod-rx-print-hint { margin:0;font-size:0.78rem;line-height:1.45;color:#64748b; }
 .mod-rx-print-alert { margin:0;padding:0.55rem 0.75rem;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:0.82rem;font-weight:600; }
 .mod-rx-print-status { margin:0;font-size:0.82rem;font-weight:600;color:#0369a1; }
+.mod-rx-print-inline { min-width:0;max-block-size:clamp(18rem,62dvh,36rem);overscroll-behavior:contain;margin-top:0.75rem;border:1px solid #dce7f0;border-radius:8px;overflow:auto;background:#eef2f6; }
+.mod-rx-print-inline .mod-rx-print-sheet { min-height:0; padding:clamp(0.65rem,2vw,8mm); }
+@media (max-width:640px) {
+ .mod-rx-print-inline .mod-rx-brand-logo { display:none; }
+ .mod-rx-print-inline .mod-rx-print-sheet figure img { width:18mm;height:18mm; }
+}
 .mod-rx-print-root { position:fixed;inset:0;z-index:1000;background:#e2e8f0;overflow:auto;padding:1rem; }
 .mod-rx-print-controls { max-width:148mm;margin:0 auto 1rem;display:flex;flex-direction:column;gap:0.5rem; }
 .mod-rx-print-controls-row { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.65rem; }

@@ -26,7 +26,7 @@
      </RouterLink>
     </template>
     <RouterLink
-     v-if="context?.prescription && !context.prescription.isCancelled"
+     v-if="auth.role !== 'DENTIST' && context?.prescription && !context.prescription.isCancelled"
      :to="'/portal/prescriptions/' + context.prescription.prescriptionCode"
      class="nav-link alt"
     >
@@ -117,16 +117,36 @@
     {{ context.prescription ? 'Đơn chỉ đọc với quyền hoặc trạng thái hiện tại.' : 'Chưa có đơn thuốc. Chỉ nha sĩ phụ trách kê đơn khi ca khám cho phép.' }}
    </div>
 
-   <details v-if="context.prescription && !context.prescription.isCancelled" class="rx-saved-tools" :open="!editable">
+   <details v-if="context.prescription && !context.prescription.isCancelled" class="rx-saved-tools" :open="auth.role !== 'DENTIST'" @toggle="updateSavedTools">
     <summary>Thao tác với đơn đã lưu</summary>
-    <div class="prescription-management-strip">
-    <section class="rx-tool-card" aria-label="In phôi đơn thuốc A5">
-     <h2 class="rx-tool-heading">In &amp; lưu PDF đơn thuốc A5</h2>
-     <PrescriptionPrint :visit-id="visitId" :prescription-id="context.prescription.id" :prescription-version="context.prescription.version" :blocked="busy || needsReview" />
-    </section>
-    <PrescriptionHandover :visit-id="visitId" :prescription-id="context.prescription.id" :prescription-version="context.prescription.version" :blocked="busy || needsReview" @changed="load" />
-    <PrescriptionQr :visit-id="visitId" :prescription-version="context.prescription.version" />
-    <PrescriptionLifecycle :visit-id="visitId" :prescription="context.prescription" :can-cancel="context.canCancel === true" :blocked="busy || needsReview" @changed="load" />
+    <div class="prescription-management-strip" :class="{ 'prescription-management-strip--dentist': auth.role === 'DENTIST' }">
+     <section :class="auth.role === 'DENTIST' ? 'rx-preview-column' : 'rx-tool-card'" aria-label="Xem và in đơn thuốc">
+      <h2 class="rx-tool-heading">{{ auth.role === 'DENTIST' ? 'Xem trước đơn thuốc' : 'In và lưu PDF đơn thuốc A5' }}</h2>
+      <PrescriptionPrint
+       v-if="auth.role !== 'DENTIST' || savedToolsOpen"
+       :visit-id="visitId"
+       :prescription-id="context.prescription.id"
+       :prescription-version="context.prescription.version"
+       :blocked="busy || needsReview"
+       :inline-preview="auth.role === 'DENTIST'"
+      >
+       <template v-if="auth.role === 'DENTIST'" #actions>
+        <div ref="cancelPrescriptionTarget" class="rx-cancel-target" />
+       </template>
+      </PrescriptionPrint>
+     </section>
+     <div :class="{ 'rx-saved-side': auth.role === 'DENTIST', 'rx-saved-side--flat': auth.role !== 'DENTIST' }">
+      <PrescriptionHandover :visit-id="visitId" :prescription-id="context.prescription.id" :prescription-version="context.prescription.version" :blocked="busy || needsReview" @changed="load" />
+      <PrescriptionQr v-if="auth.role !== 'DENTIST'" :visit-id="visitId" :prescription-version="context.prescription.version" />
+      <PrescriptionLifecycle
+       :visit-id="visitId"
+       :prescription="context.prescription"
+       :can-cancel="context.canCancel === true"
+       :blocked="busy || needsReview"
+       :cancel-target="cancelPrescriptionTarget"
+       @changed="load"
+      />
+     </div>
     </div>
    </details>
    <PrescriptionStockAvailability
@@ -181,8 +201,9 @@
       <button type="button" class="btn btn-secondary btn-sm" :disabled="stockLoading" @click="reloadStock">Làm mới tồn</button>
      </div>
      <small v-if="stockError" class="warning-text" role="status">{{ stockError }}</small>
-     <ul v-if="medicines.length" class="choices-list" tabindex="0" aria-label="Kết quả tìm thuốc">
-      <li v-for="m in medicines" :key="m.id" class="choice-item">
+     <p v-if="medicines.length && stockLoading" class="rx-empty" role="status">Đang đối chiếu tồn thuốc…</p>
+     <ul v-else-if="medicines.some(m => showCatalogMedicine(stockById(m.id)))" class="choices-list" tabindex="0" aria-label="Kết quả tìm thuốc">
+      <li v-for="m in medicines.filter(item => showCatalogMedicine(stockById(item.id)))" :key="m.id" class="choice-item">
        <div class="choice-info">
         <strong class="choice-name">{{ m.name }} {{ m.strength || '' }}</strong>
         <span class="choice-meta">{{ m.code }} · {{ m.activeIngredient || 'Chưa ghi hoạt chất' }} · {{ money(m.unitPrice) }}/{{ m.unit }}</span>
@@ -193,6 +214,7 @@
        </button>
       </li>
      </ul>
+     <p v-else-if="medicines.length" class="rx-empty">Thuốc trên trang này đã hết tồn.</p>
      <p v-else-if="!busy && !error" class="rx-empty">
       {{ appliedKeyword ? 'Không tìm thấy thuốc phù hợp.' : 'Chưa có thuốc đang hoạt động trong danh mục.' }}
      </p>
@@ -401,6 +423,9 @@ const clinicalBackLabel = computed(() => {
 });
 const context = ref<RxContext | null>(null), draft = ref<DraftLine[]>([]), medicines = ref<RxMedicine[]>([]), keyword = ref(''), medicinePage = ref(1), hasNext = ref(false);
 const stockMedicineIds = computed(() => [...new Set([...medicines.value.map(m => m.id), ...draft.value.map(line => line.medicineId)])]);
+function showCatalogMedicine(stock: MedicineAvailability | undefined) {
+ return stock?.onHand !== 0;
+}
 function stockLabel(stock: MedicineAvailability | undefined, loading: boolean) {
  return stock ? `${stock.onHand} ${stock.unit}` : loading ? 'Đang tải…' : 'Chưa xác minh';
 }
@@ -413,6 +438,11 @@ function draftStockWarning(line: DraftLine, stock: MedicineAvailability | undefi
 const appliedKeyword = ref('');
 const busy = ref(false), error = ref(''), message = ref(''), needsReview = ref(false), preview = ref<RxPreview | null>(null), previewKey = ref(''), confirmed = ref(false), duplicateConfirmed = ref(false);
 const previewPanel = ref<HTMLElement | null>(null);
+const savedToolsOpen = ref(false);
+const cancelPrescriptionTarget = ref<HTMLElement | null>(null);
+function updateSavedTools(event: Event) {
+ savedToolsOpen.value = (event.currentTarget as HTMLDetailsElement).open;
+}
 const hasCurrentPreview = computed(() => Boolean(preview.value && previewKey.value === contentKey()));
 const approvals = reactive<Record<number, { confirmed: boolean; reason: string }>>({});
 const form = reactive({ diagnosis: '', doctorAdvice: '', revisitDate: '' });
@@ -422,7 +452,7 @@ const loadedIdentity = ref('');
 const editable = computed(() => context.value?.canEdit === true && loadedIdentity.value === identity() && auth.role === 'DENTIST' && context.value.dentistId === auth.user?.userId);
 function contentKey() { return JSON.stringify({ ...form, items: draft.value.map(d => ({ ...d })) }); }
 function invalidate() { preview.value = null; previewKey.value = ''; confirmed.value = false; duplicateConfirmed.value = false; Object.keys(approvals).forEach(k => { delete approvals[Number(k)]; }); }
-function clear() { context.value = null; draft.value = []; medicines.value = []; keyword.value = ''; appliedKeyword.value = ''; medicinePage.value = 1; Object.assign(form, { diagnosis: '', doctorAdvice: '', revisitDate: '' }); invalidate(); hasNext.value = false; loadedIdentity.value = ''; }
+function clear() { savedToolsOpen.value = false; context.value = null; draft.value = []; medicines.value = []; keyword.value = ''; appliedKeyword.value = ''; medicinePage.value = 1; Object.assign(form, { diagnosis: '', doctorAdvice: '', revisitDate: '' }); invalidate(); hasNext.value = false; loadedIdentity.value = ''; }
 function alive(ticket: number, actor: string) { return !disposed && ticket === generation && actor === identity(); }
 function prescriptionConflict(cause: unknown, fallback: string) {
  const response = (cause as { response?: { data?: { code?: unknown; message?: unknown } } } | null)?.response?.data;
@@ -705,6 +735,36 @@ h1 {
   gap: 1rem;
   align-items: stretch;
   margin: 1rem 0;
+}
+
+.prescription-management-strip.prescription-management-strip--dentist {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 1rem;
+  background: #fff;
+  border: 1px solid #dce7f0;
+  border-radius: 0 0 12px 12px;
+}
+.rx-preview-column, .rx-saved-side { display: grid; align-content: start; min-width: 0; gap: 0.75rem; }
+.rx-saved-side--flat { display: contents; }
+.rx-saved-side > :deep(.handover),
+.rx-saved-side > :deep(.lifecycle) {
+  min-width: 0;
+  padding: 1rem 0 0;
+  border: 0;
+  border-block-start: 1px solid #edf2f7;
+  border-radius: 0;
+  box-shadow: none;
+}
+@container prescription-workspace (min-width: 48rem) {
+  .prescription-management-strip.prescription-management-strip--dentist {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+.rx-saved-tools[open]:has(.prescription-management-strip--dentist) > summary {
+  border-radius: 8px 8px 0 0;
+  border-block-end: 0;
 }
 
 .rx-tool-card {
