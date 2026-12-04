@@ -35,7 +35,7 @@ public static class QueueStateMachine
                 roleCode is RoleCodes.Admin or RoleCodes.Dentist or RoleCodes.Assistant
                     ? Result.Success() : Result.Failure(Error.QueueTransitionForbidden),
             (QueueStatus.Calling, QueueStatus.InConsultation) =>
-                roleCode is RoleCodes.Admin or RoleCodes.Dentist
+                roleCode is RoleCodes.Admin or RoleCodes.Dentist or RoleCodes.Assistant
                     ? Result.Success() : Result.Failure(Error.QueueTransitionForbidden),
             // Chờ khám (1) -> Đang khám (2): Nha sĩ, Admin (DL-047, DL-013)
             (QueueStatus.Waiting, QueueStatus.InConsultation) =>

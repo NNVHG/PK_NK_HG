@@ -182,8 +182,9 @@ public sealed class QueueRepository : IQueueRepository
                 q.PublicCalledAtUtc != null &&
                 q.PublicCalledAtUtc > windowStartUtc && q.PublicCalledAtUtc <= utcNow &&
                 q.PublicCalledByUser != null && q.PublicCalledByUser.IsActive &&
-                q.PublicCalledByUser.Role.RoleCode == RoleCodes.Dentist &&
-                q.PublicCalledByUserId == q.DentistId)
+                ((q.PublicCalledByUser.Role.RoleCode == RoleCodes.Dentist && q.PublicCalledByUserId == q.DentistId) ||
+                 (q.PublicCalledByUser.Role.RoleCode == RoleCodes.Assistant && q.DentistId != null &&
+                  q.PublicCalledByUser.WorkspaceDate == date && q.PublicCalledByUser.WorkspaceDentistId == q.DentistId)))
             .OrderByDescending(q => q.PublicCalledAtUtc)
             .ThenByDescending(q => q.QueueEntryId)
             .Take(5)

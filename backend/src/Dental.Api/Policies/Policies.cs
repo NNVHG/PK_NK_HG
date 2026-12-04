@@ -74,7 +74,7 @@ public static class Policies
         opts.AddPolicy(ChairStatusManage, policy => policy.RequireRole(RoleCodes.Admin));
         opts.AddPolicy(QueueSkip, policy => policy.RequireRole(RoleCodes.Admin, RoleCodes.Dentist, RoleCodes.Receptionist));
         opts.AddPolicy(QueueCall, policy => policy.RequireRole(RoleCodes.Admin, RoleCodes.Dentist, RoleCodes.Assistant));
-        opts.AddPolicy(QueueTvCall, policy => policy.RequireRole(RoleCodes.Dentist));
+        opts.AddPolicy(QueueTvCall, policy => policy.RequireRole(RoleCodes.Dentist, RoleCodes.Assistant));
         opts.AddPolicy(InvoiceDiscountWrite, policy => policy.RequireRole(RoleCodes.Admin, RoleCodes.Receptionist));
         opts.AddPolicy(AppointmentReschedule, policy => policy.RequireRole(RoleCodes.Admin, RoleCodes.Receptionist, RoleCodes.Patient));
         opts.AddPolicy(InvoicePortalRead, policy => policy.RequireRole(RoleCodes.Patient));

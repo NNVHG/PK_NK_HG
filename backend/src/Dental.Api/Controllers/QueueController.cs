@@ -376,7 +376,16 @@ public sealed class QueueController : ControllerBase
         if (call is null)
             return NotFound();
 
-        var audio = await voice.SynthesizeAsync(call.MaskedPatientName, call.ExpiresAtUtc - clock.UtcNow, ct);
+        var name = string.Join(" ", call.MaskedPatientName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(part => !part.Contains('*')));
+        var patientName = name.Length == 0 || name.Equals("Bệnh nhân", StringComparison.OrdinalIgnoreCase)
+            ? string.Empty : $", {name}";
+        var roomName = call.RoomName?.Trim();
+        if (roomName?.StartsWith("Phòng ", StringComparison.OrdinalIgnoreCase) == true)
+            roomName = roomName[5..].Trim();
+        var room = string.IsNullOrEmpty(roomName) ? string.Empty : $", vào phòng {roomName}";
+        var announcement = $"Mời bệnh nhân số {call.QueueNumberDisplay}{patientName}{room}.";
+        var audio = await voice.SynthesizeAsync(announcement, call.ExpiresAtUtc - clock.UtcNow, ct);
         if (audio is null)
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
 

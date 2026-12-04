@@ -102,8 +102,8 @@
       </div>
 
       <div v-if="canCallNext || authStore.role === 'ASSISTANT'" class="dock-hints">
-        <p v-if="canCallNext" class="workflow-hint"><strong>Lưu ý:</strong> Gọi số chỉ mời bệnh nhân vào phòng. Nha sĩ/Admin bắt đầu khám riêng tại hồ sơ lâm sàng.</p>
-        <p v-if="authStore.role === 'ASSISTANT'" class="workflow-hint">Phụ tá gọi số dùm nha sĩ trên lượt đã phân công và tự mở màn hình Đo sinh hiệu &amp; Tiền khám cho đúng bệnh nhân đó; lượt chưa phân cần Lễ tân/Admin đối chiếu.</p>
+        <p v-if="canCallNext" class="workflow-hint"><strong>Lưu ý:</strong> Gọi số chỉ mời bệnh nhân vào phòng. Bắt đầu khám là thao tác riêng sau khi bệnh nhân đã vào phòng.</p>
+        <p v-if="authStore.role === 'ASSISTANT'" class="workflow-hint">Phụ tá có thể gọi qua TV cho lượt đã phân công trong nhóm, đo sinh hiệu và bắt đầu khám cho Nha sĩ khi bệnh nhân đã vào phòng.</p>
       </div>
     </section>
 
@@ -172,6 +172,10 @@
           <button v-if="canCallOnTv(row)" type="button" class="btn-recall-tv"
             :disabled="loading || writing || needsReview" @click="handleCallOnTv(row)">
             {{ callingOnTv ? 'Đang gửi lời mời…' : 'Gọi lại trên TV' }}
+          </button>
+          <button v-if="canAssistCalledEntry(row)" type="button" class="btn-open-clinical"
+            :disabled="loading || writing || needsReview" @click="startForDentist(row)">
+            {{ startingForDentist ? 'Đang bắt đầu…' : 'Bắt đầu khám cho Nha sĩ' }}
           </button>
           <RouterLink
             v-if="canOpenClinical(row)"
@@ -384,7 +388,7 @@ function locationLabel(item: { roomName?: string | null; chairNumber?: string | 
 const loading = ref(false), callingNext = ref(false), error = ref(''), actionMsg = ref(''), updatedAt = ref('');
 const callingOnTv = ref(false);
 const authStore = useAuthStore();
-const canCallNext = computed(() => ['ADMIN', 'DENTIST', 'ASSISTANT'].includes(authStore.role));
+const canCallNext = computed(() => ['ADMIN', 'DENTIST'].includes(authStore.role) || (authStore.role === 'ASSISTANT' && teamDentistId.value !== null));
 const canTransferQueue = computed(() => ['ADMIN', 'RECEPTIONIST', 'DENTIST'].includes(authStore.role));
 const needsCallingDentist = computed(() => ['ADMIN', 'ASSISTANT'].includes(authStore.role));
 const canViewBookingRequests = computed(() => ['ADMIN', 'RECEPTIONIST'].includes(authStore.role));
@@ -397,7 +401,8 @@ const absenceRow = ref<QueueEntryResponse | null>(null), absenceReason = ref('')
 const pauseRow = ref<QueueEntryResponse | null>(null), pauseReason = ref(''), pauseConfirmed = ref(false), pausing = ref(false);
 const resumeRow = ref<QueueEntryResponse | null>(null), resumeDentistId = ref(0), resumeReason = ref(''), resumeConfirmed = ref(false), resuming = ref(false);
 const transferRow = ref<QueueEntryResponse | null>(null), transferDentistId = ref(0), transferReason = ref(''), transferConfirmed = ref(false), transferring = ref(false);
-const writing = computed(() => callingNext.value || callingOnTv.value || cancelling.value || routingImaging.value || changingAbsence.value || pausing.value || resuming.value || transferring.value);
+const startingForDentist = ref(false);
+const writing = computed(() => startingForDentist.value || callingNext.value || callingOnTv.value || cancelling.value || routingImaging.value || changingAbsence.value || pausing.value || resuming.value || transferring.value);
 const dentists = ref<CallingDentist[]>([]), callDentistId = ref(0), dentistsLoading = ref(false), dentistError = ref(''), needsReview = ref(false);
 const transferTargets = computed(() => dentists.value.filter(dentist => dentist.dentistId !== transferRow.value?.dentistId));
 let version = 0, life = 0, dentistVersion = 0;
@@ -525,9 +530,34 @@ async function load(targetPage = 1) {
   } catch { if (ticket === version) error.value = 'Không thể tải hàng đợi. Vui lòng tải lại.'; }
   finally { if (ticket === version) loading.value = false; }
 }
+function canAssistCalledEntry(entry: QueueEntryResponse) {
+  return authStore.role === 'ASSISTANT' && teamDentistId.value !== null &&
+    entry.dentistId === teamDentistId.value && entry.queueDate === todayVN() &&
+    entry.status === 6 && Boolean(entry.visitId);
+}
 function canCallOnTv(entry: QueueEntryResponse) {
-  return authStore.role === 'DENTIST' && entry.status === 6 &&
-    entry.dentistId === authStore.user?.userId && Boolean(entry.visitId);
+  return canAssistCalledEntry(entry) || (authStore.role === 'DENTIST' && entry.status === 6 &&
+    entry.dentistId === authStore.user?.userId && Boolean(entry.visitId));
+}
+async function startForDentist(entry: QueueEntryResponse) {
+  const dentistId = teamDentistId.value;
+  if (dentistId === null || !canAssistCalledEntry(entry) || loading.value || writing.value || needsReview.value) return;
+  const ticket = life;
+  startingForDentist.value = true;
+  error.value = '';
+  actionMsg.value = '';
+  try {
+    await queueService.startConsultation(entry.queueEntryId, dentistId);
+    if (ticket !== life) return;
+    actionMsg.value = `Đã bắt đầu khám cho lượt ${numberLabel(entry.queueNumber)}.`;
+    await load(page.value);
+  } catch (err: unknown) {
+    if (ticket !== life) return;
+    const failure = err as { response?: { data?: { message?: string } } };
+    error.value = failure.response?.data?.message || 'Không thể bắt đầu khám. Vui lòng tải lại hàng đợi.';
+  } finally {
+    if (ticket === life) startingForDentist.value = false;
+  }
 }
 async function handleCallOnTv(entry: QueueEntryResponse) {
   if (loading.value || writing.value || needsReview.value || !canCallOnTv(entry)) return;
@@ -551,7 +581,7 @@ async function handleCallOnTv(entry: QueueEntryResponse) {
 
 async function handleCallNext() {
   if (!canCallNext.value || writing.value || transferRow.value !== null || cancelRow.value !== null || imagingRow.value !== null || absenceRow.value !== null || loading.value || needsReview.value) return;
-  if (needsCallingDentist.value && (dentistsLoading.value || !Number.isInteger(callDentistId.value) || !dentists.value.some(d => d.dentistId === callDentistId.value))) { dentistError.value = 'Chọn nha sĩ hoạt động đã tải để gọi ca.'; return; }
+  if (needsCallingDentist.value && (dentistsLoading.value || !Number.isInteger(callDentistId.value) || !dentists.value.some(d => d.dentistId === callDentistId.value) || (authStore.role === 'ASSISTANT' && callDentistId.value !== teamDentistId.value))) { dentistError.value = 'Chọn nha sĩ hoạt động đã tải để gọi ca.'; return; }
   const ticket = life;
   callingNext.value = true; error.value = ''; actionMsg.value = '';
   try {

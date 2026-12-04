@@ -21,7 +21,7 @@ public sealed class ViettelQueueVoice(IHttpClientFactory clients, IConfiguration
         AutoReplenishment = true
     });
 
-    public async Task<byte[]?> SynthesizeAsync(string publicName, TimeSpan remaining, CancellationToken ct)
+    public async Task<byte[]?> SynthesizeAsync(string announcement, TimeSpan remaining, CancellationToken ct)
     {
         var token = configuration["ViettelTts:Token"]?.Trim();
         if (string.IsNullOrEmpty(token) || remaining <= TimeSpan.Zero)
@@ -36,11 +36,6 @@ public sealed class ViettelQueueVoice(IHttpClientFactory clients, IConfiguration
         var speed = double.TryParse(speedText, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
             && parsed is >= 0.8 and <= 1.2 ? parsed : 0.95;
 
-        var name = string.Join(" ", publicName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(part => !part.Contains('*')));
-        var announcement = name.Length == 0 || name.Equals("Bệnh nhân", StringComparison.OrdinalIgnoreCase)
-            ? "Mời bệnh nhân."
-            : $"Mời bệnh nhân {name}.";
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(remaining < RequestTimeout ? remaining : RequestTimeout);
