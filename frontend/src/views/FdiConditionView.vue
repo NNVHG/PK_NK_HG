@@ -288,18 +288,39 @@ const returnTimelinePatientId = computed(() => {
   const parsed = Number(raw);
   return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 2147483647 ? String(parsed) : null;
 });
+const preExamOrigin = computed(() => {
+  if (route.query?.from !== 'pre-exam' || !['ADMIN', 'ASSISTANT'].includes(auth.role)) return null;
+  const pq = typeof route.query?.preQueueEntryId === 'string' && /^\d+$/.test(route.query.preQueueEntryId) ? route.query.preQueueEntryId : null;
+  const pv = typeof route.query?.preVisitId === 'string' && /^\d+$/.test(route.query.preVisitId) ? route.query.preVisitId : null;
+  return { preQueueEntryId: pq, preVisitId: pv };
+});
 const visitNavQuery = computed(() => {
   const query: Record<string, string> = {};
   if (queueEntryIdParam.value) query.queueEntryId = queueEntryIdParam.value;
   if (returnTimelinePatientId.value) {
     query.returnTo = 'timeline';
     query.patientId = returnTimelinePatientId.value;
+    if (preExamOrigin.value) {
+      query.from = 'pre-exam';
+      if (preExamOrigin.value.preQueueEntryId && preExamOrigin.value.preVisitId) {
+        query.preQueueEntryId = preExamOrigin.value.preQueueEntryId;
+        query.preVisitId = preExamOrigin.value.preVisitId;
+      }
+    }
   }
   return Object.keys(query).length ? query : undefined;
 });
 const clinicalBackLocation = computed(() => {
   if (returnTimelinePatientId.value) {
-    return { path: `${portalPrefix.value}/patients/${returnTimelinePatientId.value}`, query: { tab: 'timeline' } };
+    const query: Record<string, string> = { tab: 'timeline' };
+    if (preExamOrigin.value) {
+      query.returnTo = 'pre-exam';
+      if (preExamOrigin.value.preQueueEntryId && preExamOrigin.value.preVisitId) {
+        query.queueEntryId = preExamOrigin.value.preQueueEntryId;
+        query.visitId = preExamOrigin.value.preVisitId;
+      }
+    }
+    return { path: `${portalPrefix.value}/patients/${returnTimelinePatientId.value}`, query };
   }
   if (['ADMIN', 'DENTIST'].includes(auth.role)) {
     return queueEntryIdParam.value && Number.isInteger(visitId.value) && visitId.value > 0

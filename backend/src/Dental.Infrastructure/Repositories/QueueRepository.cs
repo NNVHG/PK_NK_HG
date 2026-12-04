@@ -34,6 +34,26 @@ public sealed class QueueRepository : IQueueRepository
                           dentist.UserId, room.RoomCode, room.RoomName)).ToListAsync(ct);
     }
 
+    public Task<List<UnfinishedDentistVisit>> GetUnfinishedVisitsAsync(int dentistId, CancellationToken ct)
+        => (from visit in _db.Visits.AsNoTracking()
+            where visit.DentistId == dentistId && visit.Status == VisitStatuses.InProgress
+            from entry in _db.QueueEntries
+                .Where(q => q.VisitId == visit.VisitId)
+                .OrderByDescending(q => q.QueueDate).ThenByDescending(q => q.QueueEntryId)
+                .Take(1).DefaultIfEmpty()
+            orderby visit.StartedAt, visit.VisitId
+            select new UnfinishedDentistVisit(visit.VisitId, visit.PatientId, visit.Patient.FullName,
+                (int?)entry.QueueEntryId, (DateOnly?)entry.QueueDate, (int?)entry.QueueNumber,
+                (QueueStatus?)entry.Status, visit.StartedAt)).ToListAsync(ct);
+
+    public Task<List<OvernightVisit>> GetOvernightVisitsAsync(int dentistId, DateOnly today, CancellationToken ct)
+        => _db.QueueEntries.AsNoTracking()
+            .Where(q => q.QueueDate < today && q.Status == QueueStatus.InConsultation &&
+                q.Visit != null && q.Visit.Status == VisitStatuses.InProgress && !q.Visit.IsLocked &&
+                q.Visit.DentistId == dentistId && q.DentistId == dentistId)
+            .OrderBy(q => q.QueueDate).ThenBy(q => q.QueueEntryId)
+            .Select(q => new OvernightVisit(q.QueueEntryId, q.Visit!.VisitId, q.Patient.FullName, q.QueueDate))
+            .ToListAsync(ct);
     public async Task<IReadOnlyList<QueueEntry>> GetExpiredUnstartedAsync(DateOnly lastExpiredDate, CancellationToken ct = default)
         => await _db.QueueEntries
             .Include(q => q.Patient)

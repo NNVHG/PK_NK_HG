@@ -4,27 +4,30 @@
     <header class="header-banner">
       <div class="header-icon-box" aria-hidden="true">📅</div>
       <div class="header-titles">
-        <h1>Quản lý Lịch Hẹn &amp; Tiếp Nhận Khám</h1>
-        <p class="subtitle">Lịch hẹn trực tuyến và đặt tại quầy đi thẳng vào Lịch Hẹn Chờ Đến, phân loại rõ theo trạng thái tài khoản.</p>
+        <div class="header-title-row">
+          <h1>Quản lý Lịch Hẹn &amp; Tiếp Nhận Khám</h1>
+          <span class="header-count-pill">
+            {{ deskSearchKeyword.trim() ? `${filteredDeskRows.length} / ${deskTotal}` : deskTotal }} lịch hẹn
+          </span>
+        </div>
+        <p class="subtitle">Lịch đặt trực tuyến và tại quầy đi thẳng vào Lịch Hẹn Chờ Đến theo ngày; quá 7 ngày không đến khám tự động hủy.</p>
       </div>
       <div class="header-actions">
-        <RouterLink class="app-btn app-btn--outline" to="/management/queue/check-in">
-          <span class="btn-icon">📋</span> Tiếp đón &amp; Check-in
-        </RouterLink>
+        <button
+          type="button"
+          class="app-btn app-btn--outline btn-qr-checkin"
+          :disabled="deskBusy || qrCheckInBusy"
+          @click="openQuickQrScanner"
+        >
+          <span class="btn-icon">📷</span>
+          <span>{{ qrCheckInBusy ? 'Đang đối chiếu…' : 'Quét QR CCCD' }}</span>
+        </button>
         <button
           type="button"
           class="app-btn app-btn--primary btn-book-appointment"
           @click="openBookingModal"
         >
           <span class="btn-icon">🛎️</span> + Đặt lịch tại quầy
-        </button>
-        <button
-          type="button"
-          class="app-btn app-btn--outline"
-          :disabled="deskBusy"
-          @click="refreshAll"
-        >
-          <span class="btn-icon">🔄</span> Tải lại
         </button>
       </div>
     </header>
@@ -41,27 +44,59 @@
       </div>
     </Transition>
 
+    <!-- Kết quả check-in từ quét QR CCCD -->
+    <Transition name="alert-slide">
+      <div v-if="quickCheckInTicket" class="quick-ticket-banner" role="status" aria-live="polite">
+        <div class="quick-ticket-info">
+          <div class="quick-ticket-title-row">
+            <span class="quick-ticket-badge">STT #{{ quickCheckInTicket.queueNumber }}</span>
+            <strong>
+              {{ quickCheckInAlreadyOpen ? 'Bệnh nhân đã có lượt chờ hôm nay:' : 'Đã tiếp đón &amp; cấp số thứ tự:' }}
+              {{ quickCheckInTicket.patientName }}
+            </strong>
+            <span class="badge-code">#{{ quickCheckInTicket.patientCode }}</span>
+            <span v-if="quickCheckInTicket.patientAccountCreated" class="cell-linked-badge">✨ Đã cấp tài khoản</span>
+          </div>
+          <p class="quick-ticket-sub">
+            <template v-if="quickCheckInTicket.appointmentId">Khớp lịch hẹn #{{ quickCheckInTicket.appointmentId }} · </template>
+            <template v-else>Tiếp đón vãng lai không hẹn trước · </template>
+            Trạng thái hàng đợi: {{ quickCheckInTicket.statusText || 'Đang chờ' }}
+          </p>
+        </div>
+        <div class="quick-ticket-actions">
+          <button
+            type="button"
+            class="app-btn app-btn--outline app-btn--sm"
+            @click="printQueueTicket(quickCheckInTicket)"
+          >
+            🖨️ In số thứ tự
+          </button>
+          <RouterLink
+            class="app-btn app-btn--primary app-btn--sm"
+            :to="`/management/queue/today?queueEntryId=${quickCheckInTicket.queueEntryId}`"
+          >
+            Mở lượt chờ →
+          </RouterLink>
+          <button
+            type="button"
+            class="dialog-close-btn"
+            aria-label="Đóng thông báo số thứ tự"
+            @click="quickCheckInTicket = null"
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+    </Transition>
+
     <!-- ====================================================================== -->
     <!-- DANH SÁCH LỊCH HẸN CHỜ ĐẾN & LỊCH KHÁM THEO NGÀY (TRỰC TUYẾN + QUẦY) -->
     <!-- ====================================================================== -->
     <section
       class="section-card confirmed-section"
-      aria-labelledby="confirmed-heading"
+      aria-label="Lịch Hẹn Chờ Đến theo ngày"
     >
-      <div class="section-header">
-        <div class="section-title-wrap">
-          <span class="section-icon">🗓️</span>
-          <div>
-            <h2 id="confirmed-heading">Lịch Hẹn Chờ Đến theo ngày</h2>
-            <p class="section-desc">Hiển thị toàn bộ lịch đặt trực tuyến và tại quầy. Quá 7 ngày không đến khám sẽ tự động hủy; bấm Tiếp đón để đối chiếu CCCD và cấp số thứ tự.</p>
-          </div>
-        </div>
-        <div class="section-badge-wrap">
-          <span class="badge-count badge-neutral">{{ deskTotal }} lịch hẹn</span>
-        </div>
-      </div>
-
-      <!-- Bộ lọc ngày, trạng thái & phân loại tài khoản -->
+      <!-- Bộ lọc ngày & tìm kiếm bệnh nhân -->
       <form class="filters-card" @submit.prevent="loadDesk(1)">
         <div class="filter-group filter-group--date">
           <label for="desk-day">📅 Ngày hẹn</label>
@@ -98,27 +133,32 @@
             </button>
           </div>
         </div>
-        <div class="filter-group filter-group--status">
-          <label for="desk-status">🏷️ Trạng thái</label>
-          <select id="desk-status" v-model="deskStatus" :disabled="deskBusy" @change="loadDesk(1)">
-            <option value="Scheduled">Đang chờ đến</option>
-            <option value="">Tất cả trạng thái</option>
-            <option value="CheckedIn">Đã tiếp đón</option>
-            <option value="Completed">Hoàn tất</option>
-            <option value="Cancelled">Đã hủy</option>
-          </select>
-        </div>
-        <div class="filter-group filter-group--status">
-          <label for="desk-account-filter">👤 Phân loại tài khoản</label>
-          <select id="desk-account-filter" v-model="deskAccountFilter" :disabled="deskBusy">
-            <option value="all">Tất cả ({{ deskRows.length }})</option>
-            <option value="hasAccount">✅ Đã có tài khoản ({{ deskWithAccountCount }})</option>
-            <option value="noAccount">🆕 Chưa có tài khoản ({{ deskWithoutAccountCount }})</option>
-          </select>
+        <div class="filter-group filter-group--search">
+          <label for="desk-search">🔍 Tìm bệnh nhân</label>
+          <div class="search-input-wrap">
+            <input
+              id="desk-search"
+              v-model="deskSearchKeyword"
+              type="search"
+              maxlength="100"
+              autocomplete="off"
+              placeholder="Nhập tên bệnh nhân, SĐT hoặc mã hồ sơ..."
+              :disabled="deskBusy"
+            />
+            <button
+              v-if="deskSearchKeyword"
+              type="button"
+              class="search-clear-btn"
+              aria-label="Xóa từ khóa tìm kiếm"
+              @click="deskSearchKeyword = ''"
+            >
+              ✕
+            </button>
+          </div>
         </div>
         <div class="filters-actions">
           <button
-            v-if="deskDate !== todayDateStr || deskStatus !== 'Scheduled' || deskAccountFilter !== 'all'"
+            v-if="deskDate !== todayDateStr || deskSearchKeyword.trim() !== ''"
             type="button"
             class="app-btn app-btn--outline btn-filter-reset"
             :disabled="deskLoading || deskBusy"
@@ -128,7 +168,7 @@
           </button>
           <button type="submit" class="app-btn app-btn--primary btn-filter-submit" :disabled="deskLoading || deskBusy">
             <span v-if="deskLoading">Đang tải…</span>
-            <span v-else>🔍 Tra cứu / Tải lại</span>
+            <span v-else>🔄 Tải lại</span>
           </button>
         </div>
       </form>
@@ -143,7 +183,7 @@
       </div>
 
       <Transition v-else name="appt-page-swap" mode="out-in">
-        <div :key="'desk-page-' + deskPage + '-' + deskDate + '-' + deskStatus + '-' + deskAccountFilter" class="confirmed-table-wrap">
+        <div :key="'desk-page-' + deskPage + '-' + deskDate + '-' + deskSearchKeyword" class="confirmed-table-wrap">
           <table class="confirmed-table">
             <thead>
               <tr>
@@ -222,7 +262,7 @@
       </Transition>
 
       <!-- Phân trang danh sách lịch hẹn -->
-      <nav v-if="deskTotal > 20 || deskPage > 1" class="pagination-bar" aria-label="Phân trang lịch hẹn">
+      <nav v-if="deskTotal > deskPageSize || deskPage > 1" class="pagination-bar" aria-label="Phân trang lịch hẹn">
         <span class="page-info">Trang <strong>{{ deskPage }}</strong> / Tổng <strong>{{ deskTotal }}</strong> cuộc hẹn</span>
         <div class="pagination-controls">
           <button
@@ -287,7 +327,7 @@
                 type="button"
                 class="app-btn app-btn--primary btn-quick-scan"
                 :disabled="modalSubmitting"
-                @click="isCameraOpen = true"
+                @click="openBookingCamera"
               >
                 <span class="btn-icon">📷</span> Quét CCCD
               </button>
@@ -597,9 +637,203 @@
     <!-- Hộp thoại Camera quét CCCD -->
     <CameraCccdScanner
       :is-open="isCameraOpen"
-      @close="isCameraOpen = false"
+      @close="closeCameraScanner"
       @success="handleCccdScanned"
     />
+
+    <!-- Dialog kiểm tra & xác nhận tiếp đón / in số thứ tự sau khi quét QR CCCD -->
+    <dialog
+      ref="quickQrDialog"
+      class="custom-dialog quick-qr-dialog"
+      aria-labelledby="quick-qr-title"
+      @cancel.prevent="closeQuickQrDialog"
+    >
+      <div v-if="quickQrReview" class="dialog-content">
+        <div class="dialog-header">
+          <div class="dialog-title-wrap">
+            <span class="dialog-icon">📷</span>
+            <div>
+              <h2 id="quick-qr-title" class="dialog-title">Kiểm tra &amp; xác nhận thông tin từ QR CCCD</h2>
+              <p class="dialog-subtitle">Đối chiếu thông tin công dân, lịch hẹn và nhấn xác nhận để cấp / in số thứ tự.</p>
+            </div>
+          </div>
+          <button type="button" class="dialog-close-btn" :disabled="qrCheckInBusy" @click="closeQuickQrDialog">✕</button>
+        </div>
+
+        <div class="quick-qr-body">
+          <div class="quick-qr-citizen-card">
+            <div class="summary-main-row">
+              <strong>{{ quickQrReview.identity.fullName }}</strong>
+              <span class="badge-code">CCCD: {{ quickQrReview.maskedCitizenId }}</span>
+            </div>
+            <div class="summary-meta-row">
+              <span>🎂 {{ formatDate(quickQrReview.identity.dateOfBirth) }}</span>
+              <span>⚧ {{ quickQrReview.identity.gender === 'Male' ? 'Nam' : quickQrReview.identity.gender === 'Female' ? 'Nữ' : 'Khác' }}</span>
+              <span v-if="quickQrReview.existingPatient">🏷️ Hồ sơ #{{ quickQrReview.patientCode || quickQrReview.existingPatient.patientId }}</span>
+              <span v-else>🆕 Khách chưa có hồ sơ (tạo hồ sơ &amp; tài khoản khi xác nhận)</span>
+            </div>
+            <div v-if="quickQrReview.existingPatient?.phone" class="summary-meta-row">
+              <span>📞 SĐT hồ sơ: {{ quickQrReview.existingPatient.phone }}</span>
+            </div>
+          </div>
+
+          <div v-if="quickQrReview.mode === 'already-open' && quickQrReview.existingTicket" class="quick-qr-match-box">
+            <strong>🎫 Bệnh nhân đã có lượt chờ hôm nay: STT #{{ quickQrReview.existingTicket.queueNumber }}</strong>
+            <span>Trạng thái hiện tại: {{ quickQrReview.existingTicket.statusText || 'Đang chờ / đang phục vụ' }}. Bạn có thể in lại phiếu số thứ tự cho khách hàng hoặc mở lượt chờ.</span>
+          </div>
+
+          <div v-if="quickQrReview.matchedAppointment" class="quick-qr-match-box">
+            <strong>📅 Khớp lịch hẹn hôm nay #{{ quickQrReview.matchedAppointment.appointmentId }}</strong>
+            <span>
+              {{ formatSessionLabel(quickQrReview.matchedAppointment.slotTime) }} ({{ quickQrReview.matchedAppointment.slotTime.slice(0, 5) }})
+              · {{ quickQrReview.matchedAppointment.source === 'Online' ? 'Trực tuyến' : 'Tại quầy' }}
+              <template v-if="quickQrReview.matchedAppointment.patientPhone"> · 📞 {{ quickQrReview.matchedAppointment.patientPhone }}</template>
+            </span>
+          </div>
+
+          <div v-if="quickQrReview.debtCheckFailed" class="alert-box alert-error" role="alert">
+            ⚠️ Không kiểm tra được công nợ hiện tại của hồ sơ. Vui lòng đối chiếu trước khi xác nhận cấp số.
+          </div>
+          <div v-else-if="quickQrReview.debt && quickQrReview.debt.totalOutstandingDebt > 0" class="quick-qr-debt-box" role="alert">
+            <strong>⚠️ Cảnh báo dư nợ chưa thanh toán: {{ formatCurrency(quickQrReview.debt.totalOutstandingDebt) }}</strong>
+            <span v-if="quickQrReview.debt.invoiceCodes.length">Hóa đơn: {{ quickQrReview.debt.invoiceCodes.join(', ') }}</span>
+          </div>
+          <div v-else-if="quickQrReview.existingPatient && quickQrReview.mode === 'ready-confirm'" class="quick-qr-clean-box">
+            <strong>✓ Hồ sơ hợp lệ · Không có dư nợ chưa thanh toán</strong>
+            <span>Sẵn sàng xác nhận tiếp đón và in phiếu số thứ tự cho khách hàng.</span>
+          </div>
+
+          <div v-if="quickQrReview.mode === 'soft-guest-confirm' || (quickQrReview.mode === 'ready-confirm' && !quickQrReview.existingPatient && quickQrReview.matchedAppointment)" class="dialog-form">
+            <p class="quick-qr-hint">
+              {{ quickQrReview.mode === 'ready-confirm'
+                ? 'Kiểm tra lại số điện thoại liên hệ trên lịch đặt trực tuyến trước khi xác nhận cấp hồ sơ, tài khoản và in số thứ tự:'
+                : 'Tìm thấy lịch đặt trực tuyến khớp tên và ngày sinh. Vui lòng xác nhận số điện thoại liên hệ để tạo hồ sơ, cấp tài khoản và in số thứ tự:' }}
+            </p>
+            <div class="form-group">
+              <label for="quick-qr-phone">Số điện thoại liên hệ (10 số) <span class="req">*</span></label>
+              <input
+                id="quick-qr-phone"
+                v-model.trim="quickQrPhone"
+                type="tel"
+                maxlength="10"
+                placeholder="09xxxxxxxx"
+                :disabled="qrCheckInBusy"
+              />
+            </div>
+          </div>
+
+          <div v-else-if="quickQrReview.mode === 'existing-walkin'" class="quick-qr-hint">
+            Bệnh nhân chưa có lịch hẹn chờ đến trong hôm nay. Bạn có thể xác nhận tiếp đón vãng lai &amp; in số thứ tự ngay, hoặc mở form đặt lịch tại quầy đã điền sẵn thông tin CCCD.
+          </div>
+
+          <div v-else-if="quickQrReview.mode === 'ambiguous' || quickQrReview.mode === 'phone-mismatch'" class="quick-qr-candidates">
+            <p class="quick-qr-hint">
+              {{ quickQrReview.mode === 'phone-mismatch'
+                ? 'Họ tên và ngày sinh khớp lịch đặt trực tuyến nhưng số điện thoại khác hồ sơ. Vui lòng mở Tiếp đón chi tiết để đối chiếu:'
+                : 'Có nhiều lịch hẹn cùng tên và ngày sinh hôm nay. Chọn đúng lịch cần tiếp đón:' }}
+            </p>
+            <div v-for="appt in quickQrReview.candidateAppointments" :key="appt.appointmentId" class="quick-qr-candidate-row">
+              <div>
+                <strong>#{{ appt.appointmentId }} · {{ formatSessionLabel(appt.slotTime) }} ({{ appt.slotTime.slice(0, 5) }})</strong>
+                <div class="patient-cell-code">
+                  {{ appt.patientName }}
+                  <template v-if="appt.patientPhone"> · 📞 {{ appt.patientPhone }}</template>
+                </div>
+              </div>
+              <RouterLink
+                class="action-btn action-btn--checkin"
+                :to="`/management/queue/check-in?appointmentId=${appt.appointmentId}`"
+                @click="closeQuickQrDialog"
+              >
+                Tiếp đón →
+              </RouterLink>
+            </div>
+          </div>
+
+          <div v-else-if="quickQrReview.mode === 'no-appointment'" class="quick-qr-hint">
+            Không tìm thấy hồ sơ hay lịch hẹn chờ đến hôm nay khớp với CCCD vừa quét. Nhấn nút bên dưới để đặt lịch tại quầy (tự điền sẵn thông tin CCCD).
+          </div>
+
+          <div v-if="quickQrError" class="alert-box alert-error" role="alert">
+            ⚠️ {{ quickQrError }}
+          </div>
+        </div>
+
+        <div class="dialog-actions">
+          <button type="button" class="app-btn app-btn--secondary" :disabled="qrCheckInBusy" @click="closeQuickQrDialog">Đóng</button>
+          <button
+            v-if="quickQrReview.mode === 'existing-walkin' || quickQrReview.mode === 'no-appointment'"
+            type="button"
+            class="app-btn app-btn--outline"
+            :disabled="qrCheckInBusy"
+            @click="openBookingFromQuickQr"
+          >
+            🛎️ Đặt lịch tại quầy
+          </button>
+          <RouterLink
+            v-if="quickQrReview.mode === 'already-open' && quickQrReview.existingTicket"
+            class="app-btn app-btn--outline"
+            :to="`/management/queue/today?queueEntryId=${quickQrReview.existingTicket.queueEntryId}`"
+            @click="closeQuickQrDialog"
+          >
+            Mở lượt chờ →
+          </RouterLink>
+          <button
+            v-if="quickQrReview.mode === 'already-open' && quickQrReview.existingTicket"
+            type="button"
+            class="app-btn app-btn--primary"
+            :disabled="qrCheckInBusy"
+            @click="confirmPrintOpenQuickQrTicket"
+          >
+            🖨️ In số thứ tự
+          </button>
+          <button
+            v-if="quickQrReview.mode === 'ready-confirm' || quickQrReview.mode === 'debt-confirm' || quickQrReview.mode === 'soft-guest-confirm' || quickQrReview.mode === 'existing-walkin'"
+            type="button"
+            class="app-btn app-btn--primary"
+            :disabled="qrCheckInBusy || (!quickQrReview.existingPatient && !/^0[0-9]{9}$/.test(quickQrPhone.trim()))"
+            @click="confirmQuickQrDialogCheckIn"
+          >
+            {{ qrCheckInBusy ? 'Đang cấp số…' : (quickQrReview.mode === 'existing-walkin' ? '✓ Xác nhận vãng lai & In số thứ tự' : '✓ Xác nhận & In số thứ tự') }}
+          </button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Phôi in Phiếu Số Thứ Tự (chỉ hiển thị khi @media print được kích hoạt) -->
+    <Teleport to="body">
+      <div
+        v-if="printableQueueTicket"
+        class="queue-ticket-print-root"
+        aria-hidden="true"
+      >
+        <article class="queue-ticket-slip">
+          <header class="queue-ticket-slip-header">
+            <strong class="queue-ticket-slip-clinic">PHÒNG KHÁM NHA KHOA HOÀNG GIA</strong>
+            <span class="queue-ticket-slip-title">PHIẾU SỐ THỨ TỰ KHÁM BỆNH</span>
+          </header>
+          <div class="queue-ticket-slip-number-wrap">
+            <span class="queue-ticket-slip-label">SỐ THỨ TỰ</span>
+            <strong class="queue-ticket-slip-number">#{{ printableQueueTicket.queueNumber }}</strong>
+            <span class="queue-ticket-slip-kind">
+              {{ printableQueueTicket.appointmentId ? `Có hẹn trước (#${printableQueueTicket.appointmentId})` : 'Tiếp đón vãng lai' }}
+            </span>
+          </div>
+          <div class="queue-ticket-slip-meta">
+            <div><span>Bệnh nhân:</span> <strong>{{ printableQueueTicket.patientName }}</strong></div>
+            <div><span>Mã hồ sơ:</span> <strong>#{{ printableQueueTicket.patientCode }}</strong></div>
+            <div><span>Thời gian:</span> <strong>{{ printableTicketTime }}</strong></div>
+            <div><span>Trạng thái:</span> <strong>{{ printableQueueTicket.statusText || 'Đang chờ' }}</strong></div>
+          </div>
+          <p v-if="printableQueueTicket.patientAccountCreated" class="queue-ticket-slip-note">
+            Đã tạo tài khoản cổng bệnh nhân. Vui lòng xác minh OTP và đổi mật khẩu ở lần đăng nhập đầu tiên.
+          </p>
+          <footer class="queue-ticket-slip-footer">
+            <p>Quý khách vui lòng chờ tại sảnh. Hệ thống loa và màn hình TV sẽ mời theo số thứ tự.</p>
+          </footer>
+        </article>
+      </div>
+    </Teleport>
 
     <!-- Dialog xác nhận hủy lịch hẹn đã chốt -->
     <dialog
@@ -648,8 +882,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import axios from 'axios';
 import {
   appointmentsService,
   type AppointmentResponse
@@ -665,6 +900,17 @@ import {
   qrPatientIntakeService,
   type ScannedIdentity
 } from '@/services/qrPatientIntake';
+import {
+  queueService,
+  type OutstandingDebtResponse,
+  type QueueEntryResponse
+} from '@/services/queue';
+import {
+  findPrioritizedQrMatch,
+  maskCitizenId,
+  matchesDeskSearch,
+  type ExistingPatientSnapshot
+} from '@/utils/appointmentQrMatch';
 import { useBookingSchedule } from '@/composables/useBookingSchedule';
 import { isUnderFourteen } from '@/services/patientAge';
 import { capitalizeVietnameseName } from '@/utils/vietnameseName';
@@ -763,20 +1009,20 @@ function formatStatus(st: string): string {
   }
 }
 
+function formatCurrency(amount: number): string {
+  return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(amount);
+}
+
 // ============================================================================
 // 1. LOGIC LỊCH HẸN CHỜ ĐẾN THEO NGÀY (DESK APPOINTMENTS - TRỰC TUYẾN & QUẦY)
 // ============================================================================
+const deskPageSize = 100;
 const deskDate = ref(todayDateStr);
-const deskStatus = ref('Scheduled');
-const deskAccountFilter = ref<'all' | 'hasAccount' | 'noAccount'>('all');
+const deskSearchKeyword = ref('');
 const deskRows = ref<AppointmentResponse[]>([]);
-const deskWithAccountCount = computed(() => deskRows.value.filter(r => r.hasPatientAccount === true).length);
-const deskWithoutAccountCount = computed(() => deskRows.value.filter(r => !r.hasPatientAccount).length);
-const filteredDeskRows = computed(() => {
-  if (deskAccountFilter.value === 'hasAccount') return deskRows.value.filter(r => r.hasPatientAccount === true);
-  if (deskAccountFilter.value === 'noAccount') return deskRows.value.filter(r => !r.hasPatientAccount);
-  return deskRows.value;
-});
+const filteredDeskRows = computed(() =>
+  deskRows.value.filter(row => matchesDeskSearch(row, deskSearchKeyword.value))
+);
 const deskPage = ref(1);
 const deskTotal = ref(0);
 const deskHasNext = ref(false);
@@ -795,7 +1041,8 @@ async function loadDesk(page = 1) {
     const data = await appointmentsService.getForDesk(
       deskDate.value,
       page,
-      deskStatus.value || undefined
+      'Scheduled',
+      deskPageSize
     );
     deskRows.value = data.items;
     deskPage.value = page;
@@ -825,8 +1072,7 @@ function setDeskToday() {
 
 function resetDeskFilters() {
   deskDate.value = todayDateStr;
-  deskStatus.value = 'Scheduled';
-  deskAccountFilter.value = 'all';
+  deskSearchKeyword.value = '';
   void loadDesk(1);
 }
 
@@ -857,17 +1103,50 @@ async function submitDeskCancel() {
   }
 }
 
-function refreshAll() {
-  loadDesk(deskPage.value);
-}
-
 // ============================================================================
 // 3. LOGIC MODAL ĐẶT LỊCH KHÁM (ĐIỀN THỦ CÔNG / QUÉT CCCD TỰ ĐỘNG CHECK HỒ SƠ)
 // ============================================================================
+type QuickQrReviewMode =
+  | 'ready-confirm'
+  | 'debt-confirm'
+  | 'soft-guest-confirm'
+  | 'existing-walkin'
+  | 'already-open'
+  | 'ambiguous'
+  | 'phone-mismatch'
+  | 'no-appointment';
+
+interface QuickQrReviewState {
+  mode: QuickQrReviewMode;
+  identity: ScannedIdentity;
+  maskedCitizenId: string;
+  existingPatient: ExistingPatientSnapshot | null;
+  patientCode?: string;
+  matchedAppointment: AppointmentResponse | null;
+  candidateAppointments: AppointmentResponse[];
+  debt: OutstandingDebtResponse | null;
+  debtCheckFailed: boolean;
+  existingTicket?: QueueEntryResponse | null;
+}
+
 const isBookingModalOpen = ref(false);
 const isCameraOpen = ref(false);
+const cameraScanMode = ref<'booking' | 'quickCheckIn'>('booking');
 const modalSubmitting = ref(false);
 const modalError = ref('');
+
+let disposed = false;
+let quickQrSequence = 0;
+const quickQrDialog = ref<HTMLDialogElement | null>(null);
+const qrCheckInBusy = ref(false);
+const quickQrIdentity = ref<ScannedIdentity | null>(null);
+const quickQrReview = ref<QuickQrReviewState | null>(null);
+const quickQrPhone = ref('');
+const quickQrError = ref('');
+const quickCheckInTicket = ref<QueueEntryResponse | null>(null);
+const quickCheckInAlreadyOpen = ref(false);
+const printableQueueTicket = ref<QueueEntryResponse | null>(null);
+const printableTicketTime = ref('');
 
 // Bệnh nhân đã nhận diện được trong hệ thống
 const matchedPatient = ref<PatientSummary | PatientDetails | null>(null);
@@ -1073,9 +1352,398 @@ function selectExistingPatient(patient: PatientSummary) {
   form.value.gender = (patient.gender as 'Male' | 'Female' | 'Other') || 'Other';
 }
 
-// Xử lý khi quét thẻ CCCD thành công: tự động đổ vào form và kiểm tra hồ sơ
+function openBookingCamera() {
+  cameraScanMode.value = 'booking';
+  isCameraOpen.value = true;
+}
+
+function openQuickQrScanner() {
+  if (deskBusy.value || qrCheckInBusy.value) return;
+  cameraScanMode.value = 'quickCheckIn';
+  isCameraOpen.value = true;
+}
+
+function closeCameraScanner() {
+  isCameraOpen.value = false;
+}
+
+function clearQuickQrMemory() {
+  quickQrIdentity.value = null;
+  quickQrReview.value = null;
+  quickQrPhone.value = '';
+  quickQrError.value = '';
+}
+
+function finishQueueTicketPrint() {
+  if (typeof document !== 'undefined') {
+    document.body.classList.remove('queue-ticket-printing');
+  }
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('afterprint', finishQueueTicketPrint);
+  }
+  printableQueueTicket.value = null;
+  printableTicketTime.value = '';
+}
+
+async function printQueueTicket(entry: QueueEntryResponse) {
+  if (disposed) return;
+  finishQueueTicketPrint();
+  printableQueueTicket.value = entry;
+  printableTicketTime.value = `${formatDate(entry.queueDate)} · ${vietnamDateTime().time}`;
+  await nextTick();
+  if (disposed || printableQueueTicket.value?.queueEntryId !== entry.queueEntryId) return;
+  if (typeof document !== 'undefined') {
+    document.body.classList.add('queue-ticket-printing');
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('afterprint', finishQueueTicketPrint, { once: true });
+    try {
+      window.print();
+    } catch {
+      finishQueueTicketPrint();
+    }
+  }
+}
+
+function closeQuickQrDialog() {
+  if (qrCheckInBusy.value) return;
+  clearQuickQrMemory();
+  quickQrDialog.value?.close();
+}
+
+async function fetchAllTodayScheduledAppointments(): Promise<AppointmentResponse[]> {
+  const items: AppointmentResponse[] = [];
+  const scanDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+  for (let page = 1; ; page++) {
+    const res = await appointmentsService.getForDesk(scanDate, page, 'Scheduled', deskPageSize);
+    items.push(...res.items);
+    if (!res.hasNextPage) break;
+  }
+  return items;
+}
+
+async function executeQuickCheckIn(
+  patientId: number,
+  matchedAppointmentId: number | null,
+  citizenId: string,
+  phone: string,
+  guestIdentity: ScannedIdentity | null,
+  guestAppointment: AppointmentResponse | null = null
+): Promise<QueueEntryResponse> {
+  const payload = patientId === 0 && matchedAppointmentId && guestIdentity
+    ? {
+        patientId: 0,
+        appointmentId: matchedAppointmentId,
+        dentistId: null,
+        notes: guestAppointment?.notes || null,
+        citizenId: citizenId.trim(),
+        phone: phone.trim(),
+        documentType: 1 as const,
+        nationalityCode: null,
+        fullName: (guestIdentity.fullName || guestAppointment?.patientName || '').trim(),
+        dateOfBirth: guestIdentity.dateOfBirth.slice(0, 10),
+        gender: guestIdentity.gender || 'Other',
+        email: guestAppointment?.patientEmail || null,
+        address: guestIdentity.address?.trim() || null
+      }
+    : {
+        patientId,
+        appointmentId: matchedAppointmentId,
+        dentistId: null,
+        notes: null,
+        citizenId: citizenId.trim(),
+        phone: phone.trim(),
+        documentType: 1 as const,
+        nationalityCode: null
+      };
+
+  const entry = await queueService.checkIn(payload);
+  quickCheckInAlreadyOpen.value = false;
+  quickCheckInTicket.value = entry;
+  showSuccess(
+    `Đã tiếp đón ${entry.patientName} (STT #${entry.queueNumber})` +
+    (matchedAppointmentId ? ` theo lịch hẹn #${matchedAppointmentId}.` : ' (vãng lai).')
+  );
+  if (deskDate.value === todayDateStr) {
+    await loadDesk(1);
+  }
+  return entry;
+}
+
+async function handleQuickQrCheckInScan(data: { raw: string; identity: ScannedIdentity }) {
+  globalError.value = '';
+  quickQrError.value = '';
+  quickCheckInTicket.value = null;
+  quickCheckInAlreadyOpen.value = false;
+
+  if (isUnderFourteen(data.identity.dateOfBirth)) {
+    showError('Trẻ dưới 14 tuổi không dùng CCCD riêng. Vui lòng tiếp đón cùng người giám hộ tại Tiếp đón & Check-in.');
+    return;
+  }
+
+  const seq = ++quickQrSequence;
+  qrCheckInBusy.value = true;
+  quickQrIdentity.value = data.identity;
+  const masked = maskCitizenId(data.identity.citizenId);
+
+  try {
+    const [lookupRes, todayScheduled] = await Promise.all([
+      qrPatientIntakeService.lookup(data.identity.citizenId),
+      fetchAllTodayScheduledAppointments()
+    ]);
+    if (disposed || seq !== quickQrSequence) return;
+
+    if (lookupRes.existing && !lookupRes.existing.isActive) {
+      clearQuickQrMemory();
+      showError('Hồ sơ theo CCCD đã ngừng hoạt động. Vui lòng nhờ Admin đối soát trước khi tiếp đón.');
+      return;
+    }
+
+    let existingPatientDetails: PatientDetails | null = null;
+    let existingSnapshot: ExistingPatientSnapshot | null = null;
+    let debt: OutstandingDebtResponse | null = null;
+    let debtCheckFailed = false;
+
+    if (lookupRes.existing?.isActive) {
+      existingPatientDetails = await patientsService.getById(lookupRes.existing.patientId);
+      if (disposed || seq !== quickQrSequence) return;
+
+      const openEntries = await queueService.getOpenCheckInEntries([existingPatientDetails.patientId]);
+      if (disposed || seq !== quickQrSequence) return;
+
+      if (openEntries.length > 0) {
+        const open = openEntries[0];
+        const openTicket: QueueEntryResponse = {
+          queueEntryId: open.queueEntryId,
+          patientId: existingPatientDetails.patientId,
+          patientCode: existingPatientDetails.patientCode,
+          patientName: existingPatientDetails.fullName,
+          appointmentId: null,
+          dentistId: null,
+          dentistName: null,
+          chairNumber: null,
+          roomName: null,
+          visitId: null,
+          queueDate: open.queueDate,
+          queueNumber: open.queueNumber,
+          isPriority: false,
+          status: 1,
+          statusText: 'Đang chờ / đang phục vụ',
+          canMarkAbsent: false,
+          canCancelConsultation: false,
+          notes: null
+        };
+        quickQrReview.value = {
+          mode: 'already-open',
+          identity: data.identity,
+          maskedCitizenId: masked,
+          existingPatient: {
+            patientId: existingPatientDetails.patientId,
+            fullName: existingPatientDetails.fullName,
+            dateOfBirth: existingPatientDetails.dateOfBirth,
+            phone: existingPatientDetails.phone
+          },
+          patientCode: existingPatientDetails.patientCode,
+          matchedAppointment: null,
+          candidateAppointments: [],
+          debt: null,
+          debtCheckFailed: false,
+          existingTicket: openTicket
+        };
+        quickQrDialog.value?.showModal();
+        return;
+      }
+
+      try {
+        debt = await queueService.getOutstandingDebt(existingPatientDetails.patientId);
+      } catch {
+        debtCheckFailed = true;
+      }
+      if (disposed || seq !== quickQrSequence) return;
+
+      existingSnapshot = {
+        patientId: existingPatientDetails.patientId,
+        fullName: existingPatientDetails.fullName,
+        dateOfBirth: existingPatientDetails.dateOfBirth,
+        phone: existingPatientDetails.phone
+      };
+    }
+
+    const match = findPrioritizedQrMatch(data.identity, existingSnapshot, todayScheduled);
+
+    if (match.kind === 'linked-appointment' || match.kind === 'existing-patient-unlinked-appointment') {
+      const hasDebtOrCheckFailure = debtCheckFailed || (debt !== null && debt.totalOutstandingDebt > 0);
+      quickQrReview.value = {
+        mode: hasDebtOrCheckFailure ? 'debt-confirm' : 'ready-confirm',
+        identity: data.identity,
+        maskedCitizenId: masked,
+        existingPatient: existingSnapshot,
+        patientCode: existingPatientDetails?.patientCode,
+        matchedAppointment: match.appointment,
+        candidateAppointments: [],
+        debt,
+        debtCheckFailed
+      };
+    } else if (match.kind === 'existing-patient-walkin') {
+      quickQrReview.value = {
+        mode: 'existing-walkin',
+        identity: data.identity,
+        maskedCitizenId: masked,
+        existingPatient: existingSnapshot,
+        patientCode: existingPatientDetails?.patientCode,
+        matchedAppointment: null,
+        candidateAppointments: [],
+        debt,
+        debtCheckFailed
+      };
+    } else if (match.kind === 'phone-mismatch-unlinked') {
+      quickQrReview.value = {
+        mode: 'phone-mismatch',
+        identity: data.identity,
+        maskedCitizenId: masked,
+        existingPatient: existingSnapshot,
+        patientCode: existingPatientDetails?.patientCode,
+        matchedAppointment: null,
+        candidateAppointments: match.appointments,
+        debt,
+        debtCheckFailed
+      };
+    } else if (match.kind === 'guest-appointment') {
+      quickQrPhone.value = (match.appointment.patientPhone ?? '').trim();
+      const hasValidPhone = /^0[0-9]{9}$/.test(quickQrPhone.value);
+      quickQrReview.value = {
+        mode: match.exactMatch && hasValidPhone ? 'ready-confirm' : 'soft-guest-confirm',
+        identity: data.identity,
+        maskedCitizenId: masked,
+        existingPatient: null,
+        matchedAppointment: match.appointment,
+        candidateAppointments: [],
+        debt: null,
+        debtCheckFailed: false
+      };
+    } else if (match.kind === 'ambiguous-appointments') {
+      quickQrReview.value = {
+        mode: 'ambiguous',
+        identity: data.identity,
+        maskedCitizenId: masked,
+        existingPatient: null,
+        matchedAppointment: null,
+        candidateAppointments: match.appointments,
+        debt: null,
+        debtCheckFailed: false
+      };
+    } else {
+      quickQrReview.value = {
+        mode: 'no-appointment',
+        identity: data.identity,
+        maskedCitizenId: masked,
+        existingPatient: null,
+        matchedAppointment: null,
+        candidateAppointments: [],
+        debt: null,
+        debtCheckFailed: false
+      };
+    }
+
+    quickQrDialog.value?.showModal();
+  } catch (err: any) {
+    clearQuickQrMemory();
+    const message = axios.isAxiosError(err)
+      ? err.response?.data?.message || 'Không thể tự động tiếp đón từ CCCD vừa quét. Vui lòng thử lại hoặc đối chiếu thủ công.'
+      : 'Không thể tự động tiếp đón từ CCCD vừa quét. Vui lòng thử lại hoặc đối chiếu thủ công.';
+    showError(message);
+  } finally {
+    if (seq === quickQrSequence) {
+      qrCheckInBusy.value = false;
+    }
+  }
+}
+
+async function confirmPrintOpenQuickQrTicket() {
+  const existing = quickQrReview.value?.existingTicket;
+  if (!existing || qrCheckInBusy.value) return;
+  quickCheckInAlreadyOpen.value = true;
+  quickCheckInTicket.value = existing;
+  clearQuickQrMemory();
+  quickQrDialog.value?.close();
+  await printQueueTicket(existing);
+}
+
+async function confirmQuickQrDialogCheckIn() {
+  const review = quickQrReview.value;
+  if (!review || qrCheckInBusy.value) return;
+  quickQrError.value = '';
+  qrCheckInBusy.value = true;
+  try {
+    let createdEntry: QueueEntryResponse | null = null;
+    if (review.existingPatient) {
+      createdEntry = await executeQuickCheckIn(
+        review.existingPatient.patientId,
+        review.matchedAppointment?.appointmentId ?? null,
+        review.identity.citizenId,
+        review.existingPatient.phone,
+        null
+      );
+    } else if (review.matchedAppointment) {
+      const phone = quickQrPhone.value.trim();
+      if (!/^0[0-9]{9}$/.test(phone)) {
+        quickQrError.value = 'Vui lòng nhập số điện thoại 10 số bắt đầu bằng 0 trước khi cấp số.';
+        return;
+      }
+      createdEntry = await executeQuickCheckIn(
+        0,
+        review.matchedAppointment.appointmentId,
+        review.identity.citizenId,
+        phone,
+        review.identity,
+        review.matchedAppointment
+      );
+    }
+    clearQuickQrMemory();
+    quickQrDialog.value?.close();
+    if (createdEntry) {
+      await printQueueTicket(createdEntry);
+    }
+  } catch (err: any) {
+    quickQrError.value = axios.isAxiosError(err)
+      ? err.response?.data?.message || 'Không thể check-in từ thông tin đối chiếu. Vui lòng kiểm tra lại.'
+      : 'Không thể check-in từ thông tin đối chiếu.';
+  } finally {
+    qrCheckInBusy.value = false;
+  }
+}
+
+function openBookingModalWithIdentity(identity: ScannedIdentity) {
+  resetForm();
+  isBookingModalOpen.value = true;
+  void loadSchedule();
+  lastScannedIdentity.value = identity;
+  form.value.fullName = identity.fullName;
+  form.value.dateOfBirth = identity.dateOfBirth;
+  form.value.gender = identity.gender;
+  form.value.cccd = identity.citizenId;
+  form.value.documentType = 'citizenId';
+  form.value.nationalityCode = '';
+  form.value.address = identity.address;
+  void checkExistingPatient();
+}
+
+function openBookingFromQuickQr() {
+  const review = quickQrReview.value;
+  if (!review) return;
+  const scanned = review.identity;
+  clearQuickQrMemory();
+  quickQrDialog.value?.close();
+  openBookingModalWithIdentity(scanned);
+}
+
+// Xử lý khi quét thẻ CCCD thành công: điều hướng theo ngữ cảnh nút gọi
 async function handleCccdScanned(data: { raw: string; identity: ScannedIdentity }) {
   isCameraOpen.value = false;
+  if (cameraScanMode.value === 'quickCheckIn') {
+    await handleQuickQrCheckInScan(data);
+    return;
+  }
   modalError.value = '';
   if (isUnderFourteen(data.identity.dateOfBirth)) {
     modalError.value = 'Trẻ dưới 14 tuổi không dùng CCCD riêng. Vui lòng nhập thông tin người giám hộ.';
@@ -1239,6 +1907,16 @@ onMounted(() => {
   syncTabFromQuery(route?.query?.tab);
   loadDesk(1);
 });
+
+onBeforeUnmount(() => {
+  disposed = true;
+  quickQrSequence++;
+  isCameraOpen.value = false;
+  finishQueueTicketPrint();
+  clearQuickQrMemory();
+  lastScannedIdentity.value = null;
+  form.value.cccd = '';
+});
 </script>
 
 <style scoped>
@@ -1260,18 +1938,19 @@ onMounted(() => {
   justify-content: space-between;
   background: linear-gradient(135deg, #102e56 0%, #1a4275 100%);
   color: #ffffff;
-  padding: 1.5rem 2rem;
+  padding: 1.25rem 1.6rem;
   border-radius: 14px;
   box-shadow: 0 4px 16px rgba(16, 46, 86, 0.15);
-  gap: 1.5rem;
+  gap: 1rem 1.25rem;
   flex-wrap: wrap;
 }
 
 .header-icon-box {
-  font-size: 2.5rem;
+  font-size: 2.35rem;
   background: rgba(255, 255, 255, 0.12);
-  width: 60px;
-  height: 60px;
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1279,14 +1958,35 @@ onMounted(() => {
 }
 
 .header-titles {
-  flex: 1;
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.header-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin: 0 0 0.35rem;
 }
 
 .header-titles h1 {
   font-size: 1.45rem;
   font-weight: 700;
   color: #ffffff;
-  margin: 0 0 0.35rem;
+  margin: 0;
+}
+
+.header-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
 }
 
 .header-titles .subtitle {
@@ -1298,7 +1998,9 @@ onMounted(() => {
 
 .header-actions {
   display: flex;
-  gap: 0.75rem;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: 0.65rem;
   align-items: center;
 }
 
@@ -1307,8 +2009,9 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   gap: 0.45rem;
-  padding: 0.55rem 1.1rem;
+  padding: 0.55rem 1.05rem;
   font-size: 0.9rem;
   font-weight: 600;
   border-radius: 8px;
@@ -1509,58 +2212,6 @@ onMounted(() => {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
   padding: 1.5rem;
   min-width: 0;
-}
-
-.section-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-bottom: 1px solid #f1f5f9;
-  padding-bottom: 1rem;
-  margin-bottom: 1.25rem;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
-.section-title-wrap {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.section-icon {
-  font-size: 1.6rem;
-}
-
-.section-header h2 {
-  font-size: 1.15rem;
-  font-weight: 700;
-  color: #0f172a;
-  margin: 0;
-}
-
-.section-desc {
-  font-size: 0.85rem;
-  color: #64748b;
-  margin: 0.15rem 0 0;
-}
-
-.badge-count {
-  display: inline-block;
-  padding: 0.35rem 0.85rem;
-  border-radius: 9999px;
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-
-.badge-warning {
-  background: #fef3c7;
-  color: #b45309;
-}
-
-.badge-neutral {
-  background: #f1f5f9;
-  color: #64748b;
 }
 
 /* Danh sách yêu cầu */
@@ -1793,11 +2444,10 @@ onMounted(() => {
 
 /* Lịch khám đã chốt */
 .filters-card {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.9rem 1.1rem;
+  display: grid;
+  grid-template-columns: auto minmax(200px, 1fr) auto;
+  align-items: end;
+  gap: 0.85rem 1rem;
   padding: 0.95rem 1.1rem;
   margin-bottom: 1.25rem;
   background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
@@ -1813,9 +2463,172 @@ onMounted(() => {
   min-width: 0;
 }
 
-.filter-group--status {
-  flex: 1 1 210px;
-  max-width: 280px;
+.filter-group--search {
+  min-width: 0;
+  max-width: none;
+}
+
+.search-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-input-wrap input {
+  width: 100%;
+  padding-right: 2.2rem;
+}
+
+.search-clear-btn {
+  position: absolute;
+  right: 0.45rem;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 50%;
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.search-clear-btn:hover {
+  background: #cbd5e1;
+  color: #0f172a;
+}
+
+.quick-ticket-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.85rem 1.25rem;
+  padding: 0.95rem 1.2rem;
+  background: linear-gradient(135deg, #ecfdf5 0%, #f0f9ff 100%);
+  border: 1px solid #86efac;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(15, 45, 89, 0.06);
+}
+
+.quick-ticket-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.quick-ticket-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  color: #0f172a;
+}
+
+.quick-ticket-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #ffffff;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.quick-ticket-sub {
+  margin: 0;
+  font-size: 0.86rem;
+  color: #334155;
+}
+
+.quick-ticket-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.quick-qr-dialog {
+  width: min(580px, calc(100% - 1.25rem));
+}
+
+.quick-qr-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  margin-top: 0.85rem;
+}
+
+.quick-qr-citizen-card {
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.quick-qr-match-box {
+  padding: 0.75rem 0.95rem;
+  border-radius: 9px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.88rem;
+  color: #1e3a8a;
+}
+
+.quick-qr-debt-box {
+  padding: 0.75rem 0.95rem;
+  border-radius: 9px;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.88rem;
+  color: #92400e;
+}
+
+.quick-qr-clean-box {
+  padding: 0.75rem 0.95rem;
+  border-radius: 9px;
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.88rem;
+  color: #166534;
+}
+
+.quick-qr-hint {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #475569;
+  line-height: 1.45;
+}
+
+.quick-qr-candidates {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.quick-qr-candidate-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid #dbe5ed;
+  border-radius: 8px;
+  background: #f8fafc;
 }
 
 .filter-group label {
@@ -1829,12 +2642,13 @@ onMounted(() => {
 .date-filter-controls {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 0.4rem;
+  flex-wrap: nowrap;
+  gap: 0.35rem;
 }
 
 .filter-group input,
 .filter-group select {
+  box-sizing: border-box;
   height: 40px;
   padding: 0 0.75rem;
   border: 1px solid #cbd5e1;
@@ -1846,6 +2660,11 @@ onMounted(() => {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+.date-filter-controls input[type="date"] {
+  width: 142px;
+  min-width: 132px;
+}
+
 .filter-group input:focus,
 .filter-group select:focus {
   outline: none;
@@ -1855,6 +2674,7 @@ onMounted(() => {
 
 .date-step-btn,
 .date-today-chip {
+  box-sizing: border-box;
   height: 40px;
   display: inline-flex;
   align-items: center;
@@ -1871,11 +2691,13 @@ onMounted(() => {
 
 .date-step-btn {
   width: 38px;
+  flex-shrink: 0;
   padding: 0;
 }
 
 .date-today-chip {
   padding: 0 0.8rem;
+  flex-shrink: 0;
   white-space: nowrap;
 }
 
@@ -1901,26 +2723,47 @@ onMounted(() => {
 .filters-actions {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
-  margin-left: auto;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-left: 0;
 }
 
 .btn-filter-reset,
 .btn-filter-submit {
   height: 40px;
+  padding: 0 0.95rem;
   white-space: nowrap;
 }
 
+@media (max-width: 960px) {
+  .filters-card {
+    grid-template-columns: 1fr auto;
+  }
+
+  .filter-group--date {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 768px) {
+  .filters-card {
+    grid-template-columns: 1fr;
+  }
+
   .filter-group--date,
-  .filter-group--status,
+  .filter-group--search,
   .filters-actions {
     width: 100%;
     max-width: none;
     margin-left: 0;
   }
 
+  .date-filter-controls {
+    flex-wrap: wrap;
+  }
+
   .date-filter-controls input[type="date"] {
+    width: auto;
     flex: 1 1 150px;
   }
 
@@ -1945,15 +2788,17 @@ onMounted(() => {
   background: #f8fafc;
   color: #475569;
   font-weight: 600;
-  padding: 0.75rem 1rem;
+  padding: 0.72rem 0.85rem;
   text-align: left;
+  white-space: nowrap;
   border-bottom: 1px solid #e2e8f0;
 }
 
 .confirmed-table td {
-  padding: 0.75rem 1rem;
+  padding: 0.72rem 0.85rem;
   border-bottom: 1px solid #f1f5f9;
   color: #1e293b;
+  vertical-align: middle;
 }
 
 .confirmed-table tr:hover td {
@@ -1961,6 +2806,18 @@ onMounted(() => {
 }
 
 .cell-time {
+  white-space: nowrap;
+  width: 1%;
+}
+
+.cell-notes {
+  min-width: 150px;
+  max-width: 280px;
+  overflow-wrap: anywhere;
+}
+
+.col-actions {
+  width: 1%;
   white-space: nowrap;
 }
 
@@ -1973,10 +2830,7 @@ onMounted(() => {
   font-weight: 700;
   padding: 0.15rem 0.45rem;
   border-radius: 4px;
-}
-
-.patient-cell-name {
-  font-weight: 600;
+  white-space: nowrap;
 }
 
 .patient-cell-name {
@@ -1997,6 +2851,7 @@ onMounted(() => {
   border-radius: 999px;
   font-size: 0.72rem;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .cell-child-badge {
@@ -2026,6 +2881,7 @@ onMounted(() => {
   border-radius: 9999px;
   font-size: 0.76rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .status--scheduled {
@@ -2049,14 +2905,24 @@ onMounted(() => {
 }
 
 .action-buttons {
-  display: flex;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
   gap: 0.4rem;
+  white-space: nowrap;
 }
 
 .action-btn {
-  padding: 0.35rem 0.65rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0 0.72rem;
   font-size: 0.8rem;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
   border-radius: 6px;
   border: 1px solid transparent;
   cursor: pointer;
@@ -2073,8 +2939,6 @@ onMounted(() => {
 }
 
 .action-btn--checkin {
-  display: inline-flex;
-  align-items: center;
   background: #ecfdf5;
   color: #15803d;
   border-color: #86efac;
@@ -2096,6 +2960,7 @@ onMounted(() => {
   border-radius: 999px;
   font-size: 0.72rem;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .source-badge--online {
@@ -2788,6 +3653,135 @@ onMounted(() => {
   .appointments-tab-btn,
   .request-card {
     transition: none;
+  }
+}
+</style>
+
+<style>
+.queue-ticket-print-root {
+  display: none;
+}
+
+.queue-ticket-slip {
+  width: 72mm;
+  margin: 0 auto;
+  padding: 4mm;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 10pt;
+  line-height: 1.4;
+}
+
+.queue-ticket-slip-header {
+  text-align: center;
+  border-bottom: 1px dashed #64748b;
+  padding-bottom: 3mm;
+  margin-bottom: 3mm;
+}
+
+.queue-ticket-slip-clinic {
+  display: block;
+  font-size: 10.5pt;
+  font-weight: 700;
+}
+
+.queue-ticket-slip-title {
+  display: block;
+  margin-top: 1mm;
+  font-size: 9.5pt;
+  font-weight: 600;
+}
+
+.queue-ticket-slip-number-wrap {
+  text-align: center;
+  padding: 3mm 2mm;
+  border: 1px solid #0f172a;
+  border-radius: 2mm;
+  margin-bottom: 3mm;
+}
+
+.queue-ticket-slip-label {
+  display: block;
+  font-size: 8.5pt;
+  letter-spacing: 0.06em;
+  font-weight: 700;
+}
+
+.queue-ticket-slip-number {
+  display: block;
+  font-size: 28pt;
+  line-height: 1.1;
+  font-weight: 800;
+  margin: 1mm 0;
+}
+
+.queue-ticket-slip-kind {
+  display: block;
+  font-size: 8.5pt;
+}
+
+.queue-ticket-slip-meta {
+  display: grid;
+  gap: 1.5mm;
+  font-size: 9pt;
+  margin-bottom: 3mm;
+}
+
+.queue-ticket-slip-meta div {
+  display: flex;
+  justify-content: space-between;
+  gap: 2mm;
+}
+
+.queue-ticket-slip-note {
+  margin: 0 0 3mm;
+  padding: 2mm;
+  border: 1px dashed #64748b;
+  font-size: 8.5pt;
+}
+
+.queue-ticket-slip-footer {
+  border-top: 1px dashed #64748b;
+  padding-top: 2.5mm;
+  text-align: center;
+  font-size: 8.5pt;
+}
+
+.queue-ticket-slip-footer p {
+  margin: 0;
+}
+
+@page queue-ticket-page {
+  size: 80mm auto;
+  margin: 4mm;
+}
+
+@media print {
+  .queue-ticket-print-root {
+    display: none !important;
+  }
+  body.queue-ticket-printing > *:not(.queue-ticket-print-root) {
+    display: none !important;
+  }
+  body.queue-ticket-printing > .queue-ticket-print-root {
+    display: block !important;
+    position: static;
+    padding: 0;
+    background: #ffffff;
+  }
+  body.queue-ticket-printing .queue-ticket-slip {
+    page: queue-ticket-page;
+    width: 100%;
+    max-width: 72mm;
+    padding: 0;
+    margin: 0;
+  }
+  body.queue-ticket-printing {
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    background: #ffffff;
   }
 }
 </style>

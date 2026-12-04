@@ -3,11 +3,16 @@ using Dental.Domain.Enums;
 
 namespace Dental.Application.Interfaces;
 
+public sealed record OvernightVisit(int QueueEntryId, int VisitId, string PatientName, DateOnly QueueDate);
+public sealed record UnfinishedDentistVisit(int VisitId, int PatientId, string PatientName, int? QueueEntryId,
+    DateOnly? QueueDate, int? QueueNumber, QueueStatus? QueueStatus, DateTime? StartedAt);
 public interface IQueueRepository
 {
+    Task<List<UnfinishedDentistVisit>> GetUnfinishedVisitsAsync(int dentistId, CancellationToken ct);
     Task<IReadOnlyList<Dental.Application.Features.Queue.DTOs.QueueDentistLocation>> GetDentistLocationsAsync(
         IReadOnlyCollection<int> dentistIds, CancellationToken ct = default);
     Task<IReadOnlyList<QueueEntry>> GetExpiredUnstartedAsync(DateOnly lastExpiredDate, CancellationToken ct = default);
+    Task<List<OvernightVisit>> GetOvernightVisitsAsync(int dentistId, DateOnly today, CancellationToken ct);
     Task AddAsync(QueueEntry entry, CancellationToken ct = default);
     Task<QueueEntry?> GetByIdAsync(int queueEntryId, CancellationToken ct = default);
     Task<int> GetNextQueueNumberAsync(DateOnly date, CancellationToken ct = default);

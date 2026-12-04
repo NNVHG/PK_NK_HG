@@ -293,9 +293,14 @@
                   <label class="app-label" for="guest-full-name">Họ và tên <span class="app-label-required">*</span></label>
                   <input id="guest-full-name" v-model.trim="guestFullName" class="app-input" maxlength="100" placeholder="Họ tên theo CCCD" />
                 </div>
-                <div class="app-form-group">
-                  <label class="app-label" for="guest-dob">Ngày sinh <span class="app-label-required">*</span></label>
-                  <input id="guest-dob" v-model="guestDateOfBirth" type="date" class="app-input" :max="todayLocal()" />
+                <div class="app-form-group guest-personal-wide">
+                  <span class="app-label">Ngày sinh <span class="app-label-required">*</span></span>
+                  <VietnameseDateOfBirthInput
+                    v-model="guestDateOfBirth"
+                    :max="todayLocal()"
+                    id-prefix="guest-dob"
+                    required
+                  />
                 </div>
                 <div class="app-form-group">
                   <label class="app-label" for="guest-gender">Giới tính <span class="app-label-required">*</span></label>
@@ -305,7 +310,7 @@
                     <option value="Other">Khác</option>
                   </select>
                 </div>
-                <div class="app-form-group guest-personal-wide">
+                <div class="app-form-group">
                   <label class="app-label" for="guest-address">Địa chỉ cư trú (không bắt buộc)</label>
                   <input id="guest-address" v-model.trim="guestAddress" class="app-input" maxlength="200" placeholder="Tự điền nếu quét QR CCCD" />
                 </div>
@@ -351,11 +356,16 @@
                     <label class="app-label" for="guest-child-name">Họ và tên trẻ <span class="app-label-required">*</span></label>
                     <input id="guest-child-name" v-model.trim="guestFullName" class="app-input" maxlength="100" />
                   </div>
-                  <div class="app-form-group">
-                    <label class="app-label" for="guest-child-dob">Ngày sinh <span class="app-label-required">*</span></label>
-                    <input id="guest-child-dob" v-model="guestDateOfBirth" type="date" class="app-input" :max="todayLocal()" />
+                  <div class="app-form-group guest-personal-wide">
+                    <span class="app-label">Ngày sinh <span class="app-label-required">*</span></span>
+                    <VietnameseDateOfBirthInput
+                      v-model="guestDateOfBirth"
+                      :max="todayLocal()"
+                      id-prefix="guest-child-dob"
+                      required
+                    />
                   </div>
-                  <div class="app-form-group">
+                  <div class="app-form-group guest-personal-wide">
                     <label class="app-label" for="guest-child-gender">Giới tính <span class="app-label-required">*</span></label>
                     <select id="guest-child-gender" v-model="guestGender" class="app-select">
                       <option value="Male">Nam</option>
@@ -790,6 +800,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import axios from 'axios';
 import { useAuthStore } from '@/stores/auth';
 import CameraCccdScanner from '@/components/CameraCccdScanner.vue';
+import VietnameseDateOfBirthInput from '@/components/VietnameseDateOfBirthInput.vue';
 import { decodeCitizenQr, qrPatientIntakeService, type ScannedIdentity } from '@/services/qrPatientIntake';
 import { validateCheckIn, checkInProblem, type CheckInErrors } from '@/services/checkInForm';
 import { appointmentsService, type AppointmentResponse } from '@/services/appointments';

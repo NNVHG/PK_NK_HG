@@ -7,6 +7,7 @@ using Dental.Application.Features.Queue.DTOs;
 using Dental.Application.Features.Queue.Services;
 using Dental.Application.Features.Queue.Validators;
 using Dental.Application.Interfaces;
+using Dental.Domain.Constants;
 using FluentValidation.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -46,6 +47,40 @@ public sealed class QueueController : ControllerBase
         _statusValidator = statusValidator;
         _callNextValidator = callNextValidator;
         _cancelWaitingValidator = cancelWaitingValidator;
+    }
+
+    [HttpGet("my-unfinished-visits")]
+    [Authorize(Roles = RoleCodes.Dentist, Policy = AppPolicies.QueueView)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> MyUnfinishedVisits(CancellationToken ct)
+        => _currentUser.UserId is int dentistId && _currentUser.RoleCode == RoleCodes.Dentist
+            ? Ok(await _queueService.GetUnfinishedVisitsAsync(dentistId, ct)) : Forbid();
+
+    [HttpGet("overnight-in-progress")]
+    [Authorize(Roles = RoleCodes.Dentist, Policy = AppPolicies.QueueView)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> Overnight(CancellationToken ct)
+        => _currentUser.UserId is int dentistId
+            ? Ok(await _queueService.GetOvernightVisitsAsync(dentistId, ct)) : Unauthorized();
+
+    [HttpPost("{id:int}/overnight-continue")]
+    [Authorize(Roles = RoleCodes.Dentist, Policy = AppPolicies.QueueStatusUpdate)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> ContinueOvernight(int id, CancellationToken ct)
+        => ResolveOvernight(id, false, ct);
+
+    [HttpPost("{id:int}/overnight-cancel")]
+    [Authorize(Roles = RoleCodes.Dentist, Policy = AppPolicies.QueueStatusUpdate)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> CancelOvernight(int id, CancellationToken ct)
+        => ResolveOvernight(id, true, ct);
+
+    private async Task<IActionResult> ResolveOvernight(int id, bool cancel, CancellationToken ct)
+    {
+        if (_currentUser.UserId is not int dentistId) return Unauthorized();
+        var result = await _queueService.ResolveOvernightAsync(id, dentistId, cancel,
+            HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
+        return result.IsFailure ? Failure(result.Error) : Ok(result.Value);
     }
 
     [HttpPost("check-in")]

@@ -251,13 +251,21 @@
             <div class="care-links-grid">
               <RouterLink
                 class="care-tile"
-                :to="{ name: 'management-patient-detail', params: { id: selected.patientId }, query: { tab: 'images', visitId: visit.visitId } }"
+                :to="{
+                  name: 'management-patient-detail',
+                  params: { id: selected.patientId },
+                  query: { tab: 'images', visitId: visit.visitId, returnTo: 'pre-exam', queueEntryId: selected.queueEntryId }
+                }"
               >
                 📷 Ảnh hồ sơ / X-quang
               </RouterLink>
               <RouterLink
                 class="care-tile"
-                :to="{ name: 'management-patient-detail', params: { id: selected.patientId }, query: { visitId: visit.visitId } }"
+                :to="{
+                  name: 'management-patient-detail',
+                  params: { id: selected.patientId },
+                  query: { visitId: visit.visitId, returnTo: 'pre-exam', queueEntryId: selected.queueEntryId }
+                }"
               >
                 👤 Hồ sơ bệnh nhân
               </RouterLink>
@@ -275,7 +283,7 @@
 <script setup lang="ts">
 import axios from 'axios';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import SafetyAlertBanner from '@/components/SafetyAlertBanner.vue';
 import { useAuthStore } from '@/stores/auth';
 import { queueService, type QueueEntryResponse } from '@/services/queue';
@@ -309,6 +317,7 @@ interface MedicalHistoryFormItem {
 }
 
 const route = useRoute();
+const router = typeof useRouter === 'function' ? useRouter() : null;
 const auth = useAuthStore();
 
 const selected = ref<QueueEntryResponse | null>(null);
@@ -589,6 +598,15 @@ async function selectCandidate(entry: QueueEntryResponse) {
   successMessage.value = '';
   resetVitalForm();
   await loadEntryDetails(entry);
+  if (router?.replace && entry.queueEntryId && entry.visitId) {
+    const qEntry = queryId(route.query.queueEntryId);
+    const qVisit = queryId(route.query.visitId);
+    if (qEntry !== entry.queueEntryId || qVisit !== entry.visitId) {
+      await router.replace({
+        query: { queueEntryId: String(entry.queueEntryId), visitId: String(entry.visitId) }
+      }).catch(() => undefined);
+    }
+  }
 }
 
 async function reloadAll() {
@@ -597,9 +615,12 @@ async function reloadAll() {
 }
 
 async function openInitialContext() {
-  const ticket = ++loadVersion;
   const entryId = queryId(route.query.queueEntryId);
   const visitId = queryId(route.query.visitId);
+  if (entryId && visitId && selected.value?.queueEntryId === entryId && visit.value?.visitId === visitId) {
+    return;
+  }
+  const ticket = ++loadVersion;
   visitError.value = '';
   actionError.value = '';
   successMessage.value = '';

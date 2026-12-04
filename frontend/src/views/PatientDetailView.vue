@@ -1,6 +1,6 @@
 <template>
   <main class="detail-page">
-    <div class="back-row"><router-link :to="{ name: authStore.role === 'PATIENT' ? 'patient-portal-my-record' : 'management-patients' }">{{ authStore.role === 'PATIENT' ? '← Hồ sơ của tôi' : '← Danh sách bệnh nhân' }}</router-link></div>
+    <div class="back-row"><router-link :to="backLinkLocation">{{ backLinkLabel }}</router-link></div>
     <section v-if="loadingPatient" class="panel state-panel" role="status">Đang tải hồ sơ bệnh nhân...</section>
     <section v-else-if="pageError" class="panel state-panel" role="alert">
       <h1>{{ notFound ? 'Không tìm thấy bệnh nhân' : 'Không tải được hồ sơ' }}</h1>
@@ -359,11 +359,52 @@ const router = useRouter();
 const authStore = useAuthStore();
 const portalPrefix = computed(() => authStore.role === 'PATIENT' ? '/patient' : '/management');
 const patientId = Number(route.params.id);
+function positiveIntQuery(value: unknown): string | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) return null;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= 2147483647 ? String(parsed) : null;
+}
+
+const returnPreExamContext = computed(() => {
+  const returnTo = Array.isArray(route.query?.returnTo) ? route.query.returnTo[0] : route.query?.returnTo;
+  if (returnTo !== 'pre-exam' || !['ADMIN', 'ASSISTANT'].includes(authStore.role)) return null;
+  const queueEntryId = positiveIntQuery(route.query?.queueEntryId);
+  const visitId = positiveIntQuery(route.query?.visitId);
+  return { queueEntryId, visitId };
+});
+
+const backLinkLocation = computed(() => {
+  if (returnPreExamContext.value) {
+    const query: Record<string, string> = {};
+    if (returnPreExamContext.value.queueEntryId && returnPreExamContext.value.visitId) {
+      query.queueEntryId = returnPreExamContext.value.queueEntryId;
+      query.visitId = returnPreExamContext.value.visitId;
+    }
+    return Object.keys(query).length
+      ? { name: 'management-assistant-vitals', query }
+      : { name: 'management-assistant-vitals' };
+  }
+  return { name: authStore.role === 'PATIENT' ? 'patient-portal-my-record' : 'management-patients' };
+});
+
+const backLinkLabel = computed(() => {
+  if (returnPreExamContext.value) return '← Quay lại Đo sinh hiệu & Tiền khám';
+  return authStore.role === 'PATIENT' ? '← Hồ sơ của tôi' : '← Danh sách bệnh nhân';
+});
+
 const timelineVisitNavQuery = computed(() => {
   const id = patient.value?.patientId ?? patientId;
-  return Number.isSafeInteger(id) && id > 0 && id <= 2147483647
-    ? { returnTo: 'timeline', patientId: String(id) }
-    : undefined;
+  if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647) return undefined;
+  const query: Record<string, string> = { returnTo: 'timeline', patientId: String(id) };
+  if (returnPreExamContext.value) {
+    query.from = 'pre-exam';
+    if (returnPreExamContext.value.queueEntryId && returnPreExamContext.value.visitId) {
+      query.preQueueEntryId = returnPreExamContext.value.queueEntryId;
+      query.preVisitId = returnPreExamContext.value.visitId;
+    }
+  }
+  return query;
 });
 const hasVisitLink = computed(() => route.query.visitId !== undefined);
 const linkedVisitId = computed(() => {

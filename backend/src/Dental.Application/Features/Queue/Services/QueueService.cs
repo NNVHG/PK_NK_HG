@@ -971,6 +971,44 @@ public sealed class QueueService
         catch (ConcurrentOperationException) { return Result<QueueEntryResponse>.Failure(Error.QueueConcurrent); }
     }
 
+    public Task<List<UnfinishedDentistVisit>> GetUnfinishedVisitsAsync(int dentistId, CancellationToken ct)
+        => _queueRepository.GetUnfinishedVisitsAsync(dentistId, ct);
+
+    public Task<List<OvernightVisit>> GetOvernightVisitsAsync(int dentistId, CancellationToken ct)
+        => _queueRepository.GetOvernightVisitsAsync(dentistId, _vietnamClock.Today, ct);
+
+    public async Task<Result<QueueEntryResponse>> ResolveOvernightAsync(int id, int dentistId, bool cancel,
+        string? ipAddress, CancellationToken ct)
+    {
+        try
+        {
+            return await _unitOfWork.ExecuteSerializableTransactionAsync(async tx =>
+            {
+                var entry = await _queueRepository.GetByIdAsync(id, tx);
+                if (entry?.Visit is null || entry.Visit.DentistId != dentistId || entry.DentistId != dentistId)
+                    return Result<QueueEntryResponse>.Failure(Error.QueueEntryNotFound);
+                var today = _vietnamClock.Today;
+                if (entry.QueueDate >= today || entry.Status != QueueStatus.InConsultation ||
+                    entry.Visit.Status != VisitStatuses.InProgress || entry.Visit.IsLocked)
+                    return Result<QueueEntryResponse>.Failure(Error.QueueConcurrent);
+                if (cancel)
+                    return await FinishCoreAsync(id, dentistId, RoleCodes.Dentist,
+                        new UpdateQueueStatusRequest((int)QueueStatus.Cancelled, Reason: "Nha sĩ chọn hủy ca khám qua ngày"),
+                        ipAddress, tx);
+
+                var previousDate = entry.QueueDate;
+                var previousNumber = entry.QueueNumber;
+                entry.QueueNumber = await _queueRepository.GetNextQueueNumberAsync(today, tx);
+                entry.QueueDate = today;
+                entry.UpdatedAt = _vietnamClock.UtcNow;
+                await _unitOfWork.SaveChangesAsync(tx);
+                await _auditLogger.LogRequiredAsync("OvernightContinueVisit", "QueueEntry", id, dentistId,
+                    JsonSerializer.Serialize(new { previousDate, previousNumber, entry.QueueDate, entry.QueueNumber }), ipAddress, tx);
+                return Result<QueueEntryResponse>.Success(await ToResponseAsync(entry, tx));
+            }, ct);
+        }
+        catch (ConcurrentOperationException) { return Result<QueueEntryResponse>.Failure(Error.QueueConcurrent); }
+    }
     public async Task<Result<QueueEntryResponse>> UpdateQueueStatusAsync(
         int queueEntryId,
         int actorUserId,

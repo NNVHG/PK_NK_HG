@@ -109,9 +109,24 @@
 
     <p v-if="loading" class="notice notice-loading" role="status">Đang tải hàng đợi…</p>
     <p v-if="actionMsg" class="notice notice-success" role="status">{{ actionMsg }}</p>
+    <section v-if="authStore.role === 'DENTIST' && (unfinished.length || unfinishedError)" aria-labelledby="unfinished-title">
+      <h2 id="unfinished-title">Ca khám dở dang của tôi ({{ unfinished.length }})</h2>
+      <p v-if="unfinishedError" role="alert">{{ unfinishedError }}</p>
+      <ol class="entries">
+        <li v-for="v in unfinished" :key="v.visitId" class="queue-entry">
+          <strong>{{ v.patientName }} · Lần khám #{{ v.visitId }}</strong>
+          <p>{{ v.queueDate?.split('-').reverse().join('/') || 'Chưa có ngày xếp hàng' }} ·
+            {{ v.queueNumber ? numberLabel(v.queueNumber) : 'Chưa có số chờ' }} ·
+            {{ v.queueStatus === 8 ? 'Tạm dừng' : v.queueStatus === 5 ? 'Đang chụp ảnh' : 'Chưa kết thúc khám' }}</p>
+          <RouterLink v-if="v.queueEntryId && v.queueDate === todayVN() && v.queueStatus === 2"
+            :to="{name:'management-clinical-diagnosis',query:{queueEntryId:v.queueEntryId,visitId:v.visitId}}">Mở ca khám</RouterLink>
+          <RouterLink v-else :to="{path:'/management/patients/'+v.patientId,query:{tab:'timeline',visitId:v.visitId}}">Xem hồ sơ bệnh nhân</RouterLink>
+        </li>
+      </ol>
+    </section>
     <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
     <p v-if="dentistError" class="notice notice-error" role="alert">{{ dentistError }}</p>
-    <p v-if="needsReview" class="notice notice-warning" role="alert">Tải lại hàng đợi thành công và đối chiếu trạng thái trước khi thao tác tiếp.</p>
+    <p v-if="needsReview" class="notice notice-warning" role="alert">Hãy tải lại hàng đợi để đối chiếu trạng thái trước khi thao tác tiếp.</p>
 
     <div v-if="!loading && !error" class="queue-summary" role="status">
       <div class="summary-stat">
@@ -447,7 +462,49 @@ async function loadDentists() {
   catch { if (ticket === dentistVersion) { callDentistId.value = 0; dentistError.value = 'Không thể tải nha sĩ hoạt động. Tải lại trước khi gọi ca.'; } }
   finally { if (ticket === dentistVersion) dentistsLoading.value = false; }
 }
+const unfinished = ref<Awaited<ReturnType<typeof queueService.getMyUnfinishedVisits>>>([]);
+const unfinishedError = ref('');
+let unfinishedVersion = 0;
+function todayVN() {
+  return new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Ho_Chi_Minh', dateStyle:'short'}).format(new Date());
+}
+async function loadUnfinished() {
+  if (authStore.role !== 'DENTIST') return;
+  const request = ++unfinishedVersion;
+  try {
+    const list = await queueService.getMyUnfinishedVisits();
+    if (request === unfinishedVersion) { unfinished.value = list; unfinishedError.value = ''; }
+  } catch (error) {
+    if (request !== unfinishedVersion) return;
+    const httpStatus = (error as { response?: { status?: number } })?.response?.status;
+    if (httpStatus !== 404 && httpStatus !== 405) {
+      unfinishedError.value = 'Không tải được ca dở dang. Vui lòng tải lại hàng đợi.';
+      return;
+    }
+    // Chỉ dùng API cũ khi máy chủ chưa có endpoint mới.
+    try {
+      const dentistId = authStore.user?.userId;
+      if (!dentistId) throw new Error('Dentist identity missing');
+      const active = await queueService.getToday(1, 2, dentistId);
+      if (request !== unfinishedVersion) return;
+      unfinished.value = active.items.filter(row => row.visitId).map(row => ({
+        visitId: row.visitId!,
+        patientId: row.patientId,
+        patientName: row.patientName,
+        queueEntryId: row.queueEntryId,
+        queueDate: row.queueDate,
+        queueNumber: row.queueNumber,
+        queueStatus: row.status,
+        startedAt: null
+      }));
+      unfinishedError.value = 'Danh sách dự phòng chỉ gồm ca đang khám hôm nay. Khởi động lại API để tải đủ ca dở dang.';
+    } catch {
+      if (request === unfinishedVersion) unfinishedError.value = 'Không tải được ca dở dang. Tải lại hàng đợi hoặc khởi động lại API.';
+    }
+  }
+}
 async function load(targetPage = 1) {
+  void loadUnfinished();
   if (cancelling.value || routingImaging.value || changingAbsence.value || pausing.value || resuming.value || transferring.value) return;
   if (!Number.isInteger(targetPage) || targetPage < 1 || targetPage > 1_000_000 || ![0, 1, 2, 3, 4, 5, 6, 7, 8].includes(status.value)) return;
   closeCancellation();
@@ -510,6 +567,15 @@ async function handleCallNext() {
   } catch (err: unknown) {
     if (ticket !== life) return;
     const anyErr = err as { response?: { data?: { message?: string } } };
+    if (authStore.role === 'DENTIST' && (err as {response?:{data?:{code?:string}}}).response?.data?.code === 'CHK_009') {
+      await loadUnfinished();
+      if (ticket === life) {
+        error.value = '';
+        actionMsg.value = 'Còn ca khám đang mở. Chọn ca bên dưới để tiếp tục thay vì gọi lượt mới.';
+        await load(page.value);
+      }
+      return;
+    }
     error.value = anyErr?.response?.data?.message || 'Không thể gọi ca tiếp theo.';
     needsReview.value = true;
   } finally {
@@ -716,12 +782,15 @@ async function handleAbsence() {
 function numberLabel(value: number) { return `A-${String(value).padStart(3, '0')}`; }
 
 onMounted(async () => {
+  globalThis.window?.addEventListener('overnight-visit-resolved', loadUnfinished);
   const ticket = life;
   if (authStore.role === 'ASSISTANT') globalThis.window?.addEventListener(WORKSPACE_UPDATED_EVENT, refreshAssistantWorkspace);
   await loadAssistantWorkspace();
   if (ticket === life) await Promise.all([load(), loadDentists()]);
 });
 onUnmounted(() => {
+  globalThis.window?.removeEventListener('overnight-visit-resolved', loadUnfinished);
+  unfinishedVersion++;
   globalThis.window?.removeEventListener(WORKSPACE_UPDATED_EVENT, refreshAssistantWorkspace);
   life++; version++; dentistVersion++; linkedVersion++;
   clearCancellation(); clearImaging(); clearAbsence(); clearTransfer();

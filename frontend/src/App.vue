@@ -135,6 +135,7 @@
       </div>
     </header>
 
+    <OvernightVisitDialog v-if="isDentist && isPortalRoute && authStore.isAuthenticated" :key="authStore.user?.userId" />
     <p v-if="logoutError && !showWorkspaceModal" class="staff-logout-error" role="alert">{{ logoutError }}</p>
 
     <div :class="authStore.isAuthenticated && isPortalRoute && !isPatient ? 'portal-workspace' : 'portal-workspace-plain'">
@@ -559,6 +560,7 @@
 </template>
 
 <script setup lang="ts">
+import OvernightVisitDialog from './components/OvernightVisitDialog.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { useRouter, useRoute } from 'vue-router';
