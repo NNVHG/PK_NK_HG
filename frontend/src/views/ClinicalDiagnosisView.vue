@@ -614,7 +614,7 @@ onUnmounted(() => { life++; queueVersion++; visitVersion++; dentistVersion++; pr
 .alert-box { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; border-radius: 8px; padding: 0.65rem 0.8rem; }
 .alert-error { color: #8d2624; background: #fff0ed; }
 .alert-warning { color: #71401a; background: #fff3db; }
-.alert-success { color: #215732; background: #e8f6ed; }
+.alert-success { margin-block: 0.25rem; color: #215732; background: #e8f6ed; }
 .link-inline { color: #1e5273; font-weight: 650; }
 
 @container (min-width: 820px) {

@@ -987,7 +987,7 @@ onUnmounted(() => { life++; loadVersion++; });
 
 .alert-box { display: flex; align-items: center; gap: 0.5rem; border-radius: 8px; padding: 0.6rem 0.8rem; font-size: 0.86rem; }
 .alert-error { color: #8d2624; background: #fff0ed; border: 1px solid #fecaca; }
-.alert-success { color: #215732; background: #e8f6ed; border: 1px solid #bbf7d0; }
+.alert-success { margin-block: 0.25rem; color: #215732; background: #e8f6ed; border: 1px solid #bbf7d0; }
 
 @container (min-width: 820px) {
   .clinical-cockpit { grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.95fr); }

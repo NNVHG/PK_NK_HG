@@ -876,7 +876,7 @@ button, select, input, textarea {
 
 .status-msg { color: #1857b6; font-weight: 500; }
 .error { color: #b91c1c; font-weight: 600; background: #fef2f2; border: 1px solid #fecaca; padding: 0.65rem 1rem; border-radius: 8px; }
-.success-msg { color: #15803d; font-weight: 600; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 0.65rem 1rem; border-radius: 8px; }
+.success-msg { margin-block: 0 1rem; color: #15803d; font-weight: 600; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 0.65rem 1rem; border-radius: 8px; }
 
 .readonly-notice {
   background: #f8fafc;

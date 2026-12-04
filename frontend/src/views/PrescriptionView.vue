@@ -117,7 +117,9 @@
     {{ context.prescription ? 'Đơn chỉ đọc với quyền hoặc trạng thái hiện tại.' : 'Chưa có đơn thuốc. Chỉ nha sĩ phụ trách kê đơn khi ca khám cho phép.' }}
    </div>
 
-   <div class="prescription-management-strip" v-if="context.prescription && !context.prescription.isCancelled">
+   <details v-if="context.prescription && !context.prescription.isCancelled" class="rx-saved-tools" :open="!editable">
+    <summary>Thao tác với đơn đã lưu</summary>
+    <div class="prescription-management-strip">
     <section class="rx-tool-card" aria-label="In phôi đơn thuốc A5">
      <h2 class="rx-tool-heading">In &amp; lưu PDF đơn thuốc A5</h2>
      <PrescriptionPrint :visit-id="visitId" :prescription-id="context.prescription.id" :prescription-version="context.prescription.version" :blocked="busy || needsReview" />
@@ -125,23 +127,39 @@
     <PrescriptionHandover :visit-id="visitId" :prescription-id="context.prescription.id" :prescription-version="context.prescription.version" :blocked="busy || needsReview" @changed="load" />
     <PrescriptionQr :visit-id="visitId" :prescription-version="context.prescription.version" />
     <PrescriptionLifecycle :visit-id="visitId" :prescription="context.prescription" :can-cancel="context.canCancel === true" :blocked="busy || needsReview" @changed="load" />
-   </div>
-   <template v-if="editable">
-    <PrescriptionStockNotice :visit-id="visitId" :items="draft.map(d => ({ medicineId: d.medicineId, quantity: Number(d.quantity), unit: d.unit }))" />
+    </div>
+   </details>
+   <PrescriptionStockAvailability
+    v-if="editable"
+    :visit-id="visitId"
+    :medicine-ids="stockMedicineIds"
+    v-slot="{ stockById, loading: stockLoading, error: stockError, reload: reloadStock }"
+   >
     <div class="prescription-meta-notice">
      <strong>{{ context.prescription?.prescriptionCode || 'Đơn thuốc mới' }}</strong> · Chỉ lưu sau khi kiểm tra xem trước và xác nhận hợp lệ.
     </div>
     
-    <aside v-if="context.allergies.length" class="alert alert-warning allergy-box" aria-label="Tiền sử dị ứng">
-     <strong>⚠️ Tiền sử dị ứng đã ghi nhận của bệnh nhân</strong>
-     <ul>
-      <li v-for="a in context.allergies" :key="a.id">{{ a.name }} {{ a.detail || '' }}</li>
+    <details v-if="context.allergies.length" open class="alert alert-warning allergy-box">
+     <summary class="allergy-box-heading">
+      Tiền sử dị ứng <span>{{ context.allergies.length }} mục ghi nhận</span>
+     </summary>
+     <ul
+      class="allergy-list"
+      :class="{ 'allergy-list--multiple': context.allergies.length >= 2 }"
+      :tabindex="context.allergies.length >= 2 ? 0 : undefined"
+      aria-label="Danh sách dị ứng"
+     >
+      <li v-for="a in context.allergies" :key="a.id">
+       <strong>{{ a.name }}</strong>
+       <span v-if="a.detail" class="allergy-detail">{{ a.detail }}</span>
+      </li>
      </ul>
-    </aside>
+    </details>
     <div v-else class="alert alert-neutral">
      ℹ️ Chưa ghi nhận tiền sử dị ứng trong hồ sơ bệnh nhân.
     </div>
 
+    <div class="rx-workspace">
     <section class="card drug-search-card" aria-label="Tra cứu và thêm thuốc">
      <div class="card-header">
       <h3>Thêm thuốc vào đơn</h3>
@@ -154,42 +172,60 @@
        <label for="drug-search-input">Tìm thuốc hoạt động (tên thuốc hoặc hoạt chất)</label>
        <input id="drug-search-input" v-model="keyword" maxlength="200" placeholder="Nhập tên thuốc..." :disabled="busy || needsReview" />
       </div>
-      <button class="btn btn-primary" :disabled="busy || needsReview">Tìm kiếm</button>
+      <button type="submit" class="btn btn-primary" :disabled="busy || needsReview">Tìm kiếm</button>
+      <button v-if="keyword || appliedKeyword" type="button" class="btn btn-secondary" :disabled="busy || needsReview" @click="clearMedicineSearch">Xóa lọc</button>
      </form>
 
-     <ul v-if="medicines.length" class="choices-list">
+     <div v-if="stockMedicineIds.length" class="stock-toolbar">
+      <small>Tồn tham khảo. Hệ thống kiểm lại tồn khi giao thuốc.</small>
+      <button type="button" class="btn btn-secondary btn-sm" :disabled="stockLoading" @click="reloadStock">Làm mới tồn</button>
+     </div>
+     <small v-if="stockError" class="warning-text" role="status">{{ stockError }}</small>
+     <ul v-if="medicines.length" class="choices-list" tabindex="0" aria-label="Kết quả tìm thuốc">
       <li v-for="m in medicines" :key="m.id" class="choice-item">
        <div class="choice-info">
         <strong class="choice-name">{{ m.name }} {{ m.strength || '' }}</strong>
         <span class="choice-meta">{{ m.code }} · {{ m.activeIngredient || 'Chưa ghi hoạt chất' }} · {{ money(m.unitPrice) }}/{{ m.unit }}</span>
+        <span class="medicine-stock">Tồn thuốc: {{ stockLabel(stockById(m.id), stockLoading) }}</span>
        </div>
        <button class="btn btn-outline-primary btn-sm" :disabled="busy || needsReview || draft.length >= 10 || draft.some(d => d.medicineId === m.id)" @click="add(m)">
         + Chọn thuốc
        </button>
       </li>
      </ul>
+     <p v-else-if="!busy && !error" class="rx-empty">
+      {{ appliedKeyword ? 'Không tìm thấy thuốc phù hợp.' : 'Chưa có thuốc đang hoạt động trong danh mục.' }}
+     </p>
      <div v-if="medicines.length" class="pagination-bar">
-      <button class="btn btn-secondary btn-sm" :disabled="busy || needsReview || medicinePage <= 1" @click="search(medicinePage - 1)">Trang trước</button>
+      <button class="btn btn-secondary btn-sm" :disabled="busy || needsReview || medicinePage <= 1" @click="search(medicinePage - 1, appliedKeyword)">Trang trước</button>
       <span class="page-indicator">Trang {{ medicinePage }}</span>
-      <button class="btn btn-secondary btn-sm" :disabled="busy || needsReview || !hasNext" @click="search(medicinePage + 1)">Trang sau</button>
+      <button class="btn btn-secondary btn-sm" :disabled="busy || needsReview || !hasNext" @click="search(medicinePage + 1, appliedKeyword)">Trang sau</button>
      </div>
+     <a v-if="draft.length && !hasCurrentPreview" href="#rx-editor" class="rx-editor-link">Đến đơn đang soạn ({{ draft.length }}) ↓</a>
     </section>
 
-    <form @submit.prevent="previewOrder" class="card editor-card">
+    <div class="rx-order">
+    <form v-show="!hasCurrentPreview" id="rx-editor" @submit.prevent="previewOrder" class="card editor-card">
      <div class="card-header">
-      <h3>Chi tiết đơn thuốc ({{ draft.length }}/10 loại thuốc)</h3>
+      <h3>Đơn đang soạn <small>{{ draft.length }}/10 loại thuốc</small></h3>
+      <button type="submit" class="btn btn-primary" :disabled="busy || needsReview">Kiểm tra và xem trước</button>
      </div>
      <div class="form-group">
       <label for="form-diag">Chẩn đoán trên đơn thuốc (bắt buộc)</label>
       <textarea id="form-diag" v-model="form.diagnosis" required maxlength="500" placeholder="Nhập chẩn đoán lâm sàng..." :disabled="busy || needsReview" @input="invalidate" />
      </div>
 
-     <div class="draft-items-list">
+     <p v-if="!draft.length" class="rx-empty">Chưa chọn thuốc. Tìm theo tên hoặc hoạt chất để thêm vào đơn.</p>
+     <div v-else class="draft-items-list" :class="{ 'draft-items-list--scroll': draft.length >= 2 }" :tabindex="draft.length >= 2 ? 0 : undefined" role="region" aria-label="Thuốc trong đơn đang soạn">
       <article v-for="(line, index) in draft" :key="line.medicineId" class="draft-line-card">
        <div class="line-header">
         <div>
          <h4 class="line-title">{{ line.name }} {{ line.strength || '' }}</h4>
          <div class="line-meta">{{ line.code }} · {{ line.activeIngredient || 'Chưa ghi hoạt chất' }} · {{ money(line.unitPrice) }}/{{ line.unit }}</div>
+         <div class="medicine-stock">Tồn thuốc: {{ stockLabel(stockById(line.medicineId), stockLoading) }}</div>
+         <p v-if="draftStockWarning(line, stockById(line.medicineId))" class="warning-text stock-line-warning">
+          {{ draftStockWarning(line, stockById(line.medicineId)) }}
+         </p>
         </div>
         <button type="button" class="btn btn-outline-danger btn-sm" :disabled="busy || needsReview" @click="remove(index)">
          🗑️ Bỏ thuốc
@@ -219,6 +255,8 @@
       </article>
      </div>
 
+     <details class="rx-extra-fields" :open="Boolean(context.prescription?.doctorAdvice || context.prescription?.revisitDate)">
+      <summary>Lời dặn và ngày tái khám</summary>
      <div class="form-group">
       <label for="form-advice">Lời dặn chung cho bệnh nhân</label>
       <textarea id="form-advice" v-model="form.doctorAdvice" maxlength="1000" placeholder="Lời dặn về chế độ ăn uống, kiêng cữ..." :disabled="busy || needsReview" @input="invalidate" />
@@ -229,13 +267,13 @@
       <small class="helper-text">Ngày hẹn này ghi trên đơn; không tự tạo lịch hẹn.</small>
      </div>
 
-     <button class="btn btn-primary" :disabled="busy || needsReview">Kiểm tra và xem trước</button>
+     </details>
     </form>
 
-    <section v-if="preview && previewKey === contentKey()" class="card preview-card" aria-label="Xác nhận kê đơn">
+    <section v-if="hasCurrentPreview && preview" ref="previewPanel" tabindex="-1" class="card preview-card" aria-label="Xác nhận kê đơn">
      <div class="card-header">
       <h3>Kiểm tra viện phí & Cảnh báo an toàn</h3>
-      <span class="badge badge-success">Sẵn sàng lưu</span>
+      <button type="button" class="btn btn-secondary btn-sm" :disabled="busy" @click="invalidate">Quay lại chỉnh đơn</button>
      </div>
      <dl class="fee-summary-grid">
       <dt>Tiền dịch vụ:</dt>
@@ -278,10 +316,12 @@
      </button>
     </section>
 
+    </div>
+    </div>
     <div v-if="needsReview" class="alert alert-error" role="alert">
      Tải lại hồ sơ và đối chiếu kết quả trước khi gửi tiếp.
     </div>
-   </template>
+   </PrescriptionStockAvailability>
   </template>
  </main>
 </template>
@@ -292,7 +332,8 @@ import PrescriptionQr from '@/components/PrescriptionQr.vue';
 import PrescriptionHandover from '@/components/PrescriptionHandover.vue';
 import PrescriptionPrint from '@/components/PrescriptionPrint.vue';
 import PrescriptionLifecycle from '@/components/PrescriptionLifecycle.vue';
-import PrescriptionStockNotice from '@/components/PrescriptionStockNotice.vue';
+import PrescriptionStockAvailability from '@/components/PrescriptionStockAvailability.vue';
+import type { MedicineAvailability } from '@/services/medicineStock';
 import { useAuthStore } from '@/stores/auth';
 import { prescriptionsService, type RxContext, type RxMedicine, type RxPreview, type RxRequest } from '@/services/prescriptions';
 interface DraftLine { medicineId: number; medicineVersion: number; code: string; name: string; activeIngredient: string | null; strength: string | null; unit: string; unitPrice: string; quantity: string | number; usageInstructions: string; treatmentDays: string | number; active: boolean }
@@ -359,7 +400,20 @@ const clinicalBackLabel = computed(() => {
   return '← Hàng đợi hôm nay';
 });
 const context = ref<RxContext | null>(null), draft = ref<DraftLine[]>([]), medicines = ref<RxMedicine[]>([]), keyword = ref(''), medicinePage = ref(1), hasNext = ref(false);
+const stockMedicineIds = computed(() => [...new Set([...medicines.value.map(m => m.id), ...draft.value.map(line => line.medicineId)])]);
+function stockLabel(stock: MedicineAvailability | undefined, loading: boolean) {
+ return stock ? `${stock.onHand} ${stock.unit}` : loading ? 'Đang tải…' : 'Chưa xác minh';
+}
+function draftStockWarning(line: DraftLine, stock: MedicineAvailability | undefined) {
+ if (!stock) return '';
+ if (line.unit !== stock.unit) return 'Đơn vị tồn đã thay đổi. Vui lòng đối chiếu lại thuốc.';
+ const quantity = Number(line.quantity);
+ return Number.isInteger(quantity) && quantity > stock.onHand ? `Thiếu tồn so với ${quantity} cần kê. Vẫn có thể lưu đơn.` : '';
+}
+const appliedKeyword = ref('');
 const busy = ref(false), error = ref(''), message = ref(''), needsReview = ref(false), preview = ref<RxPreview | null>(null), previewKey = ref(''), confirmed = ref(false), duplicateConfirmed = ref(false);
+const previewPanel = ref<HTMLElement | null>(null);
+const hasCurrentPreview = computed(() => Boolean(preview.value && previewKey.value === contentKey()));
 const approvals = reactive<Record<number, { confirmed: boolean; reason: string }>>({});
 const form = reactive({ diagnosis: '', doctorAdvice: '', revisitDate: '' });
 let generation = 0, searchVersion = 0, disposed = false;
@@ -368,7 +422,7 @@ const loadedIdentity = ref('');
 const editable = computed(() => context.value?.canEdit === true && loadedIdentity.value === identity() && auth.role === 'DENTIST' && context.value.dentistId === auth.user?.userId);
 function contentKey() { return JSON.stringify({ ...form, items: draft.value.map(d => ({ ...d })) }); }
 function invalidate() { preview.value = null; previewKey.value = ''; confirmed.value = false; duplicateConfirmed.value = false; Object.keys(approvals).forEach(k => { delete approvals[Number(k)]; }); }
-function clear() { context.value = null; draft.value = []; medicines.value = []; Object.assign(form, { diagnosis: '', doctorAdvice: '', revisitDate: '' }); invalidate(); hasNext.value = false; loadedIdentity.value = ''; }
+function clear() { context.value = null; draft.value = []; medicines.value = []; keyword.value = ''; appliedKeyword.value = ''; medicinePage.value = 1; Object.assign(form, { diagnosis: '', doctorAdvice: '', revisitDate: '' }); invalidate(); hasNext.value = false; loadedIdentity.value = ''; }
 function alive(ticket: number, actor: string) { return !disposed && ticket === generation && actor === identity(); }
 function prescriptionConflict(cause: unknown, fallback: string) {
  const response = (cause as { response?: { data?: { code?: unknown; message?: unknown } } } | null)?.response?.data;
@@ -386,19 +440,24 @@ async function load() {
   context.value = data; loadedIdentity.value = actor; needsReview.value = false;
   form.diagnosis = data.prescription?.diagnosis ?? data.visitDiagnosis; form.doctorAdvice = data.prescription?.doctorAdvice ?? ''; form.revisitDate = data.prescription?.revisitDate ?? '';
   draft.value = (data.prescription?.items ?? []).map(l => ({ medicineId: l.medicineId, medicineVersion: l.medicineVersion, code: l.medicineCode, name: l.medicineName, activeIngredient: l.activeIngredient, strength: l.strength, unit: l.unit, unitPrice: l.unitPrice, quantity: String(l.quantity), usageInstructions: l.usageInstructions, treatmentDays: l.treatmentDays === null ? '' : String(l.treatmentDays), active: l.medicineActive }));
-  return true;
  } catch { if (alive(ticket, actor)) { error.value = 'Không tải được đơn hoặc không có quyền xem ca khám. Tải lại để đối chiếu.'; needsReview.value = true; } return false; }
  finally { if (alive(ticket, actor)) busy.value = false; }
+ if (editable.value) await search();
+ return alive(ticket, actor);
 }
-async function search(page = 1) {
- if (disposed || !editable.value || busy.value || needsReview.value || keyword.value.length > 200 || !Number.isInteger(page) || page < 1 || page > 1000000) return;
- const ticket = generation, searchTicket = ++searchVersion, actor = identity(), term = keyword.value; busy.value = true; error.value = ''; medicines.value = [];
+async function search(page = 1, term = keyword.value.trim()) {
+ if (disposed || !editable.value || busy.value || needsReview.value || term.length > 200 || !Number.isInteger(page) || page < 1 || page > 1000000) return;
+ const ticket = generation, searchTicket = ++searchVersion, actor = identity(); busy.value = true; error.value = ''; medicines.value = [];
  try {
-  const data = await prescriptionsService.medicines(visitId.value, term.trim(), page);
-  if (!alive(ticket, actor) || searchTicket !== searchVersion || term !== keyword.value) return;
-  medicines.value = data.items; medicinePage.value = data.page; hasNext.value = data.hasNextPage;
+  const data = await prescriptionsService.medicines(visitId.value, term, page);
+  if (!alive(ticket, actor) || searchTicket !== searchVersion) return;
+  medicines.value = data.items; medicinePage.value = data.page; hasNext.value = data.hasNextPage; appliedKeyword.value = term;
  } catch { if (alive(ticket, actor)) error.value = 'Không tìm được thuốc. Tải lại nếu ca khám hoặc danh mục vừa thay đổi.'; }
  finally { if (alive(ticket, actor)) busy.value = false; }
+}
+function clearMedicineSearch() {
+ keyword.value = '';
+ return search();
 }
 function add(medicine: RxMedicine) {
  if (disposed || !editable.value || busy.value || needsReview.value || draft.value.length >= 10 || draft.value.some(d => d.medicineId === medicine.id)) return;
@@ -469,6 +528,7 @@ function visitStatusClass(status: string | null | undefined) {
 function lineTotal(line: DraftLine) { return /^[0-9]+$/.test(String(line.quantity)) ? money(String(BigInt(line.unitPrice) * BigInt(line.quantity))) : '—'; }
 function drugName(id: number) { return draft.value.find(d => d.medicineId === id)?.name ?? `#${id}`; }
 watch(identity, () => { generation++; searchVersion++; busy.value = false; error.value = ''; message.value = ''; needsReview.value = true; clear(); if (!disposed) void load(); });
+watch(previewPanel, panel => panel?.focus(), { flush: 'post' });
 onMounted(() => load()); onUnmounted(() => { disposed = true; generation++; searchVersion++; clear(); error.value = ''; message.value = ''; });
 </script>
 <style scoped>
@@ -798,6 +858,80 @@ h1 {
   }
 }
 
+.rx-page { container: prescription-workspace / inline-size; }
+.rx-workspace, .rx-order { display: grid; min-width: 0; gap: 1rem; }
+.rx-workspace { grid-template-columns: minmax(0, 1fr); align-items: start; }
+.rx-workspace .card { margin: 0; padding: 1rem; min-width: 0; }
+.rx-order .card-header small { display: block; margin-block-start: 0.25rem; font-size: 0.82rem; font-weight: 600; color: #475569; }
+.rx-saved-tools, .rx-extra-fields { margin-block: 0.75rem; }
+.rx-saved-tools > summary, .rx-extra-fields > summary {
+  cursor: pointer; font-weight: 700; color: #176864; padding: 0.7rem 0.85rem;
+  background: #f0fdfa; border: 1px solid #c6e6e2; border-radius: 8px;
+}
+.rx-extra-fields > summary { margin-block-end: 0.75rem; }
+.rx-empty { color: #475569; margin: 0.75rem 0; }
+.rx-editor-link { display: inline-block; margin-block-start: 0.75rem; color: #176864; font-weight: 700; }
+.rx-workspace .choices-list { max-block-size: min(35vh, 15rem); overflow: auto; overscroll-behavior-y: contain; }
+.rx-workspace .choice-info, .rx-workspace .line-header > div { min-width: 0; overflow-wrap: anywhere; }
+.rx-workspace .choice-item, .rx-workspace .pagination-bar { flex-wrap: wrap; }
+.rx-workspace .draft-items-list--scroll {
+  max-block-size: clamp(13rem, 43dvh, 26rem);
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding-inline-end: 0.35rem;
+}
+.rx-workspace .draft-items-list--scroll:focus-visible,
+.rx-workspace .choices-list:focus-visible { outline: 2px solid #176864; outline-offset: 2px; }
+.rx-workspace .line-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rx-workspace .line-grid .form-group { margin-block-end: 0; }
+.rx-workspace textarea { min-height: 3.5rem; }
+.rx-workspace .preview-card:focus { outline: 2px solid #176864; outline-offset: 3px; }
+@container prescription-workspace (min-width: 51rem) {
+  .rx-workspace { grid-template-columns: minmax(16rem, 1fr) minmax(0, 1.65fr); }
+}
+@container prescription-workspace (max-width: 25rem) {
+  .rx-workspace .search-bar { display: grid; }
+  .rx-workspace .draft-line-card { padding: 0.7rem; }
+  .rx-workspace .card-header > button { width: 100%; }
+}
+
+.allergy-box {
+  padding: 0.8rem 1rem;
+  border-inline-start: 4px solid #dc941c;
+}
+.allergy-box-heading { cursor: pointer; font-size: 1rem; font-weight: 700; }
+.allergy-box-heading span { margin-inline-start: 0.55rem; font-size: 0.8rem; font-weight: 600; }
+.allergy-box[open] .allergy-box-heading { margin-block-end: 0.65rem; }
+.allergy-list {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.allergy-list--multiple {
+  max-block-size: min(23vh, 9rem);
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}
+.allergy-list--multiple:focus-visible { outline: 2px solid #9b6814; outline-offset: 2px; }
+.allergy-list li {
+  display: grid;
+  align-content: start;
+  gap: 0.3rem;
+  padding: 0.55rem 0.7rem;
+  min-inline-size: 0;
+  border: 1px solid #f0d391;
+  border-radius: 8px;
+  background: #fffdf7;
+  overflow-wrap: anywhere;
+}
+.allergy-detail { color: #674a18; white-space: pre-wrap; }
+@container prescription-workspace (min-width: 34rem) {
+  .allergy-list--multiple { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .prescription-meta-notice {
   font-size: 0.9rem;
   color: #64748b;
@@ -811,7 +945,8 @@ h1 {
   margin-bottom: 1rem;
 }
 
-.search-input-wrap {
+.search-bar { flex-wrap: wrap; }
+.search-input-wrap { min-width: min(12rem, 100%);
   flex: 1;
 }
 
@@ -849,6 +984,9 @@ h1 {
   font-size: 0.95rem;
 }
 
+.stock-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem; color: #475569; }
+.medicine-stock { display: block; margin-block-start: 0.2rem; font-size: 0.82rem; font-weight: 700; color: #176864; }
+.stock-line-warning { margin: 0.25rem 0 0; }
 .choice-meta {
   font-size: 0.82rem;
   color: #64748b;
