@@ -109,8 +109,8 @@ onMounted(() => { void loadStock(); void loadHistory(); });
       <div class="topbar-main">
         <div class="header-icon" aria-hidden="true">📦</div>
         <div>
-          <h1>Tồn kho &amp; phiếu nhập vật tư</h1>
-          <p class="subtitle">Chỉ cộng tồn kho thực tế sau khi bấm xác nhận phiếu nhập; hỗ trợ chọn nhanh vật tư ngay trên một màn hình.</p>
+          <h1>{{ canWrite ? 'Tồn kho & phiếu nhập vật tư' : 'Kho vật tư' }}</h1>
+          <p class="subtitle">{{ canWrite ? 'Tồn kho cập nhật khi xác nhận phiếu nhập.' : 'Tra cứu tồn và cảnh báo vật tư dưới ngưỡng.' }}</p>
         </div>
       </div>
 
@@ -120,6 +120,7 @@ onMounted(() => { void loadStock(); void loadHistory(); });
           <span class="kpi-pill" :class="{ 'kpi-pill--warn': lowStockCount > 0 }">Tồn thấp: <strong>{{ lowStockCount }}</strong></span>
           <span v-if="canWrite" class="kpi-pill kpi-pill--accent">Đã chọn nhập: <strong>{{ lines.length }}/50</strong></span>
         </div>
+        <RouterLink v-if="auth.role === 'DENTIST'" class="btn btn-outline-sm" to="/management/inventory">← Xem kho</RouterLink>
         <RouterLink v-if="auth.role === 'ADMIN'" class="btn btn-outline-sm" to="/management/admin/medical-supplies">⚙️ Danh mục vật tư</RouterLink>
       </div>
     </header>

@@ -79,6 +79,8 @@ const router = createRouter({
     { path: '/management/clinical/visits/:visitId/fdi', name: 'management-fdi-condition', component: () => import('@/views/FdiConditionView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'DENTIST', 'RECEPTIONIST', 'ASSISTANT'] } },
     { path: '/management/staff/workspace', name: 'management-staff-workspace', component: () => import('@/views/StaffWorkspacesView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'DENTIST', 'ASSISTANT'] } },
     { path: '/management/staff/chair-status', name: 'management-chair-status', redirect: '/management/admin/chairs' },
+    { path: '/management/inventory', name: 'management-inventory-overview', component: () => import('@/views/InventoryOverviewView.vue'), meta: { requiresAuth: true, roles: ['DENTIST'] } },
+    { path: '/management/inventory/medicines', name: 'management-staff-medicine-stock', component: () => import('@/views/MedicineManagementView.vue'), meta: { requiresAuth: true, roles: ['ASSISTANT', 'DENTIST'] } },
     { path: '/management/inventory/receipts', name: 'management-stock-receipts', component: () => import('@/views/StockReceiptsView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'ASSISTANT', 'DENTIST'] } },
     { path: '/management/inventory/issues', name: 'management-stock-issues', component: () => import('@/views/StockIssuesView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'ASSISTANT'] } },
     { path: '/management/admin/staff', name: 'management-admin-staff', component: () => import('@/views/StaffView.vue'), meta: { requiresAuth: true, roles: ['ADMIN'] } },

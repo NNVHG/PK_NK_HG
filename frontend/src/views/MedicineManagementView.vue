@@ -1,15 +1,16 @@
 <template>
-  <section v-if="auth.role === 'ADMIN'" class="page-container" aria-labelledby="medicine-management-title">
+  <section v-if="mayViewStock()" class="page-container" aria-labelledby="medicine-management-title">
     <header class="page-header">
       <div>
         <h1 id="medicine-management-title">Thuốc &amp; Kho dược phẩm</h1>
         <p class="subtitle">
-          Quản lý danh mục thuốc, đơn giá bán niêm yết (giá &gt; 0 trước khi kê đơn) kết hợp kiểm tồn và lập phiếu nhập kho trực tiếp trên một màn hình.
+          {{ auth.role === 'ADMIN' ? 'Quản lý danh mục, giá bán và tồn kho thuốc.' : mayReceiveStock() ? 'Tra cứu thuốc, xem tồn và xác nhận phiếu nhập.' : 'Tra cứu danh mục và xem số lượng thuốc còn trong kho.' }}
         </p>
       </div>
       <div class="header-actions">
+        <RouterLink v-if="auth.role === 'DENTIST'" to="/management/inventory" class="button button-quiet">← Xem kho</RouterLink>
         <span class="count-pill">{{ total }} thuốc</span>
-        <button class="button button-primary" :disabled="saving || loading || needsReview || Boolean(store.pending)" @click="open()">
+        <button v-if="auth.role === 'ADMIN'" class="button button-primary" :disabled="saving || loading || needsReview || Boolean(store.pending)" @click="open()">
           ＋ Thêm thuốc mới
         </button>
       </div>
@@ -20,7 +21,7 @@
     <div v-if="needsReview" class="alert alert-warning" role="alert">
       Dữ liệu chưa đối soát. Bấm <button class="link-btn" @click="load(page)">Tải lại danh mục</button> trước khi thao tác tiếp.
     </div>
-    <div v-if="store.pending" class="alert alert-warning alert-row" role="alert">
+    <div v-if="mayReceiveStock() && store.pending" class="alert alert-warning alert-row" role="alert">
       <span>Phiếu nhập đang chờ xác minh kết quả (Mã thuốc #{{ store.pending.medicineId }}). Bấm để gửi lại với cùng mã giao dịch tránh cộng tồn hai lần.</span>
       <button class="button button-primary button-sm" :disabled="stockBusy" @click="retry">Gửi lại phiếu đang chờ</button>
     </div>
@@ -93,6 +94,7 @@
                 <td class="text-right actions-cell" @click.stop>
                   <button
                     type="button"
+                    v-if="auth.role === 'ADMIN'"
                     class="button button-quiet"
                     :disabled="saving || loading || needsReview || Boolean(store.pending)"
                     @click="open(item)"
@@ -157,7 +159,7 @@
             </div>
           </div>
 
-          <div class="tab-bar" role="tablist" aria-label="Chức năng kho thuốc">
+          <div v-if="mayReceiveStock()" class="tab-bar" role="tablist" aria-label="Chức năng kho thuốc">
             <button
               type="button"
               role="tab"
@@ -180,7 +182,7 @@
             </button>
           </div>
 
-          <div v-if="stockTab === 'receive'">
+          <div v-if="mayReceiveStock() && stockTab === 'receive'">
             <form v-if="stockDetail.isActive" class="receipt-form" @submit.prevent="receive">
               <div class="form-grid">
                 <label class="form-field">
@@ -237,11 +239,11 @@
             </form>
 
             <div v-else class="alert alert-warning">
-              Thuốc này đang ngừng dùng. Bấm <strong>Sửa</strong> ở danh sách để kích hoạt lại trước khi nhập tồn.
+              Thuốc này đang ngừng dùng. Liên hệ Admin để kích hoạt lại trước khi lập phiếu nhập.
             </div>
           </div>
 
-          <div v-else class="receipt-history">
+          <div v-else-if="mayReceiveStock()" class="receipt-history">
             <div v-if="stockDetail.receipts.length === 0" class="empty-state">Chưa có phiếu nhập nào cho thuốc này.</div>
             <div v-else class="history-list">
               <div v-for="receipt in stockDetail.receipts" :key="receipt.id" class="history-item">
@@ -275,13 +277,13 @@
         <div v-else class="empty-stock-placeholder">
           <div class="placeholder-icon" aria-hidden="true">💊</div>
           <h3>Chọn một loại thuốc ở bảng bên trái</h3>
-          <p>Nhấn vào dòng thuốc hoặc nút <strong>Kho</strong> để xem tồn kho thực tế, lịch sử nhập và lập phiếu nhập mới.</p>
+          <p>Nhấn vào dòng thuốc hoặc nút <strong>Kho</strong> để xem tồn kho. {{ mayReceiveStock() ? 'Bạn cũng có thể xem lịch sử và lập phiếu nhập thuốc.' : '' }}</p>
         </div>
       </aside>
     </div>
 
     <!-- Modal Thêm / Sửa thuốc -->
-    <div v-if="editor" class="modal-overlay" @click.self="close">
+    <div v-if="editor && auth.role === 'ADMIN'" class="modal-overlay" @click.self="close">
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="med-modal-title">
         <div class="modal-header">
           <h2 id="med-modal-title">{{ editId === null ? 'Thêm thuốc mới vào danh mục' : 'Chỉnh sửa thông tin thuốc' }}</h2>
@@ -354,7 +356,7 @@
       </div>
     </div>
   </section>
-  <div v-else class="alert alert-error" role="alert">Chỉ Admin mới có quyền quản lý thuốc và kho dược.</div>
+  <div v-else class="alert alert-error" role="alert">Bạn không có quyền truy cập kho thuốc.</div>
 </template>
 
 <script setup lang="ts">
@@ -378,8 +380,10 @@ const stockDetail = ref<MedicineStockDetail | null>(null), stockBusy = ref(false
 const quantity = ref(''), supplier = ref(''), notes = ref(''), stockConfirmed = ref(false), heading = ref<HTMLElement | null>(null);
 
 let generation = 0, stockGeneration = 0, disposed = false;
+function mayViewStock() { return ['ADMIN', 'ASSISTANT', 'DENTIST'].includes(auth.role); }
+function mayReceiveStock() { return auth.role === 'ADMIN' || auth.role === 'ASSISTANT'; }
 const actorKey = () => `${auth.user?.userId}/${auth.role}`;
-const stockAlive = (n: number, actor: string) => !disposed && n === stockGeneration && actor === actorKey() && auth.role === 'ADMIN';
+const stockAlive = (n: number, actor: string) => !disposed && n === stockGeneration && actor === actorKey() && mayViewStock();
 
 function close() {
   if (saving.value) return;
@@ -392,12 +396,12 @@ function clearStockForm() {
 }
 
 async function load(target = 1) {
-  if (disposed || auth.role !== 'ADMIN' || saving.value || keyword.value.length > 200 || !Number.isInteger(target) || target <= 0 || target > 1_000_000) return;
+  if (disposed || !mayViewStock() || saving.value || keyword.value.length > 200 || !Number.isInteger(target) || target <= 0 || target > 1_000_000) return;
   const ticket = ++generation, actor = actorKey(), term = keyword.value, inactive = includeInactive.value;
   loading.value = true; error.value = ''; close(); items.value = []; hasNext.value = false; total.value = 0;
   try {
     const data = await medicinesService.list(term.trim(), target, inactive);
-    if (disposed || ticket !== generation || actor !== actorKey() || auth.role !== 'ADMIN' || term !== keyword.value || inactive !== includeInactive.value) return;
+    if (disposed || ticket !== generation || actor !== actorKey() || !mayViewStock() || term !== keyword.value || inactive !== includeInactive.value) return;
     if (!Array.isArray(data.items) || data.page !== target || !Number.isInteger(data.totalCount)) throw new Error('Invalid catalog');
     items.value = data.items; page.value = data.page; total.value = data.totalCount; hasNext.value = data.hasNextPage; needsReview.value = false;
   } catch {
@@ -486,7 +490,7 @@ async function selectStock(id: number) {
 }
 
 async function loadStockDetail(id: number, beforeId = 0) {
-  if (disposed || auth.role !== 'ADMIN' || stockBusy.value || !Number.isInteger(id) || id <= 0 || !Number.isInteger(beforeId) || beforeId < 0 || (store.pending && store.pending.medicineId !== id)) return;
+  if (disposed || !mayViewStock() || stockBusy.value || !Number.isInteger(id) || id <= 0 || !Number.isInteger(beforeId) || beforeId < 0 || (store.pending && store.pending.medicineId !== id)) return;
   const n = ++stockGeneration, actor = actorKey();
   stockBusy.value = true; stockDetail.value = null; error.value = ''; stockConfirmed.value = false;
   try {
@@ -505,7 +509,7 @@ async function loadStockDetail(id: number, beforeId = 0) {
 
 async function receive() {
   const current = stockDetail.value;
-  if (disposed || auth.role !== 'ADMIN' || stockBusy.value || store.pending || !current?.isActive || !stockConfirmed.value) return;
+  if (disposed || !mayReceiveStock() || stockBusy.value || store.pending || !current?.isActive || !stockConfirmed.value) return;
   const qty = Number(quantity.value);
   if (!/^[0-9]{1,10}$/.test(quantity.value) || !Number.isInteger(qty) || qty <= 0 || qty > 2147483647 || !supplier.value.trim() || supplier.value.length > 200 || /[\x00-\x1f\x7f]/.test(supplier.value) || notes.value.length > 500) {
     error.value = 'Nhập số nguyên dương, nhà cung cấp tối đa 200 và ghi chú tối đa 500 ký tự.';
@@ -524,7 +528,7 @@ async function receive() {
 
 async function retry() {
   const pending = store.pending;
-  if (disposed || auth.role !== 'ADMIN' || stockBusy.value || !pending || pending.actor !== actorKey()) return;
+  if (disposed || !mayReceiveStock() || stockBusy.value || !pending || pending.actor !== actorKey()) return;
   const n = ++stockGeneration, actor = actorKey();
   stockBusy.value = true; error.value = ''; message.value = '';
   try {

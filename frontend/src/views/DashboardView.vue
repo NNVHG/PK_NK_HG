@@ -476,12 +476,13 @@ const roleQuickActions = computed(() => {
         { label: 'Khám & Chẩn đoán FDI', to: '/management/clinical/diagnosis', primary: true },
         { label: 'Hàng đợi hôm nay', to: '/management/queue/today' },
         { label: 'Hồ sơ bệnh nhân', to: '/management/patients' },
-        { label: 'Xem tồn vật tư', to: '/management/inventory/receipts' }
+        { label: 'Xem kho', to: '/management/inventory' }
       ];
     case 'ASSISTANT':
       return [
         { label: 'Xác nhận tiêu hao theo ca', to: '/management/inventory/issues', primary: true },
         { label: 'Nhập kho vật tư', to: '/management/inventory/receipts' },
+        { label: 'Thuốc & Kho dược phẩm', to: '/management/inventory/medicines' },
         { label: 'Hàng đợi hôm nay', to: '/management/queue/today' }
       ];
     default:

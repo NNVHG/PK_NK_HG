@@ -264,9 +264,9 @@
               <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
               <span class="nav-label">Khám & chẩn đoán FDI</span>
             </router-link>
-            <router-link to="/management/inventory/receipts" title="Xem tồn vật tư">
+            <router-link to="/management/inventory" title="Xem kho">
               <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-              <span class="nav-label">Xem tồn vật tư</span>
+              <span class="nav-label">Xem kho</span>
             </router-link>
 
             <span class="nav-caption">Dùng chung</span>
@@ -292,6 +292,10 @@
             <router-link to="/management/clinical/pre-exam" title="Đo sinh hiệu & Tiền khám">
               <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
               <span class="nav-label">Đo sinh hiệu &amp; Tiền khám</span>
+            </router-link>
+            <router-link to="/management/inventory/medicines" title="Thuốc & Kho dược phẩm">
+              <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v4h-8zm-1 4h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm5 3v6m-3-3h6"/></svg>
+              <span class="nav-label">Thuốc &amp; Kho dược phẩm</span>
             </router-link>
             <router-link to="/management/inventory/receipts" title="Tồn kho & nhập kho">
               <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -602,6 +606,8 @@ const STAFF_FEATURE_TITLES: Record<string, string> = {
   '/management/admin/chairs': 'Phòng Điều Trị & Trạng Thái',
   '/management/admin/services': 'Dịch Vụ & Bảng Giá Điều Trị',
   '/management/admin/medicines': 'Thuốc & Kho Dược Phẩm',
+  '/management/inventory/medicines': 'Thuốc & Kho dược phẩm',
+  '/management/inventory': 'Xem kho',
   '/management/admin/medical-supplies': 'Danh Mục Vật Tư Tiêu Hao',
   '/management/admin/diagnoses': 'Danh Mục Chẩn Đoán & Bệnh Lý',
   '/management/admin/scheduling-settings': 'Giờ Làm Việc Phòng Khám',

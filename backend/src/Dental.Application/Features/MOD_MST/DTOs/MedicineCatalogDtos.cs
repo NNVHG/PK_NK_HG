@@ -6,4 +6,7 @@ public sealed record MedicineWriteRequest(string Code, string Name, string? Acti
     string? DefaultUsageInstruction = null, bool IsActive = false, int ExpectedVersion = 0);
 public sealed record MedicineResponse(int Id, string Code, string Name, string? ActiveIngredient, string? Strength,
     string Unit, [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)] decimal UnitPrice,
-    string? DefaultUsageInstruction, bool IsActive, int Version, DateTime CreatedAt, DateTime? UpdatedAt);
+    string? DefaultUsageInstruction, bool IsActive, int Version, DateTime CreatedAt, DateTime? UpdatedAt)
+{
+    public int OnHand { get; init; }
+}

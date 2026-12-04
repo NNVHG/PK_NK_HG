@@ -35,13 +35,13 @@ public sealed class MedicineStockService(IMedicineStockRepository repository)
 {
     public Task<Result<MedicineStockDetail>> ReadAsync(int id, int beforeId, int? actor, string? role, CancellationToken ct = default)
     {
-        if (actor is not > 0 || role != RoleCodes.Admin) return Task.FromResult(Result<MedicineStockDetail>.Failure(Error.Forbidden));
+        if (actor is not > 0 || role is not (RoleCodes.Admin or RoleCodes.Assistant or RoleCodes.Dentist)) return Task.FromResult(Result<MedicineStockDetail>.Failure(Error.Forbidden));
         if (id <= 0 || beforeId < 0) return Task.FromResult(Result<MedicineStockDetail>.Failure(Error.Validation));
         return repository.ReadAsync(id, beforeId, actor.Value, ct);
     }
     public Task<Result<MedicineStockReceiptSaved>> ReceiveAsync(int id, MedicineStockReceiptRequest request, int? actor, string? role, CancellationToken ct = default)
     {
-        if (actor is not > 0 || role != RoleCodes.Admin) return Task.FromResult(Result<MedicineStockReceiptSaved>.Failure(Error.Forbidden));
+        if (actor is not > 0 || role is not (RoleCodes.Admin or RoleCodes.Assistant)) return Task.FromResult(Result<MedicineStockReceiptSaved>.Failure(Error.Forbidden));
         request = request with { SupplierName = request.SupplierName?.Trim() ?? "", Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim() };
         if (id <= 0 || !new MedicineStockReceiptValidator().Validate(request).IsValid) return Task.FromResult(Result<MedicineStockReceiptSaved>.Failure(Error.Validation));
         return repository.ReceiveAsync(id, request, actor.Value, ct);

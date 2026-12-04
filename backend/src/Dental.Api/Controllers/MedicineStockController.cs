@@ -11,13 +11,13 @@ namespace Dental.Api.Controllers;
 [ApiController, Authorize, ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class MedicineStockController(MedicineStockService service, ICurrentUser actor) : ControllerBase
 {
-    [HttpGet("api/medicine-stock/{id:int}"), Authorize(Policy = AppPolicies.AdminOnly)]
+    [HttpGet("api/medicine-stock/{id:int}"), Authorize(Policy = AppPolicies.MedicineStockView)]
     public async Task<IActionResult> Read(int id, [FromQuery] int beforeId = 0, CancellationToken ct = default)
     {
         if (actor.UserId is not int userId) return Unauthorized();
         return Respond(await service.ReadAsync(id, beforeId, userId, actor.RoleCode, ct));
     }
-    [HttpPost("api/medicine-stock/{id:int}/receipts"), Authorize(Policy = AppPolicies.AdminOnly), RequestSizeLimit(8192), MedicineStockBodyLimit]
+    [HttpPost("api/medicine-stock/{id:int}/receipts"), Authorize(Policy = AppPolicies.MedicineStockReceiptWrite), RequestSizeLimit(8192), MedicineStockBodyLimit]
     public async Task<IActionResult> Receive(int id, MedicineStockReceiptRequest request, CancellationToken ct)
     {
         if (actor.UserId is not int userId) return Unauthorized();

@@ -13,6 +13,8 @@ public static class Policies
     public const string StockView = "StockView";
     public const string StockIssueWrite = "StockIssueWrite";
     public const string StockReceiptWrite = "StockReceiptWrite";
+    public const string MedicineStockView = "MedicineStockView";
+    public const string MedicineStockReceiptWrite = "MedicineStockReceiptWrite";
     public const string DentalImageRead = "DentalImageRead";
     public const string DentalImageUpload = "DentalImageUpload";
     public const string DentalImageManage = "DentalImageManage";
@@ -68,7 +70,9 @@ public static class Policies
         opts.AddPolicy(PrescriptionWrite, policy => policy.RequireRole(RoleCodes.Dentist));
         opts.AddPolicy(WorkspaceManage, policy => policy.RequireRole(RoleCodes.Admin, RoleCodes.Dentist, RoleCodes.Assistant));
         opts.AddPolicy(DiagnosisCatalogView, policy => policy.RequireRole(RoleCodes.Admin, RoleCodes.Dentist));
-        opts.AddPolicy(MedicineCatalogView, policy => policy.RequireRole(RoleCodes.Admin, RoleCodes.Dentist));
+        opts.AddPolicy(MedicineCatalogView, policy => policy.RequireRole(RoleCodes.Admin, RoleCodes.Dentist, RoleCodes.Assistant));
+        opts.AddPolicy(MedicineStockView, policy => policy.RequireRole(RoleCodes.Admin, RoleCodes.Dentist, RoleCodes.Assistant));
+        opts.AddPolicy(MedicineStockReceiptWrite, policy => policy.RequireRole(RoleCodes.Admin, RoleCodes.Assistant));
         opts.AddPolicy(MedicalSupplyCatalogView, policy => policy.RequireRole(RoleCodes.Admin, RoleCodes.Dentist));
         opts.AddPolicy(DentalChairView, policy => policy.RequireRole(RoleCodes.Admin, RoleCodes.Dentist, RoleCodes.Assistant));
         opts.AddPolicy(ChairStatusManage, policy => policy.RequireRole(RoleCodes.Admin));

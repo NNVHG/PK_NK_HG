@@ -15,7 +15,8 @@ namespace Dental.Infrastructure.Repositories;
 public sealed class MedicineStockRepository(DentalDbContext db) : IMedicineStockRepository
 {
     private static readonly Error Changed = new("MED_STOCK_CONFLICT", "Tồn hoặc danh mục vừa thay đổi. Tải lại để đối chiếu; phiếu chưa rõ kết quả phải gửi lại cùng mã.");
-    private Task<bool> Admin(int actor, CancellationToken ct) => db.Users.AnyAsync(u => u.UserId == actor && u.IsActive && u.Role.RoleCode == RoleCodes.Admin, ct);
+    private Task<string?> ActiveRoleAsync(int actor, CancellationToken ct)
+        => db.Users.Where(u => u.UserId == actor && u.IsActive).Select(u => u.Role.RoleCode).SingleOrDefaultAsync(ct);
 
     private static MedicineStockReceiptDto Dto(InventoryTransaction r, InventoryTransactionLine l, string actorName) =>
         new(r.Id, $"NTH{r.Id:D6}", l.ItemId, l.ItemCode, l.ItemName, l.Unit, l.Quantity, r.SupplierName ?? "", r.Notes, r.ConfirmedAt, actorName);
@@ -25,9 +26,15 @@ public sealed class MedicineStockRepository(DentalDbContext db) : IMedicineStock
 
     public async Task<Result<MedicineStockDetail>> ReadAsync(int id, int beforeId, int actor, CancellationToken ct)
     {
-        if (!await Admin(actor, ct)) return Result<MedicineStockDetail>.Failure(Error.Forbidden);
+        var role = await ActiveRoleAsync(actor, ct);
+        if (role is not (RoleCodes.Admin or RoleCodes.Assistant or RoleCodes.Dentist))
+            return Result<MedicineStockDetail>.Failure(Error.Forbidden);
         var medicine = await db.Medicines.AsNoTracking().SingleOrDefaultAsync(m => m.Id == id, ct);
         if (medicine is null) return Result<MedicineStockDetail>.Failure(Error.NotFound);
+
+        if (role == RoleCodes.Dentist)
+            return Result<MedicineStockDetail>.Success(new(id, medicine.Code, medicine.Name, medicine.Unit,
+                medicine.Version, medicine.IsActive, medicine.OnHand, [], false));
 
         var receipts = await db.InventoryTransactions.AsNoTracking().Include(t => t.Lines)
             .Where(t => t.ItemDomain == InventoryItemDomains.Medicine &&
@@ -50,7 +57,7 @@ public sealed class MedicineStockRepository(DentalDbContext db) : IMedicineStock
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct); var committed = false;
         try
         {
-            if (!await Admin(actor, ct)) return Result<MedicineStockReceiptSaved>.Failure(Error.Forbidden);
+            if (await ActiveRoleAsync(actor, ct) is not (RoleCodes.Admin or RoleCodes.Assistant)) return Result<MedicineStockReceiptSaved>.Failure(Error.Forbidden);
             var prior = await db.InventoryTransactions.AsNoTracking().Include(t => t.Lines)
                 .SingleOrDefaultAsync(r => r.ItemDomain == InventoryItemDomains.Medicine &&
                                            r.TransactionType == InventoryTransactionTypes.Receipt &&

@@ -1,6 +1,6 @@
 import { apiClient } from '@/services/api';
 import type { PagedResult } from '@/services/patients';
-export interface Medicine { id: number; code: string; name: string; activeIngredient: string | null; strength: string | null; unit: string; unitPrice: string; defaultUsageInstruction: string | null; isActive: boolean; version: number; createdAt: string; updatedAt: string | null }
+export interface Medicine { id: number; code: string; name: string; activeIngredient: string | null; strength: string | null; unit: string; unitPrice: string; defaultUsageInstruction: string | null; isActive: boolean; version: number; createdAt: string; updatedAt: string | null; onHand: number }
 export interface MedicineWrite { code: string; name: string; activeIngredient: string | null; strength: string | null; unit: string; unitPrice: string; defaultUsageInstruction: string | null; isActive: boolean; expectedVersion: number }
 export const medicinesService = {
   async list(keyword = '', page = 1, includeInactive = true): Promise<PagedResult<Medicine>> {

@@ -10,7 +10,7 @@ public sealed class MedicineCatalogService(IMedicineCatalogRepository medicines,
 {
     public async Task<Result<PagedResult<MedicineResponse>>> GetAsync(string? role, MedicineQuery request, CancellationToken ct = default)
     {
-        if (role is not (RoleCodes.Admin or RoleCodes.Dentist)) return Result<PagedResult<MedicineResponse>>.Failure(Error.Forbidden);
+        if (role is not (RoleCodes.Admin or RoleCodes.Dentist or RoleCodes.Assistant)) return Result<PagedResult<MedicineResponse>>.Failure(Error.Forbidden);
         if (!(await new MedicineQueryValidator().ValidateAsync(request, ct)).IsValid) return Result<PagedResult<MedicineResponse>>.Failure(Error.Validation);
         var page = await medicines.GetPageAsync(request, ct);
         return Result<PagedResult<MedicineResponse>>.Success(PagedResult<MedicineResponse>.Create(page.Items.Select(ToResponse).ToList(), page.TotalCount, page.Page, page.PageSize));
@@ -66,5 +66,8 @@ public sealed class MedicineCatalogService(IMedicineCatalogRepository medicines,
     }
     private static string? Optional(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
     private static Result<MedicineResponse> Conflict() => Result<MedicineResponse>.Failure("MST_082", "Danh mục vừa thay đổi; tải lại để đối chiếu trước khi lưu.");
-    private static MedicineResponse ToResponse(Medicine x) => new(x.Id, x.Code, x.Name, x.ActiveIngredient, x.Strength, x.Unit, x.UnitPrice, x.DefaultUsageInstruction, x.IsActive, x.Version, x.CreatedAt, x.UpdatedAt);
+    private static MedicineResponse ToResponse(Medicine x) => new(x.Id, x.Code, x.Name, x.ActiveIngredient, x.Strength, x.Unit, x.UnitPrice, x.DefaultUsageInstruction, x.IsActive, x.Version, x.CreatedAt, x.UpdatedAt)
+    {
+        OnHand = x.OnHand
+    };
 }
