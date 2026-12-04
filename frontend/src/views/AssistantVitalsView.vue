@@ -80,7 +80,7 @@
         Chỉ số sinh hiệu và tiền sử bạn lưu tại đây sẽ hiển thị ngay trên màn hình Khám bệnh &amp; chẩn đoán lâm sàng của nha sĩ.
       </p>
 
-      <SafetyAlertBanner :patient-id="selected.patientId" :refresh-key="alertRefreshKey" />
+      <SafetyAlertBanner live :patient-id="selected.patientId" :refresh-key="alertRefreshKey" />
 
       <div v-if="successMessage" class="alert-box alert-success" role="status">✅ {{ successMessage }}</div>
 

@@ -1,5 +1,5 @@
 <template>
-  <section class="safety-banner" aria-labelledby="safety-banner-title">
+  <section v-if="alerts.length" class="safety-banner" aria-labelledby="safety-banner-title">
     <div class="banner-heading">
       <div>
         <p class="eyebrow">AN TOÀN NGƯỜI BỆNH</p>
@@ -9,39 +9,53 @@
         {{ loading ? 'Đang tải...' : 'Làm mới' }}
       </button>
     </div>
-    <p v-if="loading && !data" class="banner-message">Đang tải thông tin cảnh báo...</p>
-    <p v-else-if="error" class="banner-error" role="alert">{{ error }}</p>
-    <template v-else-if="data">
-      <p v-if="!data.hasHistory" class="no-history">Chưa có tiền sử bệnh/dị ứng được ghi nhận</p>
-      <p v-else-if="!data.alerts.length" class="no-alerts">Chưa có mục nào được đánh dấu cần cảnh báo.</p>
-      <ul v-else class="alert-list">
-        <li v-for="(alert, index) in data.alerts" :key="`${alert.visitId}-${alert.type}-${alert.name}-${index}`">
-          <span class="alert-kind">{{ alert.type === 'Allergy' ? 'Dị ứng' : alert.type === 'Condition' ? 'Tình trạng' : alert.type }}</span>
-          <div>
-            <strong>{{ alert.name }}</strong>
-            <p v-if="alert.detail">{{ alert.detail }}</p>
-            <small>Ghi nhận {{ formatDate(alert.recordedAt) }} · Lần khám #{{ alert.visitId }}</small>
-          </div>
-        </li>
-      </ul>
-    </template>
+    <ul class="alert-list">
+      <li v-for="(alert, index) in alerts" :key="`${alert.visitId}-${alert.type}-${alert.name}-${index}`">
+        <span class="alert-kind">{{ alert.type === 'Allergy' ? 'Dị ứng' : alert.type === 'Condition' ? 'Tình trạng' : alert.type }}</span>
+        <div>
+          <strong>{{ alert.name }}</strong>
+          <p v-if="alert.detail">{{ alert.detail }}</p>
+          <small>Ghi nhận {{ formatDate(alert.recordedAt) }} · Lần khám #{{ alert.visitId }}</small>
+        </div>
+      </li>
+    </ul>
     <p class="disclaimer">Cảnh báo chỉ nhắc lại thông tin đã ghi nhận, không thay thế quyết định chuyên môn</p>
   </section>
+  <p v-if="loading && !data && !error" class="banner-message">Đang tải thông tin cảnh báo...</p>
+  <div v-if="error" class="banner-error" role="alert">
+    <span>{{ error }}</span>
+    <button v-if="!alerts.length" class="refresh-button" type="button" @click="loadAlerts">Thử lại</button>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { patientsService, type PatientSafetyAlerts } from '@/services/patients';
 
-const props = defineProps<{ patientId: number; refreshKey?: number }>();
+const props = defineProps<{ patientId: number; refreshKey?: number; live?: boolean }>();
 const data = ref<PatientSafetyAlerts | null>(null);
 const loading = ref(false);
 const error = ref('');
+const alerts = computed(() => data.value?.alerts ?? []);
 
 let activeSequence = 0;
 let disposed = false;
 
-onMounted(() => void loadAlerts());
+const refreshIntervalMs = 5000;
+let refreshTimer: number | undefined;
+
+function refreshVisibleAlerts() {
+  if (disposed || loading.value || document.visibilityState !== 'visible') return;
+  void loadAlerts();
+}
+
+onMounted(() => {
+  void loadAlerts();
+  if (props.live && typeof window !== 'undefined') {
+    refreshTimer = window.setInterval(refreshVisibleAlerts, refreshIntervalMs);
+    document.addEventListener('visibilitychange', refreshVisibleAlerts);
+  }
+});
 watch(() => props.patientId, () => {
   data.value = null;
   error.value = '';
@@ -51,17 +65,21 @@ watch(() => props.refreshKey, () => void loadAlerts());
 onBeforeUnmount(() => {
   disposed = true;
   activeSequence++;
+  if (refreshTimer !== undefined) {
+    window.clearInterval(refreshTimer);
+    document.removeEventListener('visibilitychange', refreshVisibleAlerts);
+  }
 });
 
 async function loadAlerts() {
   const targetPatientId = props.patientId;
   const sequence = ++activeSequence;
   loading.value = true;
-  error.value = '';
   try {
     const result = await patientsService.getSafetyAlerts(targetPatientId);
     if (disposed || sequence !== activeSequence || props.patientId !== targetPatientId) return;
     data.value = result;
+    error.value = '';
   } catch {
     if (disposed || sequence !== activeSequence || props.patientId !== targetPatientId) return;
     error.value = 'Không tải được cảnh báo an toàn. Vui lòng thử tải lại.';
@@ -91,8 +109,7 @@ h2, p { margin-top: 0; }
 h2 { margin-bottom: 0; font-size: 1.05rem; }
 .refresh-button { border: 1px solid #e1bb73; border-radius: 8px; padding: 0.45rem 0.7rem; background: #fff; color: #674a18; cursor: pointer; }
 .refresh-button:disabled { opacity: 0.65; cursor: wait; }
-.banner-message, .no-history, .no-alerts, .banner-error { margin: 0; }
-.no-history { color: #6e5a34; }
+.banner-message, .banner-error { margin: 0; }
 .banner-error { color: #9e2e28; }
 .alert-list { display: grid; gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
 .alert-list li { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 0.8rem; padding: 0.7rem; border-radius: 10px; background: #fff; }

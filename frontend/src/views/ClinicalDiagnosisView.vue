@@ -73,7 +73,7 @@
 
           <!-- TRẠNG THÁI TIỀN KHÁM (Chờ / Đang gọi số) -->
           <div v-if="[1, 6].includes(selected.status) && !canEdit" class="pre-exam-grid">
-            <SafetyAlertBanner v-if="selected.patientId" :patient-id="selected.patientId" :refresh-key="visit?.visitId ?? selected.queueEntryId" />
+            <SafetyAlertBanner live v-if="selected.patientId" :patient-id="selected.patientId" :refresh-key="visit?.visitId ?? selected.queueEntryId" />
 
             <div class="pre-exam-card">
               <h3>Sinh hiệu tiền khám</h3>
@@ -151,7 +151,7 @@
             </div>
 
             <aside class="clinical-side-col" aria-label="An toàn và thao tác nhanh trong ca khám">
-              <SafetyAlertBanner v-if="selected.patientId" :patient-id="selected.patientId" :refresh-key="visit?.visitId ?? selected.queueEntryId" />
+              <SafetyAlertBanner live v-if="selected.patientId" :patient-id="selected.patientId" :refresh-key="visit?.visitId ?? selected.queueEntryId" />
 
               <div class="side-card vitals-card">
                 <h3>Sinh hiệu lần khám</h3>
@@ -211,7 +211,7 @@
             </div>
 
             <aside class="clinical-side-col">
-              <SafetyAlertBanner v-if="selected.patientId" :patient-id="selected.patientId" :refresh-key="visit?.visitId ?? selected.queueEntryId" />
+              <SafetyAlertBanner live v-if="selected.patientId" :patient-id="selected.patientId" :refresh-key="visit?.visitId ?? selected.queueEntryId" />
               <div v-if="!dirty && !busy" class="side-card care-links-panel">
                 <h3>Xem hồ sơ lần khám</h3>
                 <nav class="care-links" aria-label="Nghiệp vụ cùng lần khám">
