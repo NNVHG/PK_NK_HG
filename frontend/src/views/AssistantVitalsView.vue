@@ -68,6 +68,9 @@
         <div class="patient-header-right">
           <span class="queue-status-tag" :data-status="selected.status">{{ selected.statusText }}</span>
           <span v-if="visit" class="visit-status-tag">{{ visitStatusLabel }}</span>
+          <button v-if="canRecallOnTv" type="button" class="btn" :disabled="busy || recallingOnTv" @click="recallOnTv">
+            {{ recallingOnTv ? 'Đang gửi lời mời…' : 'Gọi lại trên TV' }}
+          </button>
           <button type="button" class="btn" :disabled="busy" @click="reloadAll">↻ Tải lại</button>
         </div>
       </header>
@@ -328,6 +331,8 @@ const latestHistory = ref<MedicalHistoryRecord | null>(null);
 const quickCandidates = ref<QueueEntryResponse[]>([]);
 
 const loadingVisit = ref(false);
+const recallingOnTv = ref(false);
+const teamDentistId = ref<number | null>(null);
 const loadingCandidates = ref(false);
 const savingVitalSigns = ref(false);
 const savingMedicalHistory = ref(false);
@@ -356,6 +361,13 @@ const canWriteVisit = computed(() =>
   !visit.value!.isLocked &&
   ['Created', 'InProgress'].includes(visit.value!.status)
 );
+const canRecallOnTv = computed(() => {
+  const entry = selected.value;
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+  return auth.role === 'ASSISTANT' && teamDentistId.value !== null &&
+    Boolean(entry?.visitId && entry.visitId === visit.value?.visitId && canWriteVisit.value &&
+      entry.queueDate === today && entry.status === 6 && entry.dentistId === teamDentistId.value);
+});
 const visitVitals = computed(() => {
   const activeId = visit.value?.visitId;
   return activeId ? vitalSigns.value.filter(record => record.visitId === activeId) : [];
@@ -555,6 +567,33 @@ async function saveMedicalHistory() {
   }
 }
 
+async function getTeamDentistId() {
+  const userId = auth.user?.userId;
+  if (auth.role !== 'ASSISTANT' || !userId) return null;
+  const workspace = await workspacesService.get(userId).catch(() => null);
+  return auth.role === 'ASSISTANT' && auth.user?.userId === userId
+    ? workspace?.workingDentistId ?? null : null;
+}
+
+async function recallOnTv() {
+  const entry = selected.value;
+  if (!entry || !canRecallOnTv.value || busy.value || recallingOnTv.value) return;
+  const ticket = loadVersion;
+  recallingOnTv.value = true;
+  actionError.value = '';
+  successMessage.value = '';
+  try {
+    await queueService.callOnTv(entry.queueEntryId);
+    if (ticket === loadVersion)
+      successMessage.value = `Đã gửi lời mời số ${numberLabel(entry.queueNumber)} tới TV phòng chờ.`;
+  } catch (error: unknown) {
+    if (ticket === loadVersion)
+      actionError.value = errorMessage(error, 'Không thể gửi lời mời tới TV. Vui lòng tải lại lượt khám.');
+  } finally {
+    recallingOnTv.value = false;
+  }
+}
+
 async function loadEntryDetails(entry: QueueEntryResponse) {
   const ticket = ++loadVersion;
   loadingVisit.value = true;
@@ -565,7 +604,7 @@ async function loadEntryDetails(entry: QueueEntryResponse) {
   medicalHistoryFormVisible.value = false;
   try {
     if (!entry.visitId) throw new Error('Missing visitId');
-    const [visitDetails, currentEntry, patientDetails, vitalsPage, latestMh] = await Promise.all([
+    const [visitDetails, currentEntry, patientDetails, vitalsPage, latestMh, teamId] = await Promise.all([
       visitsService.getById(entry.visitId),
       queueService.getEntry(entry.queueEntryId),
       patientsService.getById(entry.patientId).catch(() => null),
@@ -573,9 +612,11 @@ async function loadEntryDetails(entry: QueueEntryResponse) {
       patientsService.getLatestMedicalHistory(entry.patientId).catch((err: unknown) => {
         if (axios.isAxiosError(err) && err.response?.status === 404) return null;
         throw err;
-      })
+      }),
+      getTeamDentistId()
     ]);
     if (ticket !== loadVersion) return;
+    teamDentistId.value = teamId;
     if (currentEntry.visitId !== visitDetails.visitId || currentEntry.patientId !== visitDetails.patientId) {
       throw new Error('Visit mismatch');
     }
@@ -656,11 +697,7 @@ async function openInitialContext() {
 
   loadingCandidates.value = true;
   try {
-    let dentistFilter: number | undefined;
-    if (auth.role === 'ASSISTANT' && auth.user?.userId) {
-      const ws = await workspacesService.get(auth.user.userId).catch(() => null);
-      if (ws?.workingDentistId) dentistFilter = ws.workingDentistId;
-    }
+    const dentistFilter = (await getTeamDentistId()) ?? undefined;
     const [calling, inProgress] = await Promise.all([
       queueService.getToday(1, 6, dentistFilter),
       queueService.getToday(1, 2, dentistFilter)
