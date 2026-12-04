@@ -1,8 +1,6 @@
-version: "3.9"
-
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     container_name: dental_db
     environment:
       POSTGRES_DB: dental_clinic

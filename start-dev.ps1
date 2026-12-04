@@ -1,5 +1,5 @@
 ﻿# Khởi chạy hệ thống phòng khám Hoàng Gia trên Windows.
-# Cần .NET SDK 10, Node.js 20+ và Docker Desktop đang chạy.
+# Cần .NET SDK 10, Node.js 24+ và Docker Desktop đang chạy.
 param(
     [switch]$SkipDocker,
     [ValidateSet('Backend', 'Frontend', 'Docker')]
@@ -166,12 +166,12 @@ if ($LASTEXITCODE -ne 0 -or $dotnetVersion -notmatch '^10\.') {
 $nodeCommand = Get-Command node -ErrorAction SilentlyContinue
 $npmCommand = Get-Command npm.cmd -ErrorAction SilentlyContinue
 if (-not $nodeCommand -or -not $npmCommand) {
-    Stop-WithMessage 'Chưa cài Node.js 20+ kèm npm. Cài bản LTS từ https://nodejs.org/ rồi mở PowerShell mới.'
+    Stop-WithMessage 'Chưa cài Node.js 24+ kèm npm. Cài bản LTS từ https://nodejs.org/ rồi mở PowerShell mới.'
 }
 $nodeVersion = (& node -p 'process.versions.node').Trim()
 $nodeMajor = 0
-if ($nodeVersion -notmatch '^(\d+)\.' -or -not [int]::TryParse($Matches[1], [ref]$nodeMajor) -or $nodeMajor -lt 20) {
-    Stop-WithMessage "Dự án cần Node.js 20 trở lên, nhưng đang có '$nodeVersion'."
+if ($nodeVersion -notmatch '^(\d+)\.' -or -not [int]::TryParse($Matches[1], [ref]$nodeMajor) -or $nodeMajor -lt 24) {
+    Stop-WithMessage "Dự án cần Node.js 24 LTS trở lên, nhưng đang có '$nodeVersion'."
 }
 Write-Host "  .NET SDK $dotnetVersion | Node.js $nodeVersion" -ForegroundColor Green
 
@@ -221,7 +221,7 @@ elseif (-not (Test-TcpPort -Port 5432)) {
 }
 Write-Host '  PostgreSQL đã sẵn sàng tại localhost:5432.' -ForegroundColor Green
 
-# 4. Cài đúng phiên bản package trong package-lock.json ở lần chạy đầu.
+# 4. Cài đúng phiên bản package trong package-lock.json ở lần chạy đầu hoặc khi lock file thay đổi.
 Write-Host "`n[5/6] Kiểm tra package Frontend..." -ForegroundColor Yellow
 $frontendDirectory = Join-Path $PSScriptRoot 'frontend'
 $nodeModulesPath = Join-Path $frontendDirectory 'node_modules'
@@ -229,15 +229,24 @@ $packageLockPath = Join-Path $frontendDirectory 'package-lock.json'
 if (-not (Test-Path -LiteralPath $packageLockPath)) {
     Stop-WithMessage "Không tìm thấy package-lock.json: $packageLockPath"
 }
-if (-not (Test-Path -LiteralPath $nodeModulesPath)) {
-    Write-Host '  Lần đầu chạy: npm ci đang tải package theo lock file...' -ForegroundColor Cyan
+$installStampPath = Join-Path $nodeModulesPath '.dental-package-lock.sha256'
+$lockHash = (Get-FileHash -LiteralPath $packageLockPath -Algorithm SHA256).Hash
+$installedLockHash = if (Test-Path -LiteralPath $installStampPath) {
+    Get-Content -LiteralPath $installStampPath -TotalCount 1
+}
+if ($installedLockHash -ne $lockHash) {
+    if (Test-TcpPort -Port 5173) {
+        Stop-WithMessage 'Hãy đóng cửa sổ frontend đang chạy ở cổng 5173 rồi chạy lại để cập nhật package.'
+    }
+    Write-Host '  Đang chạy npm ci để đồng bộ package với lock file...' -ForegroundColor Cyan
     & npm.cmd --prefix $frontendDirectory ci
     if ($LASTEXITCODE -ne 0) {
         Stop-WithMessage 'npm ci thất bại. Kiểm tra kết nối Internet và thử lại.'
     }
+    Set-Content -LiteralPath $installStampPath -Value $lockHash -Encoding ASCII
 }
 else {
-    Write-Host '  Đã có frontend/node_modules; bỏ qua cài package.' -ForegroundColor Green
+    Write-Host '  Package frontend đã khớp lock file.' -ForegroundColor Green
 }
 
 # 5. Mở API và web ở cửa sổ riêng, sau đó xác nhận hai dịch vụ trả lời HTTP.

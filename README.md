@@ -3,11 +3,11 @@
 Ứng dụng web quản lý vận hành và hồ sơ lâm sàng cho phòng khám nha khoa đơn lẻ theo quy trình khép kín: **Đặt lịch → Tiếp đón & Hàng đợi → Khám & Sơ đồ răng FDI → Kê đơn → Thanh toán → Kho vật tư & Báo cáo**.
 
 ![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)
-![EF Core](https://img.shields.io/badge/EF_Core-10.0.0-512BD4)
-![Vue.js](https://img.shields.io/badge/Vue.js-3.5.13-4FC08D?logo=vuedotjs)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.7.2-3178C6?logo=typescript)
-![Vite](https://img.shields.io/badge/Vite-6.2.0-646CFF?logo=vite)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql)
+![EF Core](https://img.shields.io/badge/EF_Core-10.0.15-512BD4)
+![Vue.js](https://img.shields.io/badge/Vue.js-3.5.47-4FC08D?logo=vuedotjs)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.7.3-3178C6?logo=typescript)
+![Vite](https://img.shields.io/badge/Vite-6.4.6-646CFF?logo=vite)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16.16-4169E1?logo=postgresql)
 
 ## Mục lục
 
@@ -114,9 +114,9 @@ Các phần mềm nền tảng dưới đây cần được cài trước; `star
 | Phần mềm cần chuẩn bị | Phiên bản yêu cầu | Lệnh kiểm tra trên PowerShell | Ghi chú / Nguồn tải chính thức |
 |---|---|---|---|
 | **1. Git** | `>= 2.30` | `git --version` | Dùng để tải kho mã nguồn: [git-scm.com](https://git-scm.com/). |
-| **2. .NET SDK** | **`10.0.x`** | `dotnet --version` | Cần SDK (không chỉ Runtime) vì dự án nhắm tới `net10.0`: [dotnet.microsoft.com](https://dotnet.microsoft.com/download/dotnet/10.0). |
-| **3. Node.js và npm** | Node.js `20.x` trở lên | `node -v` và `npm.cmd -v` | Cài bản LTS từ [nodejs.org](https://nodejs.org/). npm đi kèm Node.js. |
-| **4. PostgreSQL** | **16** qua Docker Compose, hoặc máy chủ PostgreSQL cục bộ | `docker compose version` nếu dùng Docker | Với Docker, mở Docker Desktop và đợi Engine sẵn sàng. Cấu hình cài trực tiếp đã được kiểm chứng trên PostgreSQL 18.6. |
+| **2. .NET SDK** | SDK **10.x**, khuyến nghị **`10.0.404`** trở lên | `dotnet --version` | Cần SDK (không chỉ Runtime) vì dự án nhắm tới `net10.0`: [dotnet.microsoft.com](https://dotnet.microsoft.com/download/dotnet/10.0). |
+| **3. Node.js và npm** | **Node.js 24 LTS** | `node -v` và `npm.cmd -v` | Cài bản LTS từ [nodejs.org](https://nodejs.org/). npm đi kèm Node.js. |
+| **4. PostgreSQL** | **16.16** qua Docker Compose, hoặc PostgreSQL 16 cục bộ | `docker compose version` nếu dùng Docker | Với Docker, mở Docker Desktop và đợi Engine sẵn sàng. |
 | **5. PowerShell** | Windows PowerShell `5.1+` hoặc PowerShell `7+` | `$PSVersionTable.PSVersion` | `start-dev.ps1` dành cho Windows. |
 
 > Cổng `5000` (API) và `5173` (web) cần còn trống. Cổng `5432` được PostgreSQL local hoặc Docker sử dụng. Lần chạy đầu cần Internet để .NET restore package và npm tải package theo lock file.
@@ -168,7 +168,7 @@ Với PostgreSQL cài trực tiếp đang chạy tại `localhost:5432`, dùng:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start-dev.ps1 -SkipDocker
 ```
 
-Script đọc `secrets.json`, chờ PostgreSQL sẵn sàng, cài frontend bằng `npm ci` nếu cần rồi khởi động API và web. Khi khởi động, API áp dụng các migration EF Core còn thiếu trên CSDL trong chuỗi kết nối và nạp dữ liệu theo cấu hình. Nếu CSDL đã có dữ liệu và cần nâng cấp, sao lưu trước theo [mục 5.3](#53-nâng-cấp-và-tạo-csdl-demo-riêng).
+Script đọc `secrets.json`, chờ PostgreSQL sẵn sàng, cài frontend bằng `npm ci` ở lần chạy đầu hoặc khi lock file thay đổi rồi khởi động API và web. Khi khởi động, API áp dụng các migration EF Core còn thiếu trên CSDL trong chuỗi kết nối và nạp dữ liệu theo cấu hình. Trước khi cập nhật một bản đang chạy, hãy đóng cửa sổ API và frontend để Windows nhả các tệp build và package. Nếu CSDL đã có dữ liệu, sao lưu trước theo [mục 5.3](#53-nâng-cấp-và-tạo-csdl-demo-riêng). Giữ volume PostgreSQL khi chạy lại script.
 
 Đóng cửa sổ API và web để dừng ứng dụng. Dịch vụ PostgreSQL tiếp tục chạy.
 

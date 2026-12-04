@@ -13,6 +13,6 @@
   <ItemGroup>
     <!-- FluentValidation — không thêm gì khác, AGENTS.md mục 2.1 -->
     <PackageReference Include="FluentValidation" Version="11.11.0" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
   </ItemGroup>
 </Project>
