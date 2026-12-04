@@ -70,7 +70,7 @@ public sealed class InvoicePortalRepository(DentalDbContext db) : IInvoicePortal
             (item.Invoice.Visit.Patient.UserId == userId || db.PatientGuardians.Any(g => g.WardPatientId == patientId && g.IsActive && g.GuardianPatient!.UserId == userId)));
         var count = await query.CountAsync(ct);
         var rows = await query.OrderBy(item => item.Id).Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(item => new InvoicePortalItemResponse(item.Id, item.Code, item.Name, item.Quantity, item.UnitPrice, item.TotalAmount)).ToListAsync(ct);
+            .Select(item => new InvoicePortalItemResponse(item.Id, item.Code, item.Name, item.Quantity, item.UnitPrice, item.TotalAmount) { ItemType = item.ItemType }).ToListAsync(ct);
         return PagedResult<InvoicePortalItemResponse>.Create(rows, count, page, pageSize);
     }
 }

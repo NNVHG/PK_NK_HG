@@ -24,10 +24,10 @@ public sealed class InvoiceHistoryRepository(DentalDbContext db) : IInvoiceHisto
         var total = await query.CountAsync(ct);
         var rows = await query.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(i => new { i.Id, i.InvoiceCode, Status = (int)i.Status, i.TotalAmount, i.PaidAmount, i.CreatedAt,
+            .Select(i => new { i.Id, i.InvoiceCode, Status = (int)i.Status, i.TotalAmount, i.DiscountAmount, i.PaidAmount, i.CreatedAt,
                 i.Visit.Patient.PatientNumber, PatientName = i.Visit.Patient.FullName }).ToListAsync(ct);
         return PagedResult<InvoiceLookupResponse>.Create(rows.Select(row => new InvoiceLookupResponse(row.Id, row.InvoiceCode,
-            row.Status, row.TotalAmount, row.PaidAmount, row.TotalAmount - row.PaidAmount,
+            row.Status, row.TotalAmount, row.PaidAmount, row.TotalAmount - row.DiscountAmount - row.PaidAmount,
             "BN" + row.PatientNumber.ToString("D6", CultureInfo.InvariantCulture), row.PatientName, row.CreatedAt)).ToList(), total, page, pageSize);
     }
 }

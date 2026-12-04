@@ -114,9 +114,8 @@ public sealed class AppointmentRepository : IAppointmentRepository
         var totalCount = await query.CountAsync(ct);
 
         var items = await query
-            .OrderBy(a => a.AppointmentDate)
-            .ThenBy(a => a.SlotTime)
-            .ThenBy(a => a.AppointmentId)
+            .OrderByDescending(a => a.CreatedAt)
+            .ThenByDescending(a => a.AppointmentId)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(ct);

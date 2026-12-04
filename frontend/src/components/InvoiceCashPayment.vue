@@ -5,6 +5,7 @@
     <p v-if="busy" role="status">Đang xử lý…</p>
     <button v-if="!historyReady && !busy" @click="loadHistory">Tải lại lịch sử thu</button>
     <template v-if="canPay || pending">
+      <div class="cash-amount-grid">
       <label>Số tiền thu cho hóa đơn (VND)
         <input
           type="text"
@@ -41,10 +42,11 @@
           @blur="onTenderedBlur"
         />
       </label>
-      <p>Tiền thối: {{ money(change) }}</p>
+      </div>
+      <p class="cash-change">Tiền thối <strong>{{ money(change) }}</strong></p>
       <p v-if="pending">Đang kiểm tra lần thu trước. Thử lại sẽ dùng cùng yêu cầu để tránh ghi nhận hai lần.</p>
       <label><input v-model="confirmed" type="checkbox" :disabled="busy" /> Tôi đã nhận tiền mặt và kiểm tra số tiền thu</label>
-      <button :disabled="busy || !historyReady || !confirmed || (!pending && !valid)" @click="receive">
+      <button type="button" class="cash-submit" :disabled="busy || !historyReady || !confirmed || (!pending && !valid)" @click="receive">
         {{ pending ? 'Kiểm tra / thử lại lần thu trước' : 'Xác nhận thu tiền mặt' }}
       </button>
       <p v-if="!pending && !valid">Nhập số nguyên VND: số tiền thu không vượt nợ, tiền khách đưa đủ số tiền thu.</p>
@@ -196,9 +198,13 @@ function onTenderedBlur(event: Event) {
   handleAmountInput(event, tendered, tenderedDisplay, false);
 }
 let version = 0;
+function defaultAmount() {
+  const due = props.remainingAmount;
+  return canPay.value && Number.isSafeInteger(due) ? due : '';
+}
 async function loadHistory() {
   const ticket = ++version; busy.value = true; historyReady.value = false; confirmed.value = false; error.value = ''; history.value = [];
-  amount.value = pending.value?.amount ?? ''; tendered.value = pending.value?.amountTendered ?? '';
+  amount.value = pending.value?.amount ?? defaultAmount(); tendered.value = pending.value?.amountTendered ?? '';
   amountDisplay.value = formatAmountInput(amount.value); tenderedDisplay.value = formatAmountInput(tendered.value);
   amountComposing = false; tenderedComposing = false;
   try {
@@ -206,11 +212,21 @@ async function loadHistory() {
     if (ticket !== version) return;
     history.value = rows;
     historyReady.value = true;
-    if (pending.value && rows.some(x => x.requestId === pending.value?.requestId)) store.clear(key.value);
+    if (pending.value && rows.some(x => x.requestId === pending.value?.requestId)) {
+      store.clear(key.value);
+      amount.value = defaultAmount();
+      amountDisplay.value = formatAmountInput(amount.value);
+      tendered.value = tenderedDisplay.value = '';
+    }
   } catch { if (ticket === version) error.value = 'Không thể tải các lần thu. Tải lại hóa đơn để đối chiếu trước khi thu tiếp.'; }
   finally { if (ticket === version) busy.value = false; }
 }
 watch(() => props.invoiceId, loadHistory, { immediate: true });
+watch(() => props.remainingAmount, (_due, previousDue) => {
+  if (pending.value || amountComposing || (amount.value !== '' && amount.value !== previousDue)) return;
+  amount.value = defaultAmount();
+  amountDisplay.value = formatAmountInput(amount.value);
+});
 async function receive() {
   if (busy.value || !historyReady.value || !confirmed.value || (!pending.value && !valid.value)) return;
   const ticket = version; const requestKey = key.value;
@@ -219,7 +235,11 @@ async function receive() {
   try {
     const payment = await cashPaymentsApi.receive(props.invoiceId, request);
     store.clear(requestKey);
-    if (ticket === version) { confirmed.value = false; emit('paid', payment); }
+    if (ticket === version) {
+      confirmed.value = false;
+      amount.value = amountDisplay.value = tendered.value = tenderedDisplay.value = '';
+      emit('paid', payment);
+    }
   } catch (cause) {
     if (axios.isAxiosError(cause) && [400, 403, 404].includes(cause.response?.status ?? 0)) store.clear(requestKey);
     if (ticket === version) {
@@ -235,6 +255,9 @@ onUnmounted(() => { version++; });
 </script>
 
 <style scoped>
+.cash-amount-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem; }
+.cash-change { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem; margin: .65rem 0; background: #eaf5ef; color: #21543b; padding: .7rem .85rem; border-radius: .55rem; }
+.cash-submit { width: 100%; }
 .cash-payment {
   border-top: 2px solid #e2e8f0;
   padding-top: 1.5rem;

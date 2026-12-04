@@ -177,7 +177,7 @@
                 :disabled="invoicesBusy"
                 @click="selectInvoice(row.invoiceId)"
               >
-                <span>{{ selected?.invoiceId === row.invoiceId ? 'Đang xem chi tiết' : 'Xem dịch vụ & đợt trả tiền' }}</span>
+                <span>{{ selected?.invoiceId === row.invoiceId ? 'Đang xem chi tiết' : 'Xem hóa đơn & đợt trả tiền' }}</span>
                 <span aria-hidden="true">→</span>
               </button>
             </div>
@@ -218,38 +218,39 @@
           <div class="detail-title-wrap">
             <span class="detail-icon">🦷</span>
             <div>
-              <h2 class="detail-title">Dịch vụ điều trị · {{ selected.invoiceCode }}</h2>
+              <h2 class="detail-title">Hóa đơn chung · {{ selected.invoiceCode }}</h2>
               <p class="detail-subtitle">Đơn giá và chiết khấu chốt tại thời điểm điều trị</p>
             </div>
           </div>
           <button type="button" class="button button-sm button-secondary" :disabled="itemsBusy" @click="loadItems(1)">
             <span :class="{ 'spin-icon': itemsBusy }">🔄</span>
-            <span>Tải lại dịch vụ</span>
+            <span>Tải lại khoản mục</span>
           </button>
         </div>
 
         <div v-if="itemsBusy" class="status-panel-sm" role="status">
           <div class="loading-spinner"></div>
-          <p>Đang tải chi tiết dịch vụ…</p>
+          <p>Đang tải khoản mục…</p>
         </div>
         <div v-else-if="itemError" class="alert alert-error" role="alert">
           <span>⚠️ {{ itemError }}</span>
         </div>
         <div v-else-if="itemsLoaded && !items.length" class="empty-detail">
-          <p>Hóa đơn này chưa có dòng dịch vụ nào.</p>
+          <p>Hóa đơn này chưa có khoản mục nào.</p>
         </div>
         <div v-else class="items-table-wrap">
           <table class="items-table">
             <thead>
               <tr>
-                <th>Dịch vụ / Thủ thuật</th>
+                <th>Khoản mục</th>
                 <th class="text-center">Số lượng</th>
                 <th class="text-right">Đơn giá</th>
                 <th class="text-right">Thành tiền</th>
               </tr>
             </thead>
-            <tbody>
-              <tr v-for="item in items" :key="item.itemId">
+            <tbody v-for="group in itemGroups" :key="group.type">
+              <tr><th colspan="4" scope="rowgroup">{{ group.title }}</th></tr>
+              <tr v-for="item in group.items" :key="item.itemId">
                 <td>
                   <strong>{{ item.name }}</strong>
                   <span class="code-badge">{{ item.code }}</span>
@@ -257,6 +258,10 @@
                 <td class="text-center">{{ item.quantity }}</td>
                 <td class="text-right">{{ money(item.unitPrice) }}</td>
                 <td class="text-right"><strong>{{ money(item.totalAmount) }}</strong></td>
+              </tr>
+              <tr>
+                <th scope="row" colspan="3">{{ itemPages > 1 ? 'Cộng nhóm trên trang này' : 'Cộng nhóm' }}</th>
+                <td class="text-right"><strong>{{ money(group.subtotal) }}</strong></td>
               </tr>
             </tbody>
           </table>
@@ -321,6 +326,7 @@
   </main>
 </template>
 <script setup lang="ts">
+import { groupInvoiceItems } from '@/utils/invoiceItemGroups';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { invoicePortalApi, type PortalPayment, type PortalInvoiceItem, type PortalInvoiceProfile, type PortalInvoiceFilters } from '@/services/invoicePortal';
@@ -340,6 +346,7 @@ const paymentPage = ref(1), paymentPages = ref(0), paymentTotal = ref(0), paymen
 const items = ref<PortalInvoiceItem[]>([]), itemPage = ref(1), itemPages = ref(0), itemTotal = ref(0);
 const itemsBusy = ref(false), itemsLoaded = ref(false), itemError = ref('');
 const statuses = ['Nháp', 'Chờ thanh toán', 'Thanh toán một phần', 'Đã thanh toán', 'Đã hủy'];
+const itemGroups = computed(() => groupInvoiceItems(items.value).filter(group => group.items.length));
 const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
 const birth = (value: string) => value.split('-').reverse().join('/');
 const date = (value: string) => new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'medium' }).format(new Date(value));

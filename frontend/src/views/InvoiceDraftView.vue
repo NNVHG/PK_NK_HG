@@ -141,29 +141,29 @@
         </div>
       </div>
 
-      <div class="items-section">
-        <h3 class="items-title">Danh mục dịch vụ & thủ thuật</h3>
-        <div v-if="!invoice.items.length" class="empty-items">
-          Không có dịch vụ tính phí được ghi nhận trong lần khám.
+      <section v-for="group in invoiceGroups" :key="group.type" class="items-section" :aria-label="group.title">
+        <h3 class="items-title">{{ group.title }}</h3>
+        <div v-if="!group.items.length" class="empty-items">
+          {{ group.emptyMessage }}
         </div>
         <div v-else class="items-table-wrap">
           <table class="items-table">
             <thead>
               <tr>
-                <th>Dịch vụ / Thủ thuật</th>
-                <th>Vị trí điều trị</th>
+                <th>{{ group.itemLabel }}</th>
+                <th v-if="group.type === 'Service'">Vị trí điều trị</th>
                 <th class="text-right">Đơn giá</th>
                 <th class="text-center">Số lượng</th>
                 <th class="text-right">Thành tiền</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(item, index) in invoice.items" :key="index">
+              <tr v-for="item in group.items" :key="item.id">
                 <td>
                   <div class="item-name">{{ item.name }}</div>
                   <div class="item-code">Mã: {{ item.code }}</div>
                 </td>
-                <td>
+                <td v-if="group.type === 'Service'">
                   <span class="tooth-tag">
                     {{ item.toothNumber ? `Răng ${item.toothNumber} · ${item.surface || 'Toàn răng'}` : 'Toàn hàm / tổng quát' }}
                   </span>
@@ -178,11 +178,18 @@
                 <td class="text-right item-total">{{ money(item.totalAmount) }}</td>
               </tr>
             </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row" :colspan="group.type === 'Service' ? 4 : 3">Cộng trước giảm trừ</th>
+                <td class="text-right item-total">{{ money(group.subtotal) }}</td>
+              </tr>
+            </tfoot>
           </table>
         </div>
-      </div>
+      </section>
 
       <div class="financial-summary-box">
+        <h3 class="items-title">Hóa đơn chung</h3>
         <div class="summary-rows">
           <div class="summary-line">
             <span class="lbl">Tổng giá niêm yết:</span>
@@ -275,6 +282,7 @@
 </template>
 
 <script setup lang="ts">
+import { groupInvoiceItems } from '@/utils/invoiceItemGroups';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { storeToRefs } from 'pinia';
@@ -299,6 +307,13 @@ const auth = useAuthStore();
 const portalPrefix = computed(() => auth.role === 'PATIENT' ? '/patient' : '/management');
 const store = useInvoiceDraftStore();
 const { invoice } = storeToRefs(store);
+const invoiceGroups = computed(() => groupInvoiceItems(invoice.value?.items ?? [])
+  .filter(group => group.type !== 'Other' || group.items.length)
+  .map(group => ({
+    ...group,
+    itemLabel: group.type === 'Service' ? 'Tên dịch vụ' : group.type === 'Medicine' ? 'Tên thuốc' : 'Tên khoản phí',
+    emptyMessage: group.type === 'Service' ? 'Chưa có dịch vụ tính phí.' : 'Chưa có thuốc tính phí.',
+  })));
 const visitId = computed(() => Number(route.params.visitId));
 const queueEntryIdParam = computed(() => {
   const raw = route.query?.queueEntryId;

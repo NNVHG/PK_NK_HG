@@ -13,7 +13,8 @@
     <p v-if="pageError" class="alert alert-error" role="alert">{{ pageError }}</p>
     <p v-if="successMessage" class="alert alert-success" role="status">{{ successMessage }}</p>
 
-    <QrPatientIntake v-if="canCreate" @created="loadPatients" />
+    <RouterLink v-if="canCreate" class="app-btn app-btn--secondary"
+      :to="{ name: 'management-appointments', query: { scan: '1' } }">Tiếp nhận bằng QR CCCD</RouterLink>
     <section class="panel search-panel" aria-label="Tìm kiếm hồ sơ bệnh nhân">
       <label class="search-field">
         <span>Tìm hồ sơ</span>
@@ -240,7 +241,6 @@
 
 <script setup lang="ts">
 import axios from 'axios';
-import QrPatientIntake from '@/components/QrPatientIntake.vue';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import {
   patientsService,

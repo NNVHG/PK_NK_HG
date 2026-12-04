@@ -536,11 +536,16 @@
                 <label class="app-label" for="appointment">
                   <span>Lịch hẹn đã đặt hôm nay</span>
                 </label>
-                <select id="appointment" v-model.number="appointmentId" class="app-select">
+                <select id="appointment" v-model.number="appointmentId" class="app-select" :disabled="!!verifiedGuestAppointment">
                   <option v-for="appointment in appointments" :key="appointment.appointmentId" :value="appointment.appointmentId">
                     {{ formatSessionLabel(appointment.slotTime) }} ({{ appointment.slotTime.slice(0, 5) }}) · {{ appointment.source === 'Online' ? 'Đặt trực tuyến' : 'Tại quầy' }} · Trạng thái: {{ appointment.status }}
                   </option>
                 </select>
+                <p v-if="verifiedGuestAppointment?.patientDateOfBirth && verifiedGuestAppointment.patientDateOfBirth !== selectedPatient.dateOfBirth">
+                  Xác nhận tiếp đón sẽ cập nhật ngày sinh trên lịch đã chọn từ
+                  {{ formatDate(verifiedGuestAppointment.patientDateOfBirth) }} thành {{ formatDate(selectedPatient.dateOfBirth) }}
+                  theo hồ sơ đã đối chiếu CCCD.
+                </p>
                 <span class="app-hint">Check-in sẽ gắn lượt chờ với lịch đã chọn và tự động gắn mức độ ưu tiên đúng giờ hẹn.</span>
               </div>
               <div v-else class="info-pill-note">
@@ -797,6 +802,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import axios from 'axios';
 import { useAuthStore } from '@/stores/auth';
 import CameraCccdScanner from '@/components/CameraCccdScanner.vue';
@@ -811,6 +817,7 @@ import { isUnderFourteen } from '@/services/patientAge';
 
 const GUARDIAN_RELATIONSHIP_OPTIONS = ['Bố/Mẹ', 'Cha', 'Mẹ', 'Ông/Bà', 'Người giám hộ hợp pháp', 'Khác'];
 const auth = useAuthStore();
+const router = useRouter();
 const canCheckIn = computed(() => ['ADMIN', 'RECEPTIONIST'].includes(auth.role ?? ''));
 const keyword = ref('');
 const patients = ref<PatientSummary[]>([]);
@@ -847,6 +854,7 @@ const isChild = computed(() => {
 });
 const appointments = ref<AppointmentResponse[]>([]);
 const appointmentId = ref<number | null>(null);
+const verifiedGuestAppointment = ref<AppointmentResponse | null>(null);
 const notes = ref('');
 const citizenId = ref('');
 const documentType = ref<'citizenId' | 'passport'>('citizenId');
@@ -997,6 +1005,7 @@ async function selectFromDesk(row: AppointmentResponse) {
   if (!canCheckIn.value || checkingIn.value || selecting.value) return;
   const owner = ++selectionOwnerSequence;
   const sequence = ++selectionSequence;
+  verifiedGuestAppointment.value = null;
   searchSequence++;
   searching.value = false;
   selecting.value = true; searchError.value = '';
@@ -1063,7 +1072,7 @@ function clearSelection() {
   citizenId.value = ''; documentType.value = 'citizenId'; nationalityCode.value = ''; checkInPhone.value = ''; notes.value = '';
   guardianFullName.value = ''; guardianRelationship.value = ''; guardianVerifiedAtCounter.value = false; linkedGuardian.value = null; guardianLoading.value = false; guardianLookupFailed.value = false;
   resetGuardianAccountSearch();
-  appointments.value = []; appointmentId.value = null; loadingAppointments.value = false; appointmentLookupFailed.value = false;
+  appointments.value = []; appointmentId.value = null; verifiedGuestAppointment.value = null; loadingAppointments.value = false; appointmentLookupFailed.value = false;
   outstandingDebt.value = null; debtLoading.value = false; debtLookupFailed.value = false; fieldErrors.value = {}; checkInError.value = ''; ticket.value = null;
   existingEntry.value = null;
   loadingExistingEntry.value = false;
@@ -1174,6 +1183,7 @@ async function selectPatient(patient: PatientSummary, scannedCitizenId = '', par
     return;
   }
   const owner = parentOwner ?? selectionOwnerSequence;
+  verifiedGuestAppointment.value = null;
   const guest = selectedGuestAppointment.value;
   const matchingChildAppointment = guest && isUnderFourteen(patient.dateOfBirth)
     && guest.patientDateOfBirth === patient.dateOfBirth && guest.patientPhone?.trim() === patient.phone.trim()
@@ -1353,8 +1363,9 @@ async function loadAppointments(patient: PatientSummary) {
   try {
     const result = await appointmentsService.getScheduledForPatientOnDate(patient.patientId, todayLocal());
     if (sequence !== appointmentSequence || disposed || selectedPatient.value?.patientId !== patient.patientId) return;
-    appointments.value = result.items;
-    appointmentId.value = result.items[0]?.appointmentId ?? null;
+    const chosen = verifiedGuestAppointment.value;
+    appointments.value = chosen ? [chosen, ...result.items.filter(row => row.appointmentId !== chosen.appointmentId)] : result.items;
+    appointmentId.value = appointments.value[0]?.appointmentId ?? null;
   } catch {
     if (sequence === appointmentSequence && !disposed) appointmentLookupFailed.value = true;
   } finally {
@@ -1418,8 +1429,11 @@ async function attachGuestAppointmentToMatchedPatient() {
   const guestAppt = selectedGuestAppointment.value;
   if (!matched || !guestAppt || checkingIn.value || selecting.value) return;
   const currentCitizenId = citizenId.value.trim();
-  await selectPatient(matched, currentCitizenId);
-  if (selectedPatient.value?.patientId === matched.patientId && !disposed) {
+  const selection = selectPatient(matched, currentCitizenId);
+  const owner = selectionOwnerSequence;
+  await selection;
+  if (owner === selectionOwnerSequence && selectedPatient.value?.patientId === matched.patientId && !disposed) {
+    verifiedGuestAppointment.value = guestAppt;
     selectedDeskAccountState.value = matched.hasUserAccount ? 'hasAccount' : 'noAccount';
     if (!appointments.value.some(a => a.appointmentId === guestAppt.appointmentId)) {
       appointments.value = [guestAppt, ...appointments.value];
@@ -1474,7 +1488,7 @@ async function submitCheckIn() {
         }
       : {
           patientId: selectedPatient.value!.patientId,
-          appointmentId: appointmentId.value,
+          appointmentId: verifiedGuestAppointment.value?.appointmentId ?? appointmentId.value,
           dentistId: null,
           notes: notes.value.trim() || null,
           citizenId: isChild.value ? null : citizenId.value.trim(),
@@ -1489,6 +1503,7 @@ async function submitCheckIn() {
     ticket.value = await queueService.checkIn(payload);
     notes.value = ''; citizenId.value = ''; checkInPhone.value = ''; documentType.value = 'citizenId'; nationalityCode.value = '';
     selectedPatient.value = null; selectedGuestAppointment.value = null; selectedDeskAccountState.value = 'unknown';
+    verifiedGuestAppointment.value = null;
     guestFullName.value = ''; guestDateOfBirth.value = ''; guestGender.value = 'Other'; guestEmail.value = ''; guestAddress.value = '';
     resetGuestLookup();
     guardianFullName.value = ''; guardianRelationship.value = ''; guardianVerifiedAtCounter.value = false; linkedGuardian.value = null;
@@ -1508,6 +1523,10 @@ async function submitCheckIn() {
 
 function openScanner() {
   if (disposed || !canCheckIn.value || checkingIn.value || isChild.value) return;
+  if (!selectedGuestAppointment.value && !appointmentId.value) {
+    void router.push({ name: 'management-appointments', query: { scan: '1' } });
+    return;
+  }
   isCameraScannerOpen.value = true;
 }
 

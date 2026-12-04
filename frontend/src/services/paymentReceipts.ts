@@ -6,7 +6,7 @@ export interface ReceiptPrintDto {
   amount: number; amountTendered: number | null; changeAmount: number | null; note: string | null;
   finalAmount: number; paidAmount: number; remainingAmount: number; printCount: number; printNumber: number; printedAt: string | null;
   subTotalAmount: number; discountAmount: number;
-  items: { name: string; quantity: number; unitPrice: number; totalAmount: number }[];
+  items: { itemType?: string; name: string; quantity: number; unitPrice: number; totalAmount: number }[];
 }
 export const paymentReceiptsApi = {
   async preview(invoiceId: number, paymentId: number): Promise<ReceiptPrintDto> {

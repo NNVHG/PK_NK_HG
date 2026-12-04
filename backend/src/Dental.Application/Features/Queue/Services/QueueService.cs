@@ -327,6 +327,12 @@ public sealed class QueueService
         if (fullName is not { Length: >= 2 and <= 100 } || fullName.Any(char.IsControl))
             return Result<QueueEntryResponse>.Failure(Error.Validation.Code, "Họ tên người bệnh không hợp lệ (2–100 ký tự).");
 
+        if (string.Equals(appointment.Source, "Online", StringComparison.OrdinalIgnoreCase) &&
+            appointment.GuestDateOfBirth is { } bookedDateOfBirth &&
+            request.DateOfBirth is { } verifiedDateOfBirth && bookedDateOfBirth != verifiedDateOfBirth)
+            return Result<QueueEntryResponse>.Failure(Error.Validation.Code,
+                "Ngày sinh không khớp lịch trực tuyến. Hãy tiếp đón theo luồng khách đến trực tiếp.");
+
         var dob = request.DateOfBirth ?? appointment.GuestDateOfBirth;
         if (!dob.HasValue || dob.Value < new DateOnly(1900, 1, 1) || dob.Value > today)
             return Result<QueueEntryResponse>.Failure(Error.Validation.Code, "Ngày sinh người bệnh không hợp lệ.");

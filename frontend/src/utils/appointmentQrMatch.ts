@@ -19,7 +19,7 @@ export type PrioritizedQrMatchResult =
       kind: 'existing-patient-unlinked-appointment';
       appointment: AppointmentResponse;
       existingPatient: ExistingPatientSnapshot;
-      exactMatch: true;
+      exactMatch: boolean;
     }
   | {
       kind: 'phone-mismatch-unlinked';
@@ -134,6 +134,8 @@ export function findPrioritizedQrMatch(
         exactMatch: true
       };
     }
+
+    if (exactUnlinked.length > 1) return { kind: 'ambiguous-appointments', appointments: exactUnlinked };
 
     const nameDobUnlinked = unlinkedOnline.filter(
       (a) =>

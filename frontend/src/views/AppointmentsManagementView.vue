@@ -723,14 +723,14 @@
           </div>
 
           <div v-else-if="quickQrReview.mode === 'existing-walkin'" class="quick-qr-hint">
-            Bệnh nhân chưa có lịch hẹn chờ đến trong hôm nay. Bạn có thể xác nhận tiếp đón vãng lai &amp; in số thứ tự ngay, hoặc mở form đặt lịch tại quầy đã điền sẵn thông tin CCCD.
+            Bệnh nhân chưa có lịch hẹn chờ đến hôm nay. Chọn Đặt lịch tại quầy để mở biểu mẫu đã điền sẵn thông tin.
           </div>
 
           <div v-else-if="quickQrReview.mode === 'ambiguous' || quickQrReview.mode === 'phone-mismatch'" class="quick-qr-candidates">
             <p class="quick-qr-hint">
               {{ quickQrReview.mode === 'phone-mismatch'
                 ? 'Họ tên và ngày sinh khớp lịch đặt trực tuyến nhưng số điện thoại khác hồ sơ. Vui lòng mở Tiếp đón chi tiết để đối chiếu:'
-                : 'Có nhiều lịch hẹn cùng tên và ngày sinh hôm nay. Chọn đúng lịch cần tiếp đón:' }}
+                : 'Có nhiều lịch hẹn phù hợp hôm nay. Chọn đúng lịch cần tiếp đón:' }}
             </p>
             <div v-for="appt in quickQrReview.candidateAppointments" :key="appt.appointmentId" class="quick-qr-candidate-row">
               <div>
@@ -752,6 +752,14 @@
 
           <div v-else-if="quickQrReview.mode === 'no-appointment'" class="quick-qr-hint">
             Không tìm thấy hồ sơ hay lịch hẹn chờ đến hôm nay khớp với CCCD vừa quét. Nhấn nút bên dưới để đặt lịch tại quầy (tự điền sẵn thông tin CCCD).
+          </div>
+          <div v-else-if="quickQrReview.mode === 'future-appointment'" class="quick-qr-candidates">
+            <p>Khách đã có lịch hẹn sắp tới. Tiếp đón vào đúng ngày hẹn.</p>
+            <ul>
+              <li v-for="appt in quickQrReview.candidateAppointments" :key="appt.appointmentId">
+                #{{ appt.appointmentId }} · {{ formatDate(appt.appointmentDate) }} · {{ appt.slotTime.slice(0, 5) }}
+              </li>
+            </ul>
           </div>
 
           <div v-if="quickQrError" class="alert-box alert-error" role="alert">
@@ -788,13 +796,13 @@
             🖨️ In số thứ tự
           </button>
           <button
-            v-if="quickQrReview.mode === 'ready-confirm' || quickQrReview.mode === 'debt-confirm' || quickQrReview.mode === 'soft-guest-confirm' || quickQrReview.mode === 'existing-walkin'"
+            v-if="quickQrReview.mode === 'ready-confirm' || quickQrReview.mode === 'debt-confirm' || quickQrReview.mode === 'soft-guest-confirm'"
             type="button"
             class="app-btn app-btn--primary"
             :disabled="qrCheckInBusy || (!quickQrReview.existingPatient && !/^0[0-9]{9}$/.test(quickQrPhone.trim()))"
             @click="confirmQuickQrDialogCheckIn"
           >
-            {{ qrCheckInBusy ? 'Đang cấp số…' : (quickQrReview.mode === 'existing-walkin' ? '✓ Xác nhận vãng lai & In số thứ tự' : '✓ Xác nhận & In số thứ tự') }}
+            {{ qrCheckInBusy ? 'Đang cấp số…' : 'Xác nhận tiếp đón & in số thứ tự' }}
           </button>
         </div>
       </div>
@@ -815,22 +823,10 @@
           <div class="queue-ticket-slip-number-wrap">
             <span class="queue-ticket-slip-label">SỐ THỨ TỰ</span>
             <strong class="queue-ticket-slip-number">#{{ printableQueueTicket.queueNumber }}</strong>
-            <span class="queue-ticket-slip-kind">
-              {{ printableQueueTicket.appointmentId ? `Có hẹn trước (#${printableQueueTicket.appointmentId})` : 'Tiếp đón vãng lai' }}
-            </span>
           </div>
           <div class="queue-ticket-slip-meta">
-            <div><span>Bệnh nhân:</span> <strong>{{ printableQueueTicket.patientName }}</strong></div>
-            <div><span>Mã hồ sơ:</span> <strong>#{{ printableQueueTicket.patientCode }}</strong></div>
             <div><span>Thời gian:</span> <strong>{{ printableTicketTime }}</strong></div>
-            <div><span>Trạng thái:</span> <strong>{{ printableQueueTicket.statusText || 'Đang chờ' }}</strong></div>
           </div>
-          <p v-if="printableQueueTicket.patientAccountCreated" class="queue-ticket-slip-note">
-            Đã tạo tài khoản cổng bệnh nhân. Vui lòng xác minh OTP và đổi mật khẩu ở lần đăng nhập đầu tiên.
-          </p>
-          <footer class="queue-ticket-slip-footer">
-            <p>Quý khách vui lòng chờ tại sảnh. Hệ thống loa và màn hình TV sẽ mời theo số thứ tự.</p>
-          </footer>
         </article>
       </div>
     </Teleport>
@@ -883,7 +879,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import axios from 'axios';
 import {
   appointmentsService,
@@ -924,6 +920,7 @@ import CameraCccdScanner from '@/components/CameraCccdScanner.vue';
 // STATE CHUNG
 // ============================================================================
 const route = useRoute();
+const router = useRouter();
 
 function syncTabFromQuery(tabQuery: unknown) {
   if (tabQuery === 'counter') {
@@ -1114,6 +1111,7 @@ type QuickQrReviewMode =
   | 'already-open'
   | 'ambiguous'
   | 'phone-mismatch'
+  | 'future-appointment'
   | 'no-appointment';
 
 interface QuickQrReviewState {
@@ -1411,11 +1409,10 @@ function closeQuickQrDialog() {
   quickQrDialog.value?.close();
 }
 
-async function fetchAllTodayScheduledAppointments(): Promise<AppointmentResponse[]> {
+async function fetchScheduledAppointments(date?: string): Promise<AppointmentResponse[]> {
   const items: AppointmentResponse[] = [];
-  const scanDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
   for (let page = 1; ; page++) {
-    const res = await appointmentsService.getForDesk(scanDate, page, 'Scheduled', deskPageSize);
+    const res = await appointmentsService.getForDesk(date, page, 'Scheduled', 100);
     items.push(...res.items);
     if (!res.hasNextPage) break;
   }
@@ -1487,9 +1484,10 @@ async function handleQuickQrCheckInScan(data: { raw: string; identity: ScannedId
   const masked = maskCitizenId(data.identity.citizenId);
 
   try {
+    const scanDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short' }).format(new Date());
     const [lookupRes, todayScheduled] = await Promise.all([
       qrPatientIntakeService.lookup(data.identity.citizenId),
-      fetchAllTodayScheduledAppointments()
+      fetchScheduledAppointments(scanDate)
     ]);
     if (disposed || seq !== quickQrSequence) return;
 
@@ -1570,6 +1568,22 @@ async function handleQuickQrCheckInScan(data: { raw: string; identity: ScannedId
     }
 
     const match = findPrioritizedQrMatch(data.identity, existingSnapshot, todayScheduled);
+    if (match.kind === 'existing-patient-walkin' || match.kind === 'no-appointment') {
+      const futureScheduled = (await fetchScheduledAppointments()).filter(row => row.appointmentDate > scanDate);
+      if (disposed || seq !== quickQrSequence) return;
+      const futureMatch = findPrioritizedQrMatch(data.identity, existingSnapshot, futureScheduled);
+      const candidates = ('appointment' in futureMatch ? [futureMatch.appointment]
+        : 'appointments' in futureMatch ? futureMatch.appointments : []);
+      if (candidates.length) {
+        quickQrReview.value = {
+          mode: 'future-appointment', identity: data.identity, maskedCitizenId: masked,
+          existingPatient: existingSnapshot, matchedAppointment: null, candidateAppointments: candidates,
+          debt: null, debtCheckFailed: false
+        };
+        quickQrDialog.value?.showModal();
+        return;
+      }
+    }
 
     if (match.kind === 'linked-appointment' || match.kind === 'existing-patient-unlinked-appointment') {
       const hasDebtOrCheckFailure = debtCheckFailed || (debt !== null && debt.totalOutstandingDebt > 0);
@@ -1671,7 +1685,7 @@ async function confirmPrintOpenQuickQrTicket() {
 
 async function confirmQuickQrDialogCheckIn() {
   const review = quickQrReview.value;
-  if (!review || qrCheckInBusy.value) return;
+  if (!review?.matchedAppointment || qrCheckInBusy.value) return;
   quickQrError.value = '';
   qrCheckInBusy.value = true;
   try {
@@ -1713,7 +1727,7 @@ async function confirmQuickQrDialogCheckIn() {
   }
 }
 
-function openBookingModalWithIdentity(identity: ScannedIdentity) {
+function openBookingModalWithIdentity(identity: ScannedIdentity, phone = '') {
   resetForm();
   isBookingModalOpen.value = true;
   void loadSchedule();
@@ -1725,6 +1739,7 @@ function openBookingModalWithIdentity(identity: ScannedIdentity) {
   form.value.documentType = 'citizenId';
   form.value.nationalityCode = '';
   form.value.address = identity.address;
+  form.value.phone = phone;
   void checkExistingPatient();
 }
 
@@ -1732,36 +1747,17 @@ function openBookingFromQuickQr() {
   const review = quickQrReview.value;
   if (!review) return;
   const scanned = review.identity;
+  const phone = review.existingPatient?.phone;
   clearQuickQrMemory();
   quickQrDialog.value?.close();
-  openBookingModalWithIdentity(scanned);
+  openBookingModalWithIdentity(scanned, phone);
 }
 
 // Xử lý khi quét thẻ CCCD thành công: điều hướng theo ngữ cảnh nút gọi
 async function handleCccdScanned(data: { raw: string; identity: ScannedIdentity }) {
   isCameraOpen.value = false;
-  if (cameraScanMode.value === 'quickCheckIn') {
-    await handleQuickQrCheckInScan(data);
-    return;
-  }
-  modalError.value = '';
-  if (isUnderFourteen(data.identity.dateOfBirth)) {
-    modalError.value = 'Trẻ dưới 14 tuổi không dùng CCCD riêng. Vui lòng nhập thông tin người giám hộ.';
-    return;
-  }
-  lastScannedIdentity.value = data.identity;
-
-  // Điền tự động các trường từ CCCD
-  form.value.fullName = data.identity.fullName;
-  form.value.dateOfBirth = data.identity.dateOfBirth;
-  form.value.gender = data.identity.gender;
-  form.value.cccd = data.identity.citizenId;
-  form.value.documentType = 'citizenId';
-  form.value.nationalityCode = '';
-  form.value.address = data.identity.address;
-
-  // Kiểm tra hồ sơ ngay
-  await checkExistingPatient();
+  if (cameraScanMode.value === 'booking') isBookingModalOpen.value = false;
+  await handleQuickQrCheckInScan(data);
 }
 
 // Kiểm tra tính hợp lệ của toàn bộ form đặt lịch
@@ -1905,6 +1901,11 @@ watch(
 
 onMounted(() => {
   syncTabFromQuery(route?.query?.tab);
+  if (route?.query?.scan === '1') {
+    openQuickQrScanner();
+    const { scan, ...query } = route.query;
+    void router.replace({ query });
+  }
   loadDesk(1);
 });
 
@@ -3716,11 +3717,6 @@ onBeforeUnmount(() => {
   margin: 1mm 0;
 }
 
-.queue-ticket-slip-kind {
-  display: block;
-  font-size: 8.5pt;
-}
-
 .queue-ticket-slip-meta {
   display: grid;
   gap: 1.5mm;
@@ -3732,24 +3728,6 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   gap: 2mm;
-}
-
-.queue-ticket-slip-note {
-  margin: 0 0 3mm;
-  padding: 2mm;
-  border: 1px dashed #64748b;
-  font-size: 8.5pt;
-}
-
-.queue-ticket-slip-footer {
-  border-top: 1px dashed #64748b;
-  padding-top: 2.5mm;
-  text-align: center;
-  font-size: 8.5pt;
-}
-
-.queue-ticket-slip-footer p {
-  margin: 0;
 }
 
 @page queue-ticket-page {

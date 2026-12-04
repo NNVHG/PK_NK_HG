@@ -136,7 +136,7 @@ const router = createRouter({
     {
       path: '/appointments/counter',
       name: 'counter-booking',
-      component: () => import('@/views/CounterBookingView.vue'),
+      redirect: (to) => ({ path: '/management/appointments', query: { ...to.query, tab: 'counter' } }),
       meta: { requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST'] }
     },
     {

@@ -121,7 +121,7 @@ public sealed class BookingRequestRepository(DentalDbContext db, VietnamClock cl
         if (!await Staff(actor, role, ct)) return Result<PagedResult<BookingRequestRow>>.Failure(Error.Forbidden);
         await BookingRequestAutoRejector.RejectExpiredPendingAsync(db, clock, ct);
         var q = db.Appointments.AsNoTracking().Where(x => x.Source == "Online" && x.Status == "Pending"); var count = await q.CountAsync(ct);
-        var items = await q.OrderByDescending(x => x.IsReturning).ThenBy(x => x.CreatedAt).ThenBy(x => x.AppointmentId).Skip((page - 1) * 20).Take(20)
+        var items = await q.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.AppointmentId).Skip((page - 1) * 20).Take(20)
             .Select(x => new BookingRequestRow(x.AppointmentId, x.GuestFullName ?? "", x.GuestPhone ?? "", x.GuestDateOfBirth ?? default, x.AppointmentDate, x.SlotTime, x.SlotDurationMinutes, x.Notes, x.IsReturning, x.CreatedAt, x.Version)).ToListAsync(ct);
         return Result<PagedResult<BookingRequestRow>>.Success(PagedResult<BookingRequestRow>.Create(items, count, page, 20));
     }

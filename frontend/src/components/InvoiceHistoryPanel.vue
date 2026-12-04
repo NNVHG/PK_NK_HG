@@ -5,10 +5,14 @@
 
       <section class="history-card history-filter-card" aria-labelledby="history-filter-title">
         <div class="filter-heading">
-          <h2 id="history-filter-title">Bộ lọc tìm hóa đơn</h2>
-          <p class="history-muted">Có thể tìm theo mã, tên/SĐT, trạng thái hoặc ngày lập.</p>
+          <h2 id="history-filter-title">Lọc hóa đơn</h2>
         </div>
         <form class="filter-form" @submit.prevent="search">
+          <div class="filter-presets" role="group" aria-label="Khoảng ngày lập">
+            <button v-for="preset in datePresets" :key="preset.days" type="button"
+              class="app-btn app-btn--secondary" :aria-pressed="activePreset === preset.days"
+              :disabled="busy || disabled || !allowed" @click="applyDatePreset(preset.days)">{{ preset.label }}</button>
+          </div>
           <label class="filter-field" for="history-invoice-code">
             <span>Mã hóa đơn đầy đủ</span>
             <input
@@ -84,6 +88,8 @@
           <button type="submit" class="app-btn app-btn--primary filter-submit" :disabled="busy || disabled || !allowed">
             {{ busy ? 'Đang tìm…' : 'Tìm hóa đơn' }}
           </button>
+          <button type="button" class="app-btn app-btn--secondary" :disabled="busy || disabled || !allowed"
+            @click="resetFilters">Xóa bộ lọc</button>
         </form>
       </section>
     </aside>
@@ -91,12 +97,9 @@
     <section class="history-card history-results-panel" aria-labelledby="history-results-title">
       <header class="results-header">
         <div>
-          <h2 id="history-results-title">Danh sách hóa đơn</h2>
+          <h2 id="history-results-title">{{ filtered ? 'Kết quả tra cứu' : 'Hóa đơn gần đây' }}</h2>
           <p v-if="loaded" class="results-subtitle">
             Trang {{ totalPages > 0 ? page : 0 }} / {{ totalPages }} · {{ totalCount }} hóa đơn theo bộ lọc đã áp dụng
-          </p>
-          <p v-else class="results-subtitle">
-            Nhập bộ lọc bên trái rồi nhấn Tìm hóa đơn để hiển thị danh sách.
           </p>
         </div>
       </header>
@@ -105,12 +108,7 @@
 
       <p v-if="busy" class="results-state" role="status">Đang tải danh sách…</p>
 
-      <div v-else-if="!loaded" class="results-placeholder">
-        <p>
-          Danh sách hóa đơn sẽ hiển thị tại đây ngay bên cạnh bộ lọc sau khi bạn nhấn
-          <strong>Tìm hóa đơn</strong> (có thể để trống các ô để xem toàn bộ).
-        </p>
-      </div>
+      <p v-else-if="!loaded && error" class="results-state">Dùng nút Tìm hóa đơn để tải lại danh sách.</p>
 
       <div v-else-if="!rows.length" class="results-placeholder">
         <p class="results-empty-title">Không có hóa đơn trong trang và bộ lọc này.</p>
@@ -188,7 +186,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { invoiceHistoryApi, type InvoiceHistoryQuery } from '@/services/invoiceHistory';
 import type { InvoiceLookupResponse } from '@/services/invoiceLookup';
@@ -209,6 +207,29 @@ const totalCount = ref(0);
 const busy = ref(false);
 const loaded = ref(false);
 const error = ref('');
+const filtered = ref(false);
+const datePresets = [{ days: 0, label: 'Mọi ngày' }, { days: 1, label: 'Hôm nay' }, { days: 7, label: '7 ngày qua' }];
+function dateRange(days: number) {
+  if (!days) return ['', ''];
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short' }).format(new Date());
+  const start = new Date(today + 'T00:00:00Z');
+  start.setUTCDate(start.getUTCDate() - days + 1);
+  return [start.toISOString().slice(0, 10), today];
+}
+const activePreset = computed(() => datePresets.find(({ days }) => {
+  const [start, end] = dateRange(days);
+  return start === fromDate.value && end === toDate.value;
+})?.days);
+async function applyDatePreset(days: number) {
+  const [start, end] = dateRange(days);
+  fromDate.value = start;
+  toDate.value = end;
+  await search();
+}
+async function resetFilters() {
+  patientCode.value = keyword.value = invoiceCode.value = status.value = fromDate.value = toDate.value = '';
+  await search();
+}
 const statuses = ['Nháp', 'Chờ thanh toán', 'Thanh toán một phần', 'Đã thanh toán', 'Đã hủy'];
 const statusLabels = ['Nháp', 'Chờ thanh toán', 'Thanh toán một phần', 'Đã thanh toán', 'Đã hủy', 'Đã hoàn một phần', 'Đã hoàn toàn bộ'];
 function statusBadgeClass(value: number) {
@@ -257,6 +278,7 @@ async function search() {
   invoiceCode.value = normalizedInvoiceCode;
   patientCode.value = code;
   applied = { pageSize: 20, ...(normalizedInvoiceCode ? { invoiceCode: normalizedInvoiceCode } : {}), ...(term ? { keyword: term } : {}), ...(fromDate.value ? { fromDate: fromDate.value } : {}), ...(toDate.value ? { toDate: toDate.value } : {}), ...(code ? { patientCode: code } : {}), ...(status.value !== '' ? { status: Number(status.value) } : {}) };
+  filtered.value = Object.keys(applied).length > 1;
   await loadPage(1);
 }
 async function loadPage(target: number) {
@@ -279,9 +301,15 @@ function selectInvoice(row: InvoiceLookupResponse) {
   emit('selected', row.invoiceCode);
 }
 defineExpose({ refresh });
+watch(() => allowed.value && !props.disabled, ready => {
+  if (ready && !loaded.value && !error.value) void loadPage(1);
+}, { immediate: true });
 onUnmounted(() => { version++; rows.value = []; patientCode.value = ''; keyword.value = ''; invoiceCode.value = ''; status.value = ''; fromDate.value = ''; toDate.value = ''; totalCount.value = 0; totalPages.value = 0; loaded.value = false; applied = { pageSize: 20 }; });
 </script>
 <style scoped>
+.filter-presets { display: flex; flex-wrap: wrap; gap: .35rem; }
+.filter-presets button { padding: .45rem .65rem; }
+.filter-presets button[aria-pressed="true"] { background: #dcecfb; color: #123f74; border-color: #85aed9; }
 .history-split {
   container-type: inline-size;
   display: grid;

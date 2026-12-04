@@ -2,7 +2,6 @@
   <section class="invoice-desk" aria-labelledby="invoice-desk-title">
     <header class="desk-heading">
       <h1 id="invoice-desk-title">Tra cứu &amp; thu hóa đơn điều trị</h1>
-      <p>Tìm hóa đơn bên cạnh, mở chi tiết trong hộp thoại nổi để đối chiếu công nợ và in biên lai.</p>
     </header>
 
     <InvoiceHistoryPanel
@@ -83,18 +82,46 @@
         </header>
 
         <div class="detail-modal-body">
-          <dl class="invoice-amounts">
+          <nav class="invoice-sections" aria-label="Phần hóa đơn">
+            <button type="button" :aria-pressed="billSection === 'summary'" @click="billSection = 'summary'">Hóa đơn chung</button>
+            <button v-for="group in itemGroups" :key="group.type" type="button"
+              :aria-pressed="billSection === group.type" @click="billSection = group.type">{{ group.title }}</button>
+          </nav>
+          <section v-for="group in visibleGroups" :key="group.type" class="invoice-line-group">
+            <h3>{{ group.title }}</h3>
+            <div v-if="group.items.length" class="invoice-line-table">
+              <table>
+                <thead><tr><th scope="col">Khoản mục</th><th scope="col">SL</th><th scope="col">Đơn giá</th><th scope="col">Thành tiền</th></tr></thead>
+                <tbody><tr v-for="item in group.items" :key="item.itemId">
+                  <th scope="row">{{ item.name }}</th><td>{{ item.quantity }}</td>
+                  <td>{{ money(item.unitPrice) }}</td><td>{{ money(item.totalAmount) }}</td>
+                </tr></tbody>
+              </table>
+            </div>
+            <p v-else>Chưa có khoản mục tính phí.</p>
+            <p>Cộng trước giảm trừ · <strong>{{ money(group.subtotal) }}</strong></p>
+          </section>
+          <h3 v-if="billSection === 'summary'">Hóa đơn chung</h3>
+          <dl v-if="billSection === 'summary'" class="invoice-amounts">
             <div class="outstanding">
               <dt>Phải thu còn lại</dt>
               <dd>{{ reviewRequired ? (busy ? 'Đang đối chiếu' : 'Cần đối chiếu lại') : money(invoice.remainingAmount) }}</dd>
             </div>
             <div>
-              <dt>Tổng hóa đơn</dt>
+              <dt>Tổng trước giảm trừ</dt>
               <dd>{{ money(invoice.totalAmount) }}</dd>
+            </div>
+            <div v-if="invoice.discountAmount">
+              <dt>Giảm giá</dt>
+              <dd>{{ money(invoice.discountAmount) }}</dd>
             </div>
             <div>
               <dt>Đã thanh toán</dt>
               <dd>{{ money(invoice.paidAmount) }}</dd>
+            </div>
+            <div v-for="group in itemGroups" :key="group.type">
+              <dt>{{ group.title }} · trước giảm trừ</dt>
+              <dd>{{ money(group.subtotal) }}</dd>
             </div>
           </dl>
 
@@ -119,7 +146,7 @@
                   :disabled="!confirmed || busy"
                   @click="openPayment"
                 >
-                  {{ invoice.remainingAmount > 0 ? 'Mở thu tiền và biên lai' : 'Xem lịch sử thu và biên lai' }}
+                  {{ invoice.remainingAmount > 0 ? 'Thu tiền' : 'Xem giao dịch và biên lai' }}
                 </button>
               </div>
             </div>
@@ -140,7 +167,10 @@
 
           <section v-else class="payment-panel" aria-labelledby="payment-title">
             <header class="payment-heading">
-              <h3 id="payment-title" ref="paymentHeading" tabindex="-1">Thu tiền và biên lai</h3>
+              <div>
+                <h3 id="payment-title" ref="paymentHeading" tabindex="-1">Thu tiền và biên lai</h3>
+                <p class="desk-muted">Còn phải thu <strong>{{ reviewRequired ? 'Đang đối chiếu' : money(invoice.remainingAmount) }}</strong></p>
+              </div>
               <div class="payment-actions">
                 <button type="button" class="app-btn app-btn--secondary" :disabled="busy" @click="refresh">
                   Đối chiếu lại công nợ
@@ -182,7 +212,8 @@
   </section>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref } from 'vue';
+import { groupInvoiceItems } from '@/utils/invoiceItemGroups';
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import axios from 'axios';
 import { useAuthStore } from '@/stores/auth';
 import { invoiceLookupApi, type InvoiceLookupResponse } from '@/services/invoiceLookup';
@@ -213,6 +244,11 @@ const dateTime = new Intl.DateTimeFormat('vi-VN', {
 });
 const eligible = computed(() => allowed.value && !!invoice.value && [1, 2, 3, 5, 6].includes(invoice.value.status));
 const canCloseDetail = computed(() => !busy.value && (!paymentOpen.value || (!reviewRequired.value && !!paymentPanel.value?.canLeave)));
+const billSection = ref('summary');
+const itemGroups = computed(() => groupInvoiceItems(invoice.value?.items ?? [])
+  .filter(group => group.type !== 'Other' || group.items.length));
+const visibleGroups = computed(() => itemGroups.value.filter(group => group.type === billSection.value));
+watch(() => invoice.value?.invoiceId, () => { billSection.value = 'summary'; });
 const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
 let version = 0;
 function statusBadgeClass(value: number) {
@@ -396,6 +432,17 @@ onUnmounted(() => {
 .receipt-summary { border-radius: 9px; padding: 0.7rem 0.9rem; }
 .desk-error { background: #fff0ed; border: 1px solid #fecaca; color: #8d2624; }
 .receipt-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem; background: #edf8ef; color: #1d5733; }
+.invoice-line-group { margin-block: 0 1rem; padding: .85rem 1rem; border: 1px solid #dbe4ed; border-radius: .65rem; }
+.invoice-line-group ul { padding-inline-start: 1.2rem; margin-block: .4rem; }
+.invoice-sections { display: flex; flex-wrap: wrap; gap: .45rem; padding: .4rem; background: #edf3f8; border-radius: .75rem; margin-bottom: 1rem; }
+.invoice-sections button { padding: .65rem .85rem; background: transparent; border: 1px solid transparent; border-radius: .55rem; color: #29445f; font-weight: 650; cursor: pointer; }
+.invoice-sections button[aria-pressed="true"] { background: white; border-color: #b6cce1; color: #14477d; }
+.invoice-line-table { overflow: auto; margin-block: .65rem; }
+.invoice-line-table table { width: 100%; border-collapse: collapse; }
+.invoice-line-table th, .invoice-line-table td { padding: .55rem; text-align: left; border-bottom: 1px solid #dbe4ed; }
+.invoice-line-table td { white-space: nowrap; text-align: right; }
+.payment-panel .payment-heading { padding: .9rem; border-radius: .75rem; background: #eaf4fc; }
+.payment-panel .payment-heading p { margin: .3rem 0 0; }
 
 .invoice-detail-dialog {
   box-sizing: border-box;

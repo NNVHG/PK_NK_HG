@@ -92,7 +92,7 @@ export const appointmentsService = {
   async getMine(page = 1, status?: string): Promise<AppointmentPage> {
     return (await apiClient.get<AppointmentPage>('/appointments', { params: { page, pageSize: 20, status } })).data;
   },
-  async getForDesk(date: string, page = 1, status?: string, pageSize = 20): Promise<AppointmentPage> {
+  async getForDesk(date: string | undefined, page = 1, status?: string, pageSize = 20): Promise<AppointmentPage> {
     return (await apiClient.get<AppointmentPage>('/appointments/desk', { params: { date, page, pageSize, status } })).data;
   },
   async cancel(id: number, reason: string | null): Promise<AppointmentResponse> {

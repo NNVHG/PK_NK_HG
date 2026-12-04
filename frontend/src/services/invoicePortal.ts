@@ -2,7 +2,7 @@ import { apiClient } from '@/services/api';
 import type { InvoiceLookupResponse } from '@/services/invoiceLookup';
 export interface PortalPage<T> { items: T[]; page: number; totalCount: number; totalPages: number; }
 export interface PortalPayment { paymentId: number; invoiceId: number; amount: number; paymentMethod: string; paidAt: string; isSimulation: boolean; }
-export interface PortalInvoiceItem { itemId: number; code: string; name: string; quantity: number; unitPrice: number; totalAmount: number; }
+export interface PortalInvoiceItem { itemId: number; itemType?: string; code: string; name: string; quantity: number; unitPrice: number; totalAmount: number; }
 export interface PortalInvoiceProfile { patientId: number; patientCode: string; fullName: string; dateOfBirth: string; isActive: boolean; }
 export interface PortalInvoiceFilters { status?: number; fromDate?: string; toDate?: string; }
 export const invoicePortalApi = {

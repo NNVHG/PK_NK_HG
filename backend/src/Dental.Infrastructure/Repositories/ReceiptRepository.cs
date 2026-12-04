@@ -33,7 +33,7 @@ public sealed class ReceiptRepository(DentalDbContext db) : IReceiptRepository
             p.Amount, p.AmountTendered, p.ChangeAmount, p.Note, invoice.FinalAmount, invoice.PaidAmount,
             invoice.FinalAmount - invoice.PaidAmount, p.PrintCount, number, printedAt,
             invoice.Items.OrderBy(i => i.Id).Select(i => new { Item = i, Quantity = i.Quantity - invoice.ApprovedRefunds().SelectMany(r => r.GetItems()).Where(r => r.InvoiceItemId == i.Id).Sum(r => r.Quantity) })
-                .Where(x => x.Quantity > 0).Select(x => new ReceiptLineDto(x.Item.Name, x.Quantity, x.Item.UnitPrice, x.Quantity * x.Item.UnitPrice)).ToArray())
+                .Where(x => x.Quantity > 0).Select(x => new ReceiptLineDto(x.Item.Name, x.Quantity, x.Item.UnitPrice, x.Quantity * x.Item.UnitPrice) { ItemType = x.Item.ItemType }).ToArray())
             { DiscountAmount = invoice.DiscountAmount, SubTotalAmount = invoice.TotalAmount };
     }
     public async Task<Result<ReceiptPrintDto>> GetAsync(ReceiptRequest request, CancellationToken ct = default)
