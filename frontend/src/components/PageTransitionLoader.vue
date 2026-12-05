@@ -1,13 +1,13 @@
 <template>
   <Transition name="page-loader-fade">
-    <div v-if="visible" class="page-loader-overlay" role="status" aria-live="polite" aria-label="Đang chuyển trang">
+    <div v-if="visible" class="page-loader-overlay" :class="{ 'page-loader-overlay--embedded': embedded }" role="status" aria-live="polite" :aria-label="label || 'Đang chuyển trang'">
       <div class="page-loader-card">
         <svg class="page-loader-svg" viewBox="0 0 128 128" width="96" height="96" aria-hidden="true">
           <defs>
-            <clipPath id="hg-tooth-fill-clip">
+            <clipPath :id="clipId">
               <rect class="tooth-clip-rect" x="0" y="0" width="128" height="128" />
             </clipPath>
-            <linearGradient id="hg-tooth-blue" x1="0" y1="1" x2="0" y2="0">
+            <linearGradient :id="gradientId" x1="0" y1="1" x2="0" y2="0">
               <stop offset="0%" stop-color="#102e56" />
               <stop offset="65%" stop-color="#1857b6" />
               <stop offset="100%" stop-color="#397bcc" />
@@ -24,10 +24,10 @@
           </g>
 
           <!-- Logo tràn màu từ dưới lên -->
-          <g clip-path="url(#hg-tooth-fill-clip)">
+          <g :clip-path="`url(#${clipId})`">
             <g transform="translate(4 0) scale(1.2)">
               <path
-                fill="url(#hg-tooth-blue)"
+                :fill="`url(#${gradientId})`"
                 d="M20 34 C27 27 36 27 49 31 C62 27 72 26 80 34 C93 46 82 69 77 81 C71 98 66 104 59 96 C55 91 57 73 50 73 C43 73 45 91 41 96 C34 104 29 96 23 81 C18 67 7 47 20 34 Z"
               />
               <path d="M37 49 Q50 60 63 49" fill="none" stroke="#FFFFFF" stroke-width="5.6" stroke-linecap="round" />
@@ -42,14 +42,19 @@
             </g>
           </g>
         </svg>
-        <span class="page-loader-label">Nha Khoa Hoàng Gia</span>
+        <span class="page-loader-label">{{ label || 'Nha Khoa Hoàng Gia' }}</span>
       </div>
     </div>
   </Transition>
 </template>
 
 <script setup lang="ts">
-defineProps<{ visible: boolean }>();
+import { useId } from 'vue';
+
+defineProps<{ visible: boolean; embedded?: boolean; label?: string }>();
+const id = useId();
+const clipId = `hg-tooth-fill-${id}`;
+const gradientId = `hg-tooth-blue-${id}`;
 </script>
 
 <style scoped>
@@ -62,6 +67,18 @@ defineProps<{ visible: boolean }>();
   background: rgba(248, 251, 255, 0.72);
   backdrop-filter: blur(5px);
   pointer-events: auto;
+}
+
+.page-loader-overlay--embedded {
+  position: static;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.page-loader-overlay--embedded .page-loader-card {
+  padding: 0.5rem;
+  border: 0;
+  box-shadow: none;
 }
 
 .page-loader-card {

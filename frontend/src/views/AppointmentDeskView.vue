@@ -11,7 +11,8 @@
     <form class="filters-card" @submit.prevent="load(1)">
       <div class="filter-group">
         <label for="day">Ngày hẹn</label>
-        <input id="day" v-model="date" type="date" :disabled="busy" @change="load(1)" />
+        <DateFilterPicker v-model="date" input-id="day" label="Ngày hẹn"
+          min="0001-01-01" max="9999-12-31" :disabled="busy" required @change="load(1)" />
       </div>
       <div class="filter-group">
         <label for="status">Trạng thái lịch</label>
@@ -153,6 +154,7 @@
   </main>
 </template>
 <script setup lang="ts">
+import DateFilterPicker from '@/components/DateFilterPicker.vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import AppointmentRescheduling from '@/components/AppointmentRescheduling.vue';
 import axios from 'axios';
@@ -223,7 +225,7 @@ onMounted(() => load()); onUnmounted(() => { version++; close(); rows.value = []
 .filters-card { display: flex; gap: 1rem; align-items: flex-end; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 1rem 1.25rem; margin: 1.25rem 0; flex-wrap: wrap; }
 .filter-group { display: flex; flex-direction: column; gap: 0.35rem; flex: 1; min-width: 180px; }
 .filter-group label { font-size: 0.85rem; font-weight: 600; color: #475569; }
-input[type="date"], select { height: 44px; padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem; background: #fff; box-sizing: border-box; }
+select { height: 44px; padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem; background: #fff; box-sizing: border-box; }
 .btn { height: 44px; padding: 0 1.25rem; border-radius: 8px; font-weight: 600; font-size: 0.95rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; border: none; }
 .btn-primary { background: #0284c7; color: #fff; }
 .btn-outline { background: #fff; color: #334155; border: 1px solid #cbd5e1; }

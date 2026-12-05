@@ -67,28 +67,14 @@
 
           <div class="form-group">
             <label for="filter-from-date" class="form-label">Từ ngày lập</label>
-            <input
-              id="filter-from-date"
-              v-model="fromDate"
-              type="date"
-              min="0001-01-02"
-              max="9999-12-31"
-              :disabled="invoicesBusy || !validProfile"
-              class="form-input"
-            />
+            <DateFilterPicker v-model="fromDate" input-id="filter-from-date" label="Từ ngày lập"
+              min="0001-01-02" max="9999-12-31" :disabled="invoicesBusy || !validProfile" />
           </div>
 
           <div class="form-group">
             <label for="filter-to-date" class="form-label">Đến ngày lập</label>
-            <input
-              id="filter-to-date"
-              v-model="toDate"
-              type="date"
-              min="0001-01-01"
-              max="9999-12-30"
-              :disabled="invoicesBusy || !validProfile"
-              class="form-input"
-            />
+            <DateFilterPicker v-model="toDate" input-id="filter-to-date" label="Đến ngày lập"
+              min="0001-01-01" max="9999-12-30" :disabled="invoicesBusy || !validProfile" />
           </div>
         </div>
 
@@ -326,6 +312,7 @@
   </main>
 </template>
 <script setup lang="ts">
+import DateFilterPicker from '@/components/DateFilterPicker.vue';
 import { groupInvoiceItems } from '@/utils/invoiceItemGroups';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';

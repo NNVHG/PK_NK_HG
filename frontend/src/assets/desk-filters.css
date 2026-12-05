@@ -1,0 +1,43 @@
+.filters-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(11rem, var(--desk-filter-date-width, 16rem));
+  align-items: end;
+  gap: .85rem 1.25rem;
+  min-width: 0;
+  padding: clamp(.85rem, 2vw, 1.25rem);
+  background: #fff;
+  border: 1px solid #dbe6ef;
+  border-radius: .9rem;
+}
+
+.filters-search, .filters-date, .filters-input-wrap { min-width: 0; }
+
+.filters-card label {
+  display: block;
+  margin-bottom: .45rem;
+  color: #183750;
+  font-size: .9rem;
+  font-weight: 650;
+}
+
+.filters-search-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem;
+}
+
+.filters-input-wrap { flex: 1 1 16rem; }
+.filters-input-wrap .app-input { width: 100%; }
+.filters-date { padding-inline-start: 1.25rem; border-inline-start: 1px solid #dbe6ef; }
+.filters-error { grid-column: 1 / -1; margin: 0; color: #9a2525; }
+
+@media (max-width: 940px) {
+  .filters-card { grid-template-columns: minmax(0, 1fr); }
+  .filters-date {
+    padding: .7rem 0 0;
+    border: 0;
+    border-top: 1px solid #dbe6ef;
+  }
+  .filters-date > :not(label) { max-width: max(19rem, var(--desk-filter-date-width, 16rem)); }
+}

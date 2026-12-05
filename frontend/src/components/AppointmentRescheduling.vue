@@ -47,7 +47,7 @@
           <div class="form-row">
             <div class="form-group">
               <label :for="'new-day-' + appointmentId" class="form-label">Ngày khám mới <b class="req">*</b></label>
-              <BookingDatePicker v-model="day" :input-id="'new-day-' + appointmentId" :min="minBookingDate" :today="today" :disabled="busy" required />
+              <BookingDatePicker v-model="day" :input-id="'new-day-' + appointmentId" compact-label="Ngày khám mới" compact editable-month-year show-quick-days :min="minBookingDate" :today="today" :disabled="busy" required />
               <p v-if="isAfterHoursToday" class="after-hours-notice" role="status">
                 🌙 {{ AFTER_HOURS_BOOKING_NOTICE }}
               </p>

@@ -298,6 +298,7 @@ function refreshHistoryIfNeeded() {
   });
 }
 function closeDetail() {
+  if (!canCloseDetail.value) return;
   if (paymentOpen.value) {
     startNewLookup();
     return;
@@ -315,7 +316,7 @@ function closeDetail() {
   }
 }
 function startNewLookup() {
-  if (busy.value || reviewRequired.value || !paymentPanel.value?.canLeave) return;
+  if (!canCloseDetail.value || !paymentOpen.value) return;
   detailDialogEl?.close();
   paymentOpen.value = false;
   confirmed.value = false;

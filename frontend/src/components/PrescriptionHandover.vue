@@ -1,12 +1,14 @@
 <template>
  <section class="handover" aria-label="Bàn giao thuốc">
   <h2 ref="heading" tabindex="-1">Bàn giao thuốc</h2>
-  <button :disabled="busy || blocked" @click="load">Tải lại thông tin bàn giao</button>
-  <p role="status">{{ busy ? 'Đang xử lý…' : message }}</p>
+  <button v-if="!autoRefresh" type="button" :disabled="busy || blocked" @click="load">Tải lại thông tin bàn giao</button>
+  <p v-if="busy || message" role="status">{{ busy ? 'Đang xử lý…' : message }}</p>
   <p v-if="error" role="alert">{{ error }}</p>
-  <p v-if="needsReview">Kết quả chưa được xác minh. Tải lại thông tin bàn giao để đối chiếu trước khi gửi tiếp.</p>
+  <p v-if="needsReview && !busy">
+   {{ autoRefresh ? 'Đóng rồi mở lại đơn để thử lại.' : 'Kết quả chưa được xác minh. Tải lại thông tin bàn giao để đối chiếu trước khi gửi tiếp.' }}
+  </p>
   <template v-if="status">
-   <p><strong>{{ status.prescriptionCode }} · {{ status.patientName }}</strong></p>
+   <p v-if="!autoRefresh"><strong>{{ status.prescriptionCode }} · {{ status.patientName }}</strong></p>
    <p v-if="status.dispensedAt">Đã giao thuốc · {{ date(status.dispensedAt) }} · {{ status.dispensedByName || 'Chưa ghi nhận người giao' }}</p>
    <p v-else>Chưa giao thuốc · Hạn cấp phát: {{ date(status.expiresAt) }}</p>
    <p v-if="status.receivedByProxy">Người nhận thay: {{ status.receiverName || 'Chưa ghi nhận' }} · {{ status.receiverPhone || 'Chưa ghi nhận SĐT' }}</p>
@@ -50,10 +52,12 @@
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { prescriptionHandoverService, MOD_RX_validHandover, type HandoverStatus } from '@/services/prescriptionHandover';
-const props = defineProps<{ prescriptionId: number; visitId: number; prescriptionVersion: number; blocked: boolean }>();
+const props = defineProps<{ prescriptionId: number; visitId: number; prescriptionVersion: number; blocked: boolean; autoRefresh?: boolean }>();
 const emit = defineEmits<{ changed: [] }>(), auth = useAuthStore();
 const heading = ref<HTMLElement | null>(null);
 const status = ref<HandoverStatus | null>(null), busy = ref(false), needsReview = ref(false), error = ref(''), message = ref('');
+const isSaving = ref(false);
+defineExpose({ isSaving });
 const proxy = ref(false), receiverName = ref(''), receiverPhone = ref(''), confirmed = ref(false), reason = ref(''), overrideExpired = ref(false), overrideReason = ref('');
 let generation = 0, disposed = false;
 const mayWrite = computed(() => ['ADMIN','RECEPTIONIST','ASSISTANT'].includes(auth.role));
@@ -82,7 +86,8 @@ async function save(undo: boolean) {
    overrideExpired.value && (overrideReason.value.trim().length < 5 || overrideReason.value.length > 500 || /[\x00-\x1f\x7f]/.test(overrideReason.value)))) {
   error.value = 'Kiểm tra quyền, thời hạn, thông tin người nhận, lý do và ô xác nhận trước khi gửi.'; return;
  }
- const n = ++generation, actor = identity(); busy.value = true;
+ const n = ++generation, actor = identity(); busy.value = true; isSaving.value = true;
+ let reconcile = false;
  try {
   const data = undo ? await prescriptionHandoverService.undo(props.prescriptionId,s.version,reason.value.trim()) : await prescriptionHandoverService.dispense(props.prescriptionId, {
    expectedVersion:s.version,confirmed:true,receivedByProxy:proxy.value,receiverName:proxy.value ? receiverName.value.trim() || null : null,
@@ -90,10 +95,25 @@ async function save(undo: boolean) {
   if (!alive(n,actor)) return;
   if (!MOD_RX_validHandover(data,props.prescriptionId,props.visitId) || data.version !== s.version + 1 || (undo ? data.dispensedAt !== null : data.dispensedAt === null)) throw Error('Unexpected handover result');
   clear(); status.value = data; proxy.value = data.receiverRequired; message.value = undo ? 'Đã hoàn tác bàn giao; tiền đã thu giữ nguyên.' : 'Đã ghi nhận bàn giao thuốc.'; await nextTick(); if (alive(n,actor)) { heading.value?.focus(); emit('changed'); }
- } catch { if (alive(n,actor)) { clear(); needsReview.value = true; error.value = 'Chưa xác minh được kết quả, đơn có thể đã đổi hoặc hết thời hạn. Tải lại để đối chiếu trước khi thao tác tiếp.'; } }
- finally { if (alive(n,actor)) busy.value = false; }
+ } catch {
+  if (alive(n,actor)) {
+   clear();
+   needsReview.value = true;
+   reconcile = !!props.autoRefresh;
+   error.value = 'Chưa xác minh được kết quả, đơn có thể đã đổi hoặc hết thời hạn.';
+  }
+ } finally {
+  if (alive(n,actor)) { busy.value = false; isSaving.value = false; }
+ }
+ if (reconcile && alive(n,actor)) {
+  await load();
+  if (!disposed && actor === identity() && status.value) {
+   message.value = 'Đã kiểm tra lại thông tin bàn giao. Vui lòng đối chiếu trạng thái bên dưới.';
+   emit('changed');
+  }
+ }
 }
-watch(identity, () => { generation++; busy.value = false; needsReview.value = false; clear(); void load(); }, { immediate:true });
+watch(identity, () => { generation++; busy.value = false; isSaving.value = false; needsReview.value = false; clear(); void load(); }, { immediate:true });
 watch(() => props.blocked, blocked => { if (!blocked && !status.value) void load(); });
 onUnmounted(() => { disposed = true; generation++; clear(); });
 </script>

@@ -79,7 +79,7 @@
               <label for="date" class="form-label">
                 <span>Ngày khám <b class="req">*</b></span>
               </label>
-              <BookingDatePicker v-model="appointmentDate" input-id="date" :min="today" :disabled="submitting" required />
+              <BookingDatePicker v-model="appointmentDate" input-id="date" compact-label="Ngày khám" compact editable-month-year show-quick-days :min="today" :disabled="submitting" required />
             </div>
 
             <div class="form-group">

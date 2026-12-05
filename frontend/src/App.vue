@@ -239,6 +239,10 @@
               <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
               <span class="nav-label">Tra cứu & Thu tiền</span>
             </router-link>
+            <router-link to="/management/medicine-dispensing" title="Phát thuốc">
+              <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v13H4zM8 8V3h8v5m-7 7h6m-3-3v6"/></svg>
+              <span class="nav-label">Phát thuốc</span>
+            </router-link>
 
             <span class="nav-caption">Dùng chung</span>
             <router-link to="/management/queue/today" title="Hàng đợi hôm nay">
@@ -375,6 +379,10 @@
           <router-link to="/management/invoices" title="Tra cứu & Thu hóa đơn">
             <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
             <span class="nav-label">Tra cứu & Thu hóa đơn</span>
+          </router-link>
+          <router-link to="/management/medicine-dispensing" title="Phát thuốc">
+            <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v13H4zM8 8V3h8v5m-7 7h6m-3-3v6"/></svg>
+            <span class="nav-label">Phát thuốc</span>
           </router-link>
 
           <span class="nav-caption caption-dentist">Khám & Điều Trị</span>
@@ -596,6 +604,7 @@ const STAFF_FEATURE_TITLES: Record<string, string> = {
   '/management/queue/check-in': 'Tiếp Đón & Check-In Tại Quầy',
   '/management/appointments': 'Quản Lý Lịch Hẹn & Tiếp Nhận Khám',
   '/management/invoices': 'Tra Cứu & Thu Hóa Đơn Điều Trị',
+  '/management/medicine-dispensing': 'Phát thuốc',
   '/management/patients': 'Hồ Sơ Bệnh Nhân',
   '/management/clinical/diagnosis': 'Khám Bệnh & Chẩn Đoán Lâm Sàng',
   '/management/clinical/pre-exam': 'Đo Sinh Hiệu & Tiền Khám',

@@ -97,79 +97,54 @@
       aria-label="Lịch Hẹn Chờ Đến theo ngày"
     >
       <!-- Bộ lọc ngày & tìm kiếm bệnh nhân -->
-      <form class="filters-card" @submit.prevent="loadDesk(1)">
-        <div class="filter-group filter-group--date">
-          <label for="desk-day">📅 Ngày hẹn</label>
+      <form class="filters-card appointment-filters" aria-label="Lọc lịch hẹn" @submit.prevent="loadDesk(1)">
+        <div class="filters-search">
+          <label for="desk-search">Tìm bệnh nhân</label>
+          <div class="filters-search-controls">
+            <div class="filters-input-wrap search-input-wrap">
+              <input
+                id="desk-search"
+                v-model="deskSearchKeyword"
+                class="app-input"
+                type="search"
+                maxlength="100"
+                autocomplete="off"
+                placeholder="Nhập tên bệnh nhân, SĐT hoặc mã hồ sơ..."
+                :disabled="deskBusy"
+              />
+              <button
+                v-if="deskSearchKeyword"
+                type="button"
+                class="search-clear-btn"
+                aria-label="Xóa từ khóa tìm kiếm"
+                @click="deskSearchKeyword = ''"
+              >
+                ✕
+              </button>
+            </div>
+            <button
+              v-if="deskDate !== todayDateStr || deskSearchKeyword.trim() !== ''"
+              type="button"
+              class="app-btn app-btn--secondary"
+              :disabled="deskBusy"
+              @click="resetDeskFilters"
+            >
+              Mặc định
+            </button>
+            <button type="submit" class="app-btn app-btn--primary btn-filter-submit" :disabled="deskBusy">
+              {{ deskLoading ? 'Đang tải…' : 'Tải lại' }}
+            </button>
+          </div>
+        </div>
+
+        <div class="filters-date">
+          <label for="desk-day">Ngày hẹn</label>
           <div class="date-filter-controls">
-            <button
-              type="button"
-              class="date-step-btn"
-              title="Ngày trước"
-              aria-label="Lùi 1 ngày"
-              :disabled="deskBusy"
-              @click="shiftDeskDate(-1)"
-            >
-              ←
-            </button>
-            <input id="desk-day" v-model="deskDate" type="date" :disabled="deskBusy" @change="loadDesk(1)" />
-            <button
-              type="button"
-              class="date-step-btn"
-              title="Ngày tiếp theo"
-              aria-label="Tiến 1 ngày"
-              :disabled="deskBusy"
-              @click="shiftDeskDate(1)"
-            >
-              →
-            </button>
-            <button
-              type="button"
-              class="date-today-chip"
-              :class="{ 'is-active': deskDate === todayDateStr }"
-              :disabled="deskBusy"
-              @click="setDeskToday"
-            >
-              Hôm nay
-            </button>
+            <DateFilterPicker v-model="deskDate" input-id="desk-day" label="Ngày hẹn"
+              :today="todayDateStr" :disabled="deskBusy" required @change="loadDesk(1)" />
+            <button type="button" class="date-today-chip" :aria-pressed="deskDate === todayDateStr"
+              :disabled="deskBusy" @click="setDeskToday">Hôm nay</button>
           </div>
-        </div>
-        <div class="filter-group filter-group--search">
-          <label for="desk-search">🔍 Tìm bệnh nhân</label>
-          <div class="search-input-wrap">
-            <input
-              id="desk-search"
-              v-model="deskSearchKeyword"
-              type="search"
-              maxlength="100"
-              autocomplete="off"
-              placeholder="Nhập tên bệnh nhân, SĐT hoặc mã hồ sơ..."
-              :disabled="deskBusy"
-            />
-            <button
-              v-if="deskSearchKeyword"
-              type="button"
-              class="search-clear-btn"
-              aria-label="Xóa từ khóa tìm kiếm"
-              @click="deskSearchKeyword = ''"
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-        <div class="filters-actions">
-          <button
-            v-if="deskDate !== todayDateStr || deskSearchKeyword.trim() !== ''"
-            type="button"
-            class="app-btn app-btn--outline btn-filter-reset"
-            :disabled="deskLoading || deskBusy"
-            @click="resetDeskFilters"
-          >
-            ↺ Mặc định
-          </button>
-          <button type="submit" class="app-btn app-btn--primary btn-filter-submit" :disabled="deskLoading || deskBusy">
-            <span v-if="deskLoading">Đang tải…</span>
-            <span v-else>🔄 Tải lại</span>
-          </button>
         </div>
       </form>
 
@@ -312,322 +287,330 @@
           </div>
 
           <div class="dialog-body">
-            <!-- Thông báo lỗi trong modal -->
-            <div v-if="modalError" class="alert-box alert-error" role="alert">
-              ⚠️ {{ modalError }}
-            </div>
-
-            <!-- Banner quét CCCD nhập nhanh -->
-            <div v-if="!isChild && form.documentType === 'citizenId'" class="quick-scan-banner">
-              <div class="scan-info">
-                <strong>⚡ Nhập nhanh thông tin từ Căn cước công dân</strong>
-                <p>Tự động điền Họ tên, CCCD, Ngày sinh, Giới tính, Địa chỉ vào form bên dưới.</p>
+            <div class="booking-form-content">
+              <!-- Thông báo lỗi trong modal -->
+              <div v-if="modalError" class="alert-box alert-error" role="alert">
+                ⚠️ {{ modalError }}
               </div>
-              <button
-                type="button"
-                class="app-btn app-btn--primary btn-quick-scan"
-                :disabled="modalSubmitting"
-                @click="openBookingCamera"
-              >
-                <span class="btn-icon">📷</span> Quét CCCD
-              </button>
-            </div>
 
-            <!-- THÔNG BÁO TỰ ĐỘNG NHẬN DIỆN HỒ SƠ -->
-            <div v-if="checkingPatient" class="recognition-banner recognition-loading">
-              <span class="spin-icon">⏳</span> Đang kiểm tra hồ sơ bệnh nhân trong hệ thống…
-            </div>
-            <div v-else-if="matchedPatient" class="recognition-banner recognition-matched">
-              <div class="recog-title">
-                ✅ <strong>Đã nhận diện hồ sơ bệnh nhân cũ:</strong> {{ matchedPatient.fullName }}
-                <span class="badge-code">#{{ matchedPatient.patientCode }}</span>
-              </div>
-              <p class="recog-sub">Lịch hẹn mới sẽ được tự động gắn vào hồ sơ đã có của bệnh nhân này.</p>
-            </div>
-            <div v-else-if="patientCandidates.length" class="recognition-banner recognition-new">
-              <div class="recog-title"><strong>Đã tìm thấy hồ sơ trùng thông tin</strong></div>
-              <p class="recog-sub">Đối chiếu họ tên, ngày sinh và số liên hệ rồi chọn đúng hồ sơ. Không tự gộp hồ sơ theo số điện thoại.</p>
-              <button
-                v-for="candidate in patientCandidates"
-                :key="candidate.patientId"
-                type="button"
-                class="candidate-patient-button"
-                @click="selectExistingPatient(candidate)"
-              >
-                {{ candidate.fullName }} · {{ candidate.patientCode }} · {{ formatDate(candidate.dateOfBirth) }}
-              </button>
-            </div>
-            <div v-else-if="form.fullName && form.phone.length === 10" class="recognition-banner recognition-new">
-              <div class="recog-title">
-                ✨ <strong>Bệnh nhân mới (chưa có hồ sơ):</strong>
-              </div>
-              <p v-if="isChild" class="recog-sub">Trẻ dưới 14 tuổi không tạo tài khoản riêng và không yêu cầu CCCD; hồ sơ sẽ mang trạng thái <strong>Thiếu tài khoản</strong> nếu chưa xác nhận liên kết người giám hộ tại quầy.</p>
-              <p v-else class="recog-sub">Hệ thống sẽ tự động tạo hồ sơ bệnh nhân mới khi bạn bấm "Xác nhận đặt lịch".</p>
-            </div>
-
-            <form @submit.prevent="submitBookingModal">
-              <!-- ================= MỤC 1: THÔNG TIN BỆNH NHÂN ================= -->
-              <fieldset class="form-section">
-                <legend class="section-legend">1. Thông tin bệnh nhân</legend>
-
-                <div class="form-grid">
-                  <div class="form-group">
-                    <label for="form-name">Họ và tên <span class="req">*</span></label>
-                    <input
-                      id="form-name"
-                      v-model="form.fullName"
-                      type="text"
-                      placeholder="VD: Nguyễn Văn A"
-                      maxlength="100"
-                      :disabled="modalSubmitting"
-                      required
-                      @input="onCounterNameInput"
-                      @blur="onCounterNameBlur"
-                    />
-                  </div>
-                  <div class="form-group">
-                    <label for="form-phone">{{ isChild ? 'Số điện thoại liên hệ của người giám hộ' : 'Số điện thoại liên hệ' }} <span class="req">*</span></label>
-                    <input
-                      id="form-phone"
-                      v-model.trim="form.phone"
-                      type="tel"
-                      placeholder="VD: 0912345678"
-                      maxlength="10"
-                      :disabled="modalSubmitting"
-                      required
-                      @blur="checkExistingPatient"
-                    />
-                  </div>
+              <!-- Banner quét CCCD nhập nhanh -->
+              <div v-if="!isChild && form.documentType === 'citizenId'" class="quick-scan-banner">
+                <div class="scan-info">
+                  <strong>⚡ Nhập nhanh thông tin từ Căn cước công dân</strong>
+                  <p>Tự động điền Họ tên, CCCD, Ngày sinh, Giới tính, Địa chỉ vào form bên dưới.</p>
                 </div>
-
-                <div class="form-grid">
-                  <div class="form-group">
-                    <span class="dob-field-label">Ngày sinh <span class="req">*</span></span>
-                    <VietnameseDateOfBirthInput
-                      v-model="form.dateOfBirth"
-                      :max="todayDateStr"
-                      :disabled="modalSubmitting"
-                      id-prefix="counter-dob"
-                      required
-                      @change="checkExistingPatient"
-                    />
-                  </div>
-                  <div class="form-group">
-                    <label for="form-gender">Giới tính <span class="req">*</span></label>
-                    <select id="form-gender" v-model="form.gender" :disabled="modalSubmitting" required>
-                      <option value="Male">Nam</option>
-                      <option value="Female">Nữ</option>
-                      <option value="Other">Khác</option>
-                    </select>
-                  </div>
-                </div>
-
-                <!-- Trường CCCD và Địa chỉ (bổ sung so với web) -->
-                <div class="form-grid">
-                  <div class="form-group" v-if="!isChild">
-                    <label for="form-document-type">Giấy tờ định danh <span class="req">*</span></label>
-                    <select id="form-document-type" v-model="form.documentType" :disabled="modalSubmitting" @change="onCounterDocumentTypeChanged">
-                      <option value="citizenId">CCCD</option>
-                      <option value="passport">Hộ chiếu</option>
-                    </select>
-                    <label for="form-cccd">{{ form.documentType === 'passport' ? 'Số hộ chiếu' : 'Số CCCD' }} <span class="req">*</span></label>
-                    <input
-                      id="form-cccd"
-                      v-model.trim="form.cccd"
-                      type="text"
-                      :placeholder="form.documentType === 'passport' ? '6–12 chữ cái hoặc chữ số' : '12 chữ số CCCD'"
-                      maxlength="12"
-                      :disabled="modalSubmitting"
-                      required
-                      @blur="checkExistingPatient"
-                    />
-                    <label v-if="form.documentType === 'passport'" for="form-nationality">Quốc gia cấp hộ chiếu <span class="req">*</span></label>
-                    <input
-                      v-if="form.documentType === 'passport'"
-                      id="form-nationality"
-                      v-model.trim="form.nationalityCode"
-                      type="text"
-                      placeholder="Ví dụ: VN"
-                      maxlength="3"
-                      :disabled="modalSubmitting"
-                      required
-                    />
-                    <small class="form-hint">Đối chiếu giấy tờ định danh trước khi xác nhận tại quầy.</small>
-                  </div>
-                  <div class="form-group" :class="{ 'grid-full': isChild }">
-                    <label for="form-address">Địa chỉ cư trú</label>
-                    <input
-                      id="form-address"
-                      v-model.trim="form.address"
-                      type="text"
-                      placeholder="Địa chỉ số nhà, phường/xã..."
-                      maxlength="200"
-                      :disabled="modalSubmitting"
-                    />
-                  </div>
-                </div>
-
-                <div class="form-group">
-                  <label for="form-email">Email <span class="optional">(không bắt buộc)</span></label>
-                  <input
-                    id="form-email"
-                    v-model.trim="form.email"
-                    type="email"
-                    placeholder="example@gmail.com"
-                    maxlength="100"
-                    :disabled="modalSubmitting"
-                  />
-                </div>
-
-                <!-- Người giám hộ nếu là Trẻ em (< 14 tuổi) theo chuẩn web & §1.6 -->
-                <div v-if="isChild" class="guardian-box">
-                  <div class="child-badge-notice">
-                    <div class="child-badge-row">
-                      <span>👶 <strong>Bệnh nhân là Trẻ em (&lt; 14 tuổi)</strong></span>
-                      <span v-if="confirmedGuardianPatient || matchedPatient?.hasActiveGuardian" class="cell-linked-badge">👨‍👩‍👧 Đã xác nhận giám hộ</span>
-                    </div>
-                    <p class="field-hint">Trẻ em không yêu cầu CCCD riêng và không có tài khoản riêng. Lễ tân kiểm tra hoặc xác nhận người giám hộ có tài khoản tại quầy; nếu chưa có tài khoản giám hộ phù hợp, hồ sơ trẻ vẫn được lưu với trạng thái Thiếu tài khoản.</p>
-                  </div>
-                  <div class="form-grid">
-                    <div class="form-group">
-                      <label for="guardian-name">Họ tên người giám hộ <span class="req">*</span></label>
-                      <input
-                        id="guardian-name"
-                        v-model="form.guardianName"
-                        type="text"
-                        placeholder="Họ tên cha / mẹ / người đại diện"
-                        maxlength="100"
-                        :disabled="modalSubmitting"
-                        :required="isChild"
-                        @input="onCounterGuardianInput"
-                        @blur="onCounterGuardianBlur"
-                      />
-                    </div>
-                    <div class="form-group">
-                      <label for="guardian-relation">Quan hệ với trẻ <span class="req">*</span></label>
-                      <select id="guardian-relation" v-model="form.guardianRelation" :disabled="modalSubmitting" :required="isChild">
-                        <option value="Bố/Mẹ">Bố/Mẹ</option>
-                        <option value="Ông/Bà">Ông/Bà</option>
-                        <option value="Người giám hộ hợp pháp">Người giám hộ hợp pháp</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div class="guardian-lookup-panel">
-                    <label for="counter-guardian-search" class="guardian-lookup-label">Liên kết tài khoản người giám hộ (không tự động gắn theo SĐT)</label>
-                    <div class="guardian-lookup-row">
-                      <input
-                        id="counter-guardian-search"
-                        v-model.trim="guardianLookupKeyword"
-                        type="text"
-                        placeholder="Nhập SĐT hoặc họ tên người giám hộ để tra cứu"
-                        :disabled="modalSubmitting || guardianLookupBusy"
-                      />
-                      <button
-                        type="button"
-                        class="app-btn app-btn--secondary"
-                        :disabled="modalSubmitting || guardianLookupBusy"
-                        @click="searchGuardianCandidates"
-                      >
-                        {{ guardianLookupBusy ? 'Đang tìm…' : '🔍 Tra cứu' }}
-                      </button>
-                    </div>
-                    <div v-if="confirmedGuardianPatient" class="guardian-confirmed-pill">
-                      <span>✓ Sẽ liên kết giám hộ: <strong>{{ confirmedGuardianPatient.fullName }}</strong> ({{ confirmedGuardianPatient.patientCode }} · {{ confirmedGuardianPatient.phone }})</span>
-                      <button type="button" class="link-btn" :disabled="modalSubmitting" @click="clearConfirmedGuardian">Bỏ chọn</button>
-                    </div>
-                    <div v-else-if="guardianCandidates.length" class="guardian-candidate-picker">
-                      <select v-model.number="selectedGuardianCandidateId" :disabled="modalSubmitting">
-                        <option :value="0">Chọn hồ sơ người giám hộ đã đối chiếu…</option>
-                        <option
-                          v-for="candidate in guardianCandidates"
-                          :key="candidate.patientId"
-                          :value="candidate.patientId"
-                          :disabled="candidate.hasUserAccount === false"
-                        >
-                          {{ candidate.fullName }} · {{ candidate.phone }} · {{ candidate.patientCode }}{{ candidate.hasUserAccount === false ? ' — Chưa có tài khoản' : ' — Có tài khoản' }}
-                        </option>
-                      </select>
-                      <button
-                        type="button"
-                        class="app-btn app-btn--primary"
-                        :disabled="modalSubmitting || !selectedGuardianCandidateId"
-                        @click="confirmSelectedGuardian"
-                      >
-                        Xác nhận người giám hộ
-                      </button>
-                    </div>
-                    <p v-else-if="guardianLookupSearched && !guardianLookupBusy" class="guardian-lookup-empty">
-                      Chưa tìm thấy hồ sơ người lớn có tài khoản phù hợp. Nếu tiếp tục đặt lịch, hồ sơ trẻ vẫn được lưu với trạng thái <strong>Thiếu tài khoản</strong> để cập nhật sau.
-                    </p>
-                  </div>
-                  <label class="confirm-checkbox guardian-counter-confirmation">
-                    <input v-model="form.guardianVerifiedAtCounter" type="checkbox" />
-                    <span>Tôi đã xác minh trực tiếp người giám hộ tại quầy.</span>
-                  </label>
-                </div>
-              </fieldset>
-
-              <!-- ================= MỤC 2: CHỌN LỊCH KHÁM ================= -->
-              <fieldset class="form-section">
-                <legend class="section-legend">2. Thời gian khám</legend>
-
-                <div class="form-grid">
-                  <div class="form-group grid-full">
-                    <label for="modal-day">Ngày khám <span class="req">*</span></label>
-                    <BookingDatePicker
-                      v-model="form.appointmentDate"
-                      input-id="modal-day"
-                      :min="todayDateStr"
-                      :disabled="modalSubmitting"
-                      required
-                    />
-                  </div>
-                  <div class="form-group grid-full">
-                    <label for="modal-slot">Buổi khám <span class="req">*</span></label>
-                    <BookingTimeInput
-                      input-id="modal-slot"
-                      v-model="form.slot"
-                      :slots="slots"
-                      :selected-date="form.appointmentDate"
-                      :disabled="modalSubmitting || scheduleLoading"
-                    />
-                    <small v-if="scheduleLoading" class="form-hint">Đang tải cấu hình buổi khám…</small>
-                  </div>
-                </div>
-
-                <div class="form-group">
-                  <label for="modal-notes">Nội dung đặt lịch / Triệu chứng ban đầu</label>
-                  <textarea
-                    id="modal-notes"
-                    v-model.trim="form.notes"
-                    rows="2"
-                    maxlength="500"
-                    placeholder="Ghi chú triệu chứng đau nhức, nhu cầu khám, nhổ răng, chỉnh nha..."
-                    :disabled="modalSubmitting"
-                  ></textarea>
-                </div>
-              </fieldset>
-
-              <!-- Dialog footer -->
-              <div class="dialog-footer">
                 <button
                   type="button"
-                  class="app-btn app-btn--secondary"
+                  class="app-btn app-btn--primary btn-quick-scan"
                   :disabled="modalSubmitting"
-                  @click="closeBookingModal"
+                  @click="openBookingCamera"
                 >
-                  Hủy bỏ
-                </button>
-                <button
-                  type="submit"
-                  class="app-btn app-btn--primary btn-submit-booking"
-                  :disabled="modalSubmitting || !isFormValid"
-                >
-                  <span v-if="modalSubmitting">Đang kiểm tra & đặt lịch…</span>
-                  <span v-else>✓ Xác nhận đặt lịch</span>
+                  <span class="btn-icon">📷</span> Quét CCCD
                 </button>
               </div>
-            </form>
+
+              <!-- THÔNG BÁO TỰ ĐỘNG NHẬN DIỆN HỒ SƠ -->
+              <div v-if="checkingPatient" class="recognition-banner recognition-loading">
+                <span class="spin-icon">⏳</span> Đang kiểm tra hồ sơ bệnh nhân trong hệ thống…
+              </div>
+              <div v-else-if="matchedPatient" class="recognition-banner recognition-matched">
+                <div class="recog-title">
+                  ✅ <strong>Đã nhận diện hồ sơ bệnh nhân cũ:</strong> {{ matchedPatient.fullName }}
+                  <span class="badge-code">#{{ matchedPatient.patientCode }}</span>
+                </div>
+                <p class="recog-sub">Lịch hẹn mới sẽ được tự động gắn vào hồ sơ đã có của bệnh nhân này.</p>
+              </div>
+              <div v-else-if="patientCandidates.length" class="recognition-banner recognition-new">
+                <div class="recog-title"><strong>Đã tìm thấy hồ sơ trùng thông tin</strong></div>
+                <p class="recog-sub">Đối chiếu họ tên, ngày sinh và số liên hệ rồi chọn đúng hồ sơ. Không tự gộp hồ sơ theo số điện thoại.</p>
+                <button
+                  v-for="candidate in patientCandidates"
+                  :key="candidate.patientId"
+                  type="button"
+                  class="candidate-patient-button"
+                  @click="selectExistingPatient(candidate)"
+                >
+                  {{ candidate.fullName }} · {{ candidate.patientCode }} · {{ formatDate(candidate.dateOfBirth) }}
+                </button>
+              </div>
+              <div v-else-if="form.fullName && form.phone.length === 10" class="recognition-banner recognition-new">
+                <div class="recog-title">
+                  ✨ <strong>Bệnh nhân mới (chưa có hồ sơ):</strong>
+                </div>
+                <p v-if="isChild" class="recog-sub">Trẻ dưới 14 tuổi không tạo tài khoản riêng và không yêu cầu CCCD; hồ sơ sẽ mang trạng thái <strong>Thiếu tài khoản</strong> nếu chưa xác nhận liên kết người giám hộ tại quầy.</p>
+                <p v-else class="recog-sub">Hệ thống sẽ tự động tạo hồ sơ bệnh nhân mới khi bạn bấm "Xác nhận đặt lịch".</p>
+              </div>
+
+              <form @submit.prevent="submitBookingModal">
+                <!-- ================= MỤC 1: THÔNG TIN BỆNH NHÂN ================= -->
+                <fieldset class="form-section">
+                  <legend class="section-legend">1. Thông tin bệnh nhân</legend>
+
+                  <div class="form-grid">
+                    <div class="form-group">
+                      <label for="form-name">Họ và tên <span class="req">*</span></label>
+                      <input
+                        id="form-name"
+                        v-model="form.fullName"
+                        type="text"
+                        placeholder="VD: Nguyễn Văn A"
+                        maxlength="100"
+                        :disabled="modalSubmitting"
+                        required
+                        @input="onCounterNameInput"
+                        @blur="onCounterNameBlur"
+                      />
+                    </div>
+                    <div class="form-group">
+                      <label for="form-phone">{{ isChild ? 'Số điện thoại liên hệ của người giám hộ' : 'Số điện thoại liên hệ' }} <span class="req">*</span></label>
+                      <input
+                        id="form-phone"
+                        v-model.trim="form.phone"
+                        type="tel"
+                        placeholder="VD: 0912345678"
+                        maxlength="10"
+                        :disabled="modalSubmitting"
+                        required
+                        @blur="checkExistingPatient"
+                      />
+                    </div>
+                  </div>
+
+                  <div class="form-grid">
+                    <div class="form-group">
+                      <span class="dob-field-label">Ngày sinh <span class="req">*</span></span>
+                      <VietnameseDateOfBirthInput
+                        v-model="form.dateOfBirth"
+                        :max="todayDateStr"
+                        :disabled="modalSubmitting"
+                        id-prefix="counter-dob"
+                        required
+                        @change="checkExistingPatient"
+                      />
+                    </div>
+                    <div class="form-group">
+                      <label for="form-gender">Giới tính <span class="req">*</span></label>
+                      <select id="form-gender" v-model="form.gender" :disabled="modalSubmitting" required>
+                        <option value="Male">Nam</option>
+                        <option value="Female">Nữ</option>
+                        <option value="Other">Khác</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <!-- Trường CCCD và Địa chỉ (bổ sung so với web) -->
+                  <div class="form-grid">
+                    <div class="form-group" v-if="!isChild">
+                      <label for="form-document-type">Giấy tờ định danh <span class="req">*</span></label>
+                      <select id="form-document-type" v-model="form.documentType" :disabled="modalSubmitting" @change="onCounterDocumentTypeChanged">
+                        <option value="citizenId">CCCD</option>
+                        <option value="passport">Hộ chiếu</option>
+                      </select>
+                      <label for="form-cccd">{{ form.documentType === 'passport' ? 'Số hộ chiếu' : 'Số CCCD' }} <span class="req">*</span></label>
+                      <input
+                        id="form-cccd"
+                        v-model.trim="form.cccd"
+                        type="text"
+                        :placeholder="form.documentType === 'passport' ? '6–12 chữ cái hoặc chữ số' : '12 chữ số CCCD'"
+                        maxlength="12"
+                        :disabled="modalSubmitting"
+                        required
+                        @blur="checkExistingPatient"
+                      />
+                      <label v-if="form.documentType === 'passport'" for="form-nationality">Quốc gia cấp hộ chiếu <span class="req">*</span></label>
+                      <input
+                        v-if="form.documentType === 'passport'"
+                        id="form-nationality"
+                        v-model.trim="form.nationalityCode"
+                        type="text"
+                        placeholder="Ví dụ: VN"
+                        maxlength="3"
+                        :disabled="modalSubmitting"
+                        required
+                      />
+                      <small class="form-hint">Đối chiếu giấy tờ định danh trước khi xác nhận tại quầy.</small>
+                    </div>
+                    <div class="form-group" :class="{ 'grid-full': isChild }">
+                      <label for="form-address">Địa chỉ cư trú</label>
+                      <input
+                        id="form-address"
+                        v-model.trim="form.address"
+                        type="text"
+                        placeholder="Địa chỉ số nhà, phường/xã..."
+                        maxlength="200"
+                        :disabled="modalSubmitting"
+                      />
+                    </div>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="form-email">Email <span class="optional">(không bắt buộc)</span></label>
+                    <input
+                      id="form-email"
+                      v-model.trim="form.email"
+                      type="email"
+                      placeholder="example@gmail.com"
+                      maxlength="100"
+                      :disabled="modalSubmitting"
+                    />
+                  </div>
+
+                  <!-- Người giám hộ nếu là Trẻ em (< 14 tuổi) theo chuẩn web & §1.6 -->
+                  <div v-if="isChild" class="guardian-box">
+                    <div class="child-badge-notice">
+                      <div class="child-badge-row">
+                        <span>👶 <strong>Bệnh nhân là Trẻ em (&lt; 14 tuổi)</strong></span>
+                        <span v-if="confirmedGuardianPatient || matchedPatient?.hasActiveGuardian" class="cell-linked-badge">👨‍👩‍👧 Đã xác nhận giám hộ</span>
+                      </div>
+                      <p class="field-hint">Trẻ em không yêu cầu CCCD riêng và không có tài khoản riêng. Lễ tân kiểm tra hoặc xác nhận người giám hộ có tài khoản tại quầy; nếu chưa có tài khoản giám hộ phù hợp, hồ sơ trẻ vẫn được lưu với trạng thái Thiếu tài khoản.</p>
+                    </div>
+                    <div class="form-grid">
+                      <div class="form-group">
+                        <label for="guardian-name">Họ tên người giám hộ <span class="req">*</span></label>
+                        <input
+                          id="guardian-name"
+                          v-model="form.guardianName"
+                          type="text"
+                          placeholder="Họ tên cha / mẹ / người đại diện"
+                          maxlength="100"
+                          :disabled="modalSubmitting"
+                          :required="isChild"
+                          @input="onCounterGuardianInput"
+                          @blur="onCounterGuardianBlur"
+                        />
+                      </div>
+                      <div class="form-group">
+                        <label for="guardian-relation">Quan hệ với trẻ <span class="req">*</span></label>
+                        <select id="guardian-relation" v-model="form.guardianRelation" :disabled="modalSubmitting" :required="isChild">
+                          <option value="Bố/Mẹ">Bố/Mẹ</option>
+                          <option value="Ông/Bà">Ông/Bà</option>
+                          <option value="Người giám hộ hợp pháp">Người giám hộ hợp pháp</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="guardian-lookup-panel">
+                      <label for="counter-guardian-search" class="guardian-lookup-label">Liên kết tài khoản người giám hộ (không tự động gắn theo SĐT)</label>
+                      <div class="guardian-lookup-row">
+                        <input
+                          id="counter-guardian-search"
+                          v-model.trim="guardianLookupKeyword"
+                          type="text"
+                          placeholder="Nhập SĐT hoặc họ tên người giám hộ để tra cứu"
+                          :disabled="modalSubmitting || guardianLookupBusy"
+                        />
+                        <button
+                          type="button"
+                          class="app-btn app-btn--secondary"
+                          :disabled="modalSubmitting || guardianLookupBusy"
+                          @click="searchGuardianCandidates"
+                        >
+                          {{ guardianLookupBusy ? 'Đang tìm…' : '🔍 Tra cứu' }}
+                        </button>
+                      </div>
+                      <div v-if="confirmedGuardianPatient" class="guardian-confirmed-pill">
+                        <span>✓ Sẽ liên kết giám hộ: <strong>{{ confirmedGuardianPatient.fullName }}</strong> ({{ confirmedGuardianPatient.patientCode }} · {{ confirmedGuardianPatient.phone }})</span>
+                        <button type="button" class="link-btn" :disabled="modalSubmitting" @click="clearConfirmedGuardian">Bỏ chọn</button>
+                      </div>
+                      <div v-else-if="guardianCandidates.length" class="guardian-candidate-picker">
+                        <select v-model.number="selectedGuardianCandidateId" :disabled="modalSubmitting">
+                          <option :value="0">Chọn hồ sơ người giám hộ đã đối chiếu…</option>
+                          <option
+                            v-for="candidate in guardianCandidates"
+                            :key="candidate.patientId"
+                            :value="candidate.patientId"
+                            :disabled="candidate.hasUserAccount === false"
+                          >
+                            {{ candidate.fullName }} · {{ candidate.phone }} · {{ candidate.patientCode }}{{ candidate.hasUserAccount === false ? ' — Chưa có tài khoản' : ' — Có tài khoản' }}
+                          </option>
+                        </select>
+                        <button
+                          type="button"
+                          class="app-btn app-btn--primary"
+                          :disabled="modalSubmitting || !selectedGuardianCandidateId"
+                          @click="confirmSelectedGuardian"
+                        >
+                          Xác nhận người giám hộ
+                        </button>
+                      </div>
+                      <p v-else-if="guardianLookupSearched && !guardianLookupBusy" class="guardian-lookup-empty">
+                        Chưa tìm thấy hồ sơ người lớn có tài khoản phù hợp. Nếu tiếp tục đặt lịch, hồ sơ trẻ vẫn được lưu với trạng thái <strong>Thiếu tài khoản</strong> để cập nhật sau.
+                      </p>
+                    </div>
+                    <label class="confirm-checkbox guardian-counter-confirmation">
+                      <input v-model="form.guardianVerifiedAtCounter" type="checkbox" />
+                      <span>Tôi đã xác minh trực tiếp người giám hộ tại quầy.</span>
+                    </label>
+                  </div>
+                </fieldset>
+
+                <!-- ================= MỤC 2: CHỌN LỊCH KHÁM ================= -->
+                <fieldset class="form-section">
+                  <legend class="section-legend">2. Thời gian khám</legend>
+
+                  <div class="form-grid">
+                    <div class="form-group grid-full booking-date-field">
+                      <label for="modal-day">Ngày khám <span class="req">*</span></label>
+                      <div class="booking-date-layout">
+                        <BookingDatePicker
+                          v-model="form.appointmentDate"
+                          input-id="modal-day"
+                          compact-label="Ngày khám"
+                          :min="todayDateStr"
+                          :calendar-target="bookingCalendarPane"
+                          compact editable-month-year show-quick-days
+                          :disabled="modalSubmitting"
+                          required
+                        />
+                        <div ref="bookingCalendarPane" class="booking-calendar-pane"></div>
+                      </div>
+                    </div>
+                    <div class="form-group grid-full">
+                      <label for="modal-slot">Buổi khám <span class="req">*</span></label>
+                      <BookingTimeInput
+                        input-id="modal-slot"
+                        v-model="form.slot"
+                        :slots="slots"
+                        :selected-date="form.appointmentDate"
+                        :disabled="modalSubmitting || scheduleLoading"
+                      />
+                      <small v-if="scheduleLoading" class="form-hint">Đang tải cấu hình buổi khám…</small>
+                    </div>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="modal-notes">Nội dung đặt lịch / Triệu chứng ban đầu</label>
+                    <textarea
+                      id="modal-notes"
+                      v-model.trim="form.notes"
+                      rows="2"
+                      maxlength="500"
+                      placeholder="Ghi chú triệu chứng đau nhức, nhu cầu khám, nhổ răng, chỉnh nha..."
+                      :disabled="modalSubmitting"
+                    ></textarea>
+                  </div>
+                </fieldset>
+
+                <!-- Dialog footer -->
+                <div class="dialog-footer">
+                  <button
+                    type="button"
+                    class="app-btn app-btn--secondary"
+                    :disabled="modalSubmitting"
+                    @click="closeBookingModal"
+                  >
+                    Hủy bỏ
+                  </button>
+                  <button
+                    type="submit"
+                    class="app-btn app-btn--primary btn-submit-booking"
+                    :disabled="modalSubmitting || !isFormValid"
+                  >
+                    <span v-if="modalSubmitting">Đang kiểm tra & đặt lịch…</span>
+                    <span v-else>✓ Xác nhận đặt lịch</span>
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
       </div>
@@ -878,6 +861,7 @@
 </template>
 
 <script setup lang="ts">
+import DateFilterPicker from '@/components/DateFilterPicker.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import axios from 'axios';
@@ -1053,14 +1037,6 @@ async function loadDesk(page = 1) {
   }
 }
 
-function shiftDeskDate(offsetDays: number) {
-  const base = /^\d{4}-\d{2}-\d{2}$/.test(deskDate.value) ? deskDate.value : todayDateStr;
-  const [y, m, d] = base.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + offsetDays));
-  deskDate.value = dt.toISOString().slice(0, 10);
-  void loadDesk(1);
-}
-
 function setDeskToday() {
   if (deskDate.value === todayDateStr) return;
   deskDate.value = todayDateStr;
@@ -1128,6 +1104,7 @@ interface QuickQrReviewState {
 }
 
 const isBookingModalOpen = ref(false);
+const bookingCalendarPane = ref<HTMLElement | null>(null);
 const isCameraOpen = ref(false);
 const cameraScanMode = ref<'booking' | 'quickCheckIn'>('booking');
 const modalSubmitting = ref(false);
@@ -1920,6 +1897,8 @@ onBeforeUnmount(() => {
 });
 </script>
 
+<style scoped src="../assets/desk-filters.css"></style>
+
 <style scoped>
 .appointments-page {
   width: 100%;
@@ -2444,29 +2423,8 @@ onBeforeUnmount(() => {
 }
 
 /* Lịch khám đã chốt */
-.filters-card {
-  display: grid;
-  grid-template-columns: auto minmax(200px, 1fr) auto;
-  align-items: end;
-  gap: 0.85rem 1rem;
-  padding: 0.95rem 1.1rem;
+.appointment-filters {
   margin-bottom: 1.25rem;
-  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
-  border: 1px solid #dbe5ed;
-  border-radius: 12px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
-}
-
-.filter-group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.38rem;
-  min-width: 0;
-}
-
-.filter-group--search {
-  min-width: 0;
-  max-width: none;
 }
 
 .search-input-wrap {
@@ -2632,146 +2590,37 @@ onBeforeUnmount(() => {
   background: #f8fafc;
 }
 
-.filter-group label {
-  font-size: 0.78rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: #475569;
-}
-
 .date-filter-controls {
-  display: flex;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  flex-wrap: nowrap;
-  gap: 0.35rem;
+  gap: .35rem;
 }
-
-.filter-group input,
-.filter-group select {
-  box-sizing: border-box;
-  height: 40px;
-  padding: 0 0.75rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  background: #ffffff;
-  color: #0f172a;
-  font-size: 0.9rem;
-  font-weight: 500;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.date-filter-controls input[type="date"] {
-  width: 142px;
-  min-width: 132px;
-}
-
-.filter-group input:focus,
-.filter-group select:focus {
-  outline: none;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
-}
-
-.date-step-btn,
+.date-filter-controls :deep(.bdp-root) { position: static; }
+.date-filter-controls :deep(.bdp-calendar-panel) { width: min(19rem, 100%); }
 .date-today-chip {
-  box-sizing: border-box;
-  height: 40px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-height: 42px;
+  padding: 0 .65rem;
   border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  background: #ffffff;
+  border-radius: .55rem;
+  background: #fff;
   color: #334155;
-  font-size: 0.85rem;
+  font: inherit;
+  font-size: .85rem;
   font-weight: 650;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
-
-.date-step-btn {
-  width: 38px;
-  flex-shrink: 0;
-  padding: 0;
-}
-
-.date-today-chip {
-  padding: 0 0.8rem;
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.date-step-btn:hover:not(:disabled),
-.date-today-chip:hover:not(:disabled):not(.is-active) {
-  background: #eff6ff;
+.date-today-chip:hover:not(:disabled),
+.date-today-chip[aria-pressed="true"] {
   border-color: #93c5fd;
-  color: #1d4ed8;
-}
-
-.date-today-chip.is-active {
   background: #eff6ff;
-  border-color: #3b82f6;
   color: #1d4ed8;
 }
-
-.date-step-btn:disabled,
-.date-today-chip:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.filters-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  margin-left: 0;
-}
-
-.btn-filter-reset,
-.btn-filter-submit {
-  height: 40px;
-  padding: 0 0.95rem;
-  white-space: nowrap;
-}
-
-@media (max-width: 960px) {
-  .filters-card {
-    grid-template-columns: 1fr auto;
-  }
-
-  .filter-group--date {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (max-width: 768px) {
-  .filters-card {
-    grid-template-columns: 1fr;
-  }
-
-  .filter-group--date,
-  .filter-group--search,
-  .filters-actions {
-    width: 100%;
-    max-width: none;
-    margin-left: 0;
-  }
-
-  .date-filter-controls {
-    flex-wrap: wrap;
-  }
-
-  .date-filter-controls input[type="date"] {
-    width: auto;
-    flex: 1 1 150px;
-  }
-
-  .filters-actions .app-btn {
-    flex: 1 1 auto;
-  }
-}
+.date-today-chip:disabled { opacity: .55; cursor: not-allowed; }
 
 .confirmed-table-wrap {
   overflow-x: auto;
@@ -3079,6 +2928,31 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 1.15rem;
+}
+
+.booking-form-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1.15rem;
+}
+
+.booking-date-field { container: booking-date / inline-size; }
+
+.booking-date-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: .85rem;
+}
+
+.booking-calendar-pane { min-width: 0; }
+.booking-calendar-pane:not(:has(.bdp-calendar-panel)) { display: none; }
+
+@container booking-date (min-width: 34rem) {
+  .booking-date-layout:has(.bdp-calendar-panel) {
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 20rem);
+  }
 }
 
 /* Banner quét CCCD nhanh */

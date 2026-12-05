@@ -2,11 +2,12 @@
   <div
     ref="rootEl"
     class="bdp-root"
-    :class="{ 'bdp-disabled': disabled, 'bdp-open': calendarOpen }"
-    @keydown.esc.stop="calendarOpen = false"
+    :class="{ 'bdp-disabled': disabled, 'bdp-open': calendarOpen, 'bdp-compact': compact }"
+    @keydown.esc="onCalendarEscape"
   >
     <input
-      :id="inputId"
+      v-if="!compact || showQuickDays"
+      :id="compact ? undefined : inputId"
       type="date"
       :value="modelValue"
       :min="effectiveMin"
@@ -23,11 +24,14 @@
     <!-- Thẻ hiển thị ngày đã chọn & nút điều hướng nhanh -->
     <div class="bdp-header-card">
       <button
+        :id="compact ? inputId : undefined"
+        ref="triggerEl"
         type="button"
         class="bdp-display-trigger"
         :disabled="disabled"
         :aria-expanded="calendarOpen"
-        aria-label="Mở hoặc đóng lịch chọn ngày khám"
+        :aria-controls="compact ? inputId + '-calendar' : undefined"
+        :aria-label="compact ? compactLabel + ', ' + displayText : 'Mở hoặc đóng lịch chọn ngày khám'"
         @click="toggleCalendar"
       >
         <span class="bdp-cal-icon" aria-hidden="true">
@@ -40,13 +44,14 @@
         </span>
         <span class="bdp-display-text">
           <strong class="bdp-display-date">{{ displayText }}</strong>
-          <span v-if="relativeLabel" class="bdp-relative-pill" :class="relativeToneClass">
+          <span v-if="relativeLabel && !compact" class="bdp-relative-pill" :class="relativeToneClass">
             {{ relativeLabel }}
           </span>
         </span>
+        <span v-if="compact" class="bdp-caret" :class="{ open: calendarOpen }" aria-hidden="true">▾</span>
       </button>
 
-      <div class="bdp-header-controls">
+      <div v-if="!compact" class="bdp-header-controls">
         <button
           type="button"
           class="bdp-step-btn"
@@ -82,7 +87,7 @@
     </div>
 
     <!-- Dải chọn nhanh 7 ngày tới -->
-    <div class="bdp-quick-strip" role="group" aria-label="Chọn nhanh ngày khám trong 7 ngày tới">
+    <div v-if="!compact || showQuickDays" class="bdp-quick-strip" role="group" aria-label="Chọn nhanh ngày khám trong 7 ngày tới">
       <button
         v-for="item in quickDays"
         :key="item.iso"
@@ -103,70 +108,97 @@
     </div>
 
     <!-- Lưới lịch tháng Tiếng Việt -->
-    <div v-if="calendarOpen" class="bdp-calendar-panel" role="dialog" aria-label="Bảng lịch chọn ngày khám">
-      <div class="bdp-month-bar">
-        <div class="bdp-month-nav">
+    <Teleport v-if="calendarOpen" :to="calendarTarget || 'body'" :disabled="!calendarTarget">
+      <div :id="compact ? inputId + '-calendar' : undefined" ref="calendarEl" class="bdp-calendar-panel"
+        :class="{ 'bdp-calendar-panel--compact': compact, 'bdp-calendar-panel--inline': showQuickDays }"
+        role="dialog" :aria-label="compact ? 'Lịch chọn ' + compactLabel.toLocaleLowerCase('vi-VN') : 'Bảng lịch chọn ngày khám'"
+        @keydown.esc="onCalendarEscape">
+        <div class="bdp-month-bar">
+          <div class="bdp-month-nav">
+            <button
+              type="button"
+              class="bdp-nav-btn"
+              :disabled="disabled || !canPrevMonth"
+              aria-label="Tháng trước"
+              @click="shiftMonth(-1)"
+            >
+              ‹
+            </button>
+            <strong class="bdp-month-title" :aria-live="compact ? 'polite' : undefined">Tháng {{ viewMonth }} / {{ viewYear }}</strong>
+            <button
+              type="button"
+              class="bdp-nav-btn"
+              :disabled="disabled || !canNextMonth"
+              aria-label="Tháng sau"
+              @click="shiftMonth(1)"
+            >
+              ›
+            </button>
+          </div>
           <button
+            v-if="!compact"
             type="button"
-            class="bdp-nav-btn"
-            :disabled="disabled || !canPrevMonth"
-            aria-label="Tháng trước"
-            @click="shiftMonth(-1)"
+            class="bdp-today-btn"
+            :disabled="disabled || !isWithinBounds(effectiveMin)"
+            @click="jumpToMinDate"
           >
-            ‹
-          </button>
-          <strong class="bdp-month-title">Tháng {{ viewMonth }} / {{ viewYear }}</strong>
-          <button
-            type="button"
-            class="bdp-nav-btn"
-            :disabled="disabled || !canNextMonth"
-            aria-label="Tháng sau"
-            @click="shiftMonth(1)"
-          >
-            ›
+            {{ minJumpLabel }}
           </button>
         </div>
-        <button
-          type="button"
-          class="bdp-today-btn"
-          :disabled="disabled || !isWithinBounds(effectiveMin)"
-          @click="jumpToMinDate"
-        >
-          {{ minJumpLabel }}
-        </button>
-      </div>
 
-      <div class="bdp-weekdays">
-        <span v-for="wd in CALENDAR_WEEKDAYS" :key="wd" class="bdp-weekday" :class="{ sun: wd === 'CN' }">{{ wd }}</span>
-      </div>
+        <div v-if="editableMonthYear" class="bdp-month-year">
+          <div>
+            <label :for="inputId + '-month'">Tháng</label>
+            <select :id="inputId + '-month'" v-model.number="viewMonth" :disabled="disabled">
+              <option v-for="month in 12" :key="month" :value="month"
+                :disabled="month < firstViewMonth || month > lastViewMonth">Tháng {{ month }}</option>
+            </select>
+          </div>
+          <div>
+            <label :for="inputId + '-year'">Năm</label>
+            <input :id="inputId + '-year'" type="text" inputmode="numeric" maxlength="4" autocomplete="off"
+              :value="viewYear" :disabled="disabled" @change="commitViewYear" @keydown.enter.prevent="commitViewYear" />
+          </div>
+        </div>
 
-      <div class="bdp-days-grid">
-        <button
-          v-for="cell in calendarCells"
-          :key="cell.iso"
-          type="button"
-          class="bdp-day-cell"
-          :class="{
-            'is-out': !cell.inMonth,
-            'is-today': cell.isToday,
-            'is-selected': cell.isSelected,
-            'is-weekend': cell.isWeekend
-          }"
-          :disabled="disabled || cell.disabled"
-          :aria-label="formatFullVietnamese(cell.iso)"
-          :aria-pressed="cell.isSelected"
-          @click="selectFromCalendar(cell.iso)"
-        >
-          <span class="bdp-day-num">{{ cell.day }}</span>
-          <span v-if="cell.isToday && !cell.isSelected" class="bdp-today-dot" aria-hidden="true"></span>
-        </button>
+        <div class="bdp-weekdays">
+          <span v-for="wd in CALENDAR_WEEKDAYS" :key="wd" class="bdp-weekday" :class="{ sun: wd === 'CN' }">{{ wd }}</span>
+        </div>
+
+        <div class="bdp-days-grid">
+          <button
+            v-for="cell in calendarCells"
+            :key="cell.iso"
+            type="button"
+            class="bdp-day-cell"
+            :class="{
+              'is-out': !cell.inMonth,
+              'is-today': cell.isToday,
+              'is-selected': cell.isSelected,
+              'is-weekend': cell.isWeekend
+            }"
+            :disabled="disabled || cell.disabled"
+            :aria-label="formatFullVietnamese(cell.iso)"
+            :aria-pressed="cell.isSelected"
+            :aria-current="compact && cell.isToday ? 'date' : undefined"
+            @click="selectFromCalendar(cell.iso)"
+          >
+            <span class="bdp-day-num">{{ cell.day }}</span>
+            <span v-if="cell.isToday && !cell.isSelected" class="bdp-today-dot" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div v-if="compact" class="bdp-calendar-actions">
+          <button v-if="!required" type="button" class="app-btn app-btn--secondary" :disabled="!modelValue" @click="clearDate">Bỏ lọc</button>
+          <button type="button" class="app-btn app-btn--secondary" :disabled="!isWithinBounds(calendarShortcutDate)"
+            @click="selectFromCalendar(calendarShortcutDate)">{{ showQuickDays ? minJumpLabel : 'Hôm nay' }}</button>
+        </div>
       </div>
-    </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 
 const props = withDefaults(defineProps<{
   modelValue: string;
@@ -176,13 +208,22 @@ const props = withDefaults(defineProps<{
   inputId?: string;
   disabled?: boolean;
   required?: boolean;
+  compact?: boolean;
+  compactLabel?: string;
+  editableMonthYear?: boolean;
+  showQuickDays?: boolean;
+  calendarTarget?: HTMLElement | null;
 }>(), {
   min: '',
   max: '',
   today: '',
   inputId: 'booking-date-input',
   disabled: false,
-  required: false
+  required: false,
+  compact: false,
+  compactLabel: 'Ngày lập hóa đơn',
+  editableMonthYear: false,
+  showQuickDays: false
 });
 
 const emit = defineEmits<{
@@ -196,7 +237,7 @@ const WEEKDAY_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const CALENDAR_WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
 function vietnamToday(): string {
-  return new Intl.DateTimeFormat('en-CA', {
+  return new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'Asia/Ho_Chi_Minh',
     year: 'numeric',
     month: '2-digit',
@@ -207,18 +248,23 @@ function vietnamToday(): string {
 function isValidIsoDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [y, m, d] = value.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
+  const dt = new Date(value + 'T00:00:00Z');
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
 function parseIsoUtc(iso: string): Date | null {
   if (!isValidIsoDate(iso)) return null;
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d));
+  return new Date(iso + 'T00:00:00Z');
+}
+
+function utcDate(year: number, month: number, day: number): Date {
+  const date = new Date(0);
+  date.setUTCFullYear(year, month, day);
+  return date;
 }
 
 function toIsoUtc(dt: Date): string {
-  const y = dt.getUTCFullYear();
+  const y = String(dt.getUTCFullYear()).padStart(4, '0');
   const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
   const d = String(dt.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
@@ -227,7 +273,7 @@ function toIsoUtc(dt: Date): string {
 function addDays(iso: string, offset: number): string {
   const dt = parseIsoUtc(iso);
   if (!dt) return iso;
-  return toIsoUtc(new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate() + offset)));
+  return toIsoUtc(utcDate(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate() + offset));
 }
 
 function diffDays(fromIso: string, toIso: string): number | null {
@@ -250,7 +296,8 @@ const todayIso = vietnamToday();
 const effectiveMin = computed(() =>
   isValidIsoDate(props.min) ? props.min : isValidIsoDate(props.today) ? props.today : todayIso
 );
-const effectiveToday = computed(() => (isValidIsoDate(props.today) ? props.today : effectiveMin.value));
+const effectiveToday = computed(() => isValidIsoDate(props.today) ? props.today : props.compact ? todayIso : effectiveMin.value);
+const calendarShortcutDate = computed(() => props.showQuickDays ? effectiveMin.value : effectiveToday.value);
 const effectiveMax = computed(() => (isValidIsoDate(props.max) ? props.max : ''));
 
 function isWithinBounds(iso: string): boolean {
@@ -261,10 +308,32 @@ function isWithinBounds(iso: string): boolean {
 }
 
 const rootEl = ref<HTMLElement | null>(null);
+const triggerEl = ref<HTMLButtonElement | null>(null);
+const calendarEl = ref<HTMLElement | null>(null);
 const calendarOpen = ref(false);
-const initialRefDate = computed(() => (isValidIsoDate(props.modelValue) ? props.modelValue : effectiveMin.value));
+const initialRefDate = computed(() => {
+  if (isValidIsoDate(props.modelValue)) return props.modelValue;
+  return props.compact && isWithinBounds(effectiveToday.value) ? effectiveToday.value : effectiveMin.value;
+});
 const viewYear = ref(Number(initialRefDate.value.slice(0, 4)));
 const viewMonth = ref(Number(initialRefDate.value.slice(5, 7)));
+const firstViewYear = computed(() => Number(effectiveMin.value.slice(0, 4)));
+const lastViewYear = computed(() => effectiveMax.value ? Number(effectiveMax.value.slice(0, 4)) : 9999);
+const firstViewMonth = computed(() => viewYear.value === firstViewYear.value ? Number(effectiveMin.value.slice(5, 7)) : 1);
+const lastViewMonth = computed(() =>
+  effectiveMax.value && viewYear.value === lastViewYear.value ? Number(effectiveMax.value.slice(5, 7)) : 12
+);
+
+function commitViewYear(event: Event) {
+  const field = event.currentTarget as HTMLInputElement;
+  const year = Number(field.value);
+  if (/^\d{1,4}$/.test(field.value) && year >= firstViewYear.value && year <= lastViewYear.value) {
+    viewYear.value = year;
+    viewMonth.value = Math.min(Math.max(viewMonth.value, firstViewMonth.value), lastViewMonth.value);
+  }
+  field.value = String(viewYear.value);
+}
+
 
 function syncCalendarMonth(iso: string) {
   if (!isValidIsoDate(iso)) return;
@@ -280,7 +349,9 @@ watch(
 );
 
 const displayText = computed(() =>
-  isValidIsoDate(props.modelValue) ? formatFullVietnamese(props.modelValue) : 'Chọn ngày khám'
+  isValidIsoDate(props.modelValue)
+    ? (props.compact ? props.modelValue.split('-').reverse().join('/') : formatFullVietnamese(props.modelValue))
+    : (props.compact ? 'Tất cả ngày' : 'Chọn ngày khám')
 );
 
 const relativeDelta = computed(() =>
@@ -353,10 +424,8 @@ const canPrevMonth = computed(() => {
 });
 
 const canNextMonth = computed(() => {
-  if (!effectiveMax.value) return true;
   const maxDt = parseIsoUtc(effectiveMax.value);
-  if (!maxDt) return true;
-  const maxYm = maxDt.getUTCFullYear() * 12 + maxDt.getUTCMonth();
+  const maxYm = maxDt ? maxDt.getUTCFullYear() * 12 + maxDt.getUTCMonth() : lastViewYear.value * 12 + 11;
   const curYm = viewYear.value * 12 + (viewMonth.value - 1);
   return curYm < maxYm;
 });
@@ -364,15 +433,15 @@ const canNextMonth = computed(() => {
 const calendarCells = computed(() => {
   const y = viewYear.value;
   const m = viewMonth.value;
-  const firstDayUtc = new Date(Date.UTC(y, m - 1, 1));
+  const firstDayUtc = utcDate(y, m - 1, 1);
   const leadingCount = (firstDayUtc.getUTCDay() + 6) % 7;
-  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const daysInMonth = utcDate(y, m, 0).getUTCDate();
   const totalCells = leadingCount + daysInMonth > 35 ? 42 : 35;
-  const startUtc = new Date(Date.UTC(y, m - 1, 1 - leadingCount));
+  const startUtc = utcDate(y, m - 1, 1 - leadingCount);
   const refToday = effectiveToday.value;
 
   return Array.from({ length: totalCells }, (_, idx) => {
-    const dt = new Date(Date.UTC(startUtc.getUTCFullYear(), startUtc.getUTCMonth(), startUtc.getUTCDate() + idx));
+    const dt = utcDate(startUtc.getUTCFullYear(), startUtc.getUTCMonth(), startUtc.getUTCDate() + idx);
     const iso = toIsoUtc(dt);
     const dow = dt.getUTCDay();
     return {
@@ -401,9 +470,12 @@ function selectDate(iso: string) {
 }
 
 function selectFromCalendar(iso: string) {
-  if (selectDate(iso)) {
-    calendarOpen.value = false;
-  }
+  if (selectDate(iso)) closeCalendar(props.compact);
+}
+
+function clearDate() {
+  emitDate('');
+  closeCalendar(true);
 }
 
 function prevDay() {
@@ -421,7 +493,7 @@ function shiftMonth(delta: number) {
   if (props.disabled) return;
   if (delta < 0 && !canPrevMonth.value) return;
   if (delta > 0 && !canNextMonth.value) return;
-  const dt = new Date(Date.UTC(viewYear.value, viewMonth.value - 1 + delta, 1));
+  const dt = utcDate(viewYear.value, viewMonth.value - 1 + delta, 1);
   viewYear.value = dt.getUTCFullYear();
   viewMonth.value = dt.getUTCMonth() + 1;
 }
@@ -432,12 +504,47 @@ function jumpToMinDate() {
   }
 }
 
-function toggleCalendar() {
+function closeCalendar(restoreFocus = false) {
+  if (!calendarOpen.value) return;
+  calendarOpen.value = false;
+  if (restoreFocus) triggerEl.value?.focus();
+}
+
+function onCalendarEscape(event: KeyboardEvent) {
+  if (!calendarOpen.value) return;
+  event.preventDefault();
+  event.stopPropagation();
+  closeCalendar(props.compact);
+}
+
+async function toggleCalendar() {
   if (props.disabled) return;
-  if (!calendarOpen.value) {
-    syncCalendarMonth(isValidIsoDate(props.modelValue) ? props.modelValue : effectiveMin.value);
+  if (calendarOpen.value) {
+    closeCalendar();
+    return;
   }
-  calendarOpen.value = !calendarOpen.value;
+
+  syncCalendarMonth(initialRefDate.value);
+  calendarOpen.value = true;
+  if (props.compact) {
+    await nextTick();
+    if (!props.showQuickDays) fitCompactCalendar();
+    const days = calendarEl.value;
+    const day = days?.querySelector<HTMLButtonElement>('.is-selected, .is-today:not(:disabled)')
+      ?? days?.querySelector<HTMLButtonElement>('.bdp-day-cell:not(.is-out):not(:disabled)');
+    day?.focus();
+  }
+}
+
+function fitCompactCalendar() {
+  const panel = calendarEl.value;
+  if (!panel) return;
+
+  panel.style.removeProperty('--bdp-horizontal-offset');
+  const { left, right } = panel.getBoundingClientRect();
+  const edge = document.documentElement.clientWidth - 8;
+  const offset = left < 8 ? 8 - left : Math.min(0, edge - right);
+  panel.style.setProperty('--bdp-horizontal-offset', `${offset}px`);
 }
 
 function onNativeInput(event: Event) {
@@ -456,7 +563,7 @@ function onNativeFocus() {
 function handleDocumentClick(event: MouseEvent) {
   if (!calendarOpen.value || !rootEl.value) return;
   const target = event.target as Node | null;
-  if (target && !rootEl.value.contains(target)) {
+  if (target && !rootEl.value.contains(target) && !calendarEl.value?.contains(target)) {
     calendarOpen.value = false;
   }
 }
@@ -464,12 +571,14 @@ function handleDocumentClick(event: MouseEvent) {
 onMounted(() => {
   if (typeof document !== 'undefined') {
     document.addEventListener('click', handleDocumentClick);
+    if (props.compact && !props.showQuickDays) window.addEventListener('resize', fitCompactCalendar);
   }
 });
 
 onUnmounted(() => {
   if (typeof document !== 'undefined') {
     document.removeEventListener('click', handleDocumentClick);
+    if (props.compact && !props.showQuickDays) window.removeEventListener('resize', fitCompactCalendar);
   }
 });
 </script>
@@ -815,6 +924,39 @@ onUnmounted(() => {
   cursor: not-allowed;
 }
 
+.bdp-month-year {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .7fr);
+  gap: .5rem;
+  margin-bottom: .65rem;
+}
+
+.bdp-month-year label {
+  display: block;
+  margin: 0 0 .2rem;
+  color: #475569;
+  font-size: .75rem;
+  font-weight: 650;
+}
+
+.bdp-month-year select, .bdp-month-year input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: .3rem .45rem;
+  border: 1px solid #cbd5e1;
+  border-radius: .5rem;
+  background: #f8fbff;
+  color: #102e56;
+  font: inherit;
+  font-size: .85rem;
+}
+
+.bdp-month-year select:focus-visible, .bdp-month-year input:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+}
+
 .bdp-weekdays,
 .bdp-days-grid {
   display: grid;
@@ -900,6 +1042,48 @@ onUnmounted(() => {
   height: 4px;
   border-radius: 50%;
   background: #1857b6;
+}
+
+.bdp-compact .bdp-header-card {
+  padding: 0;
+  border-radius: .65rem;
+  background: #f9fbfe;
+}
+.bdp-compact .bdp-display-trigger {
+  min-height: 42px;
+  padding: .32rem .55rem;
+  gap: .5rem;
+  border-radius: inherit;
+}
+.bdp-compact .bdp-display-date { font-size: .9rem; font-variant-numeric: tabular-nums; }
+.bdp-compact .bdp-caret { margin-inline-start: auto; color: #315c83; }
+.bdp-compact .bdp-cal-icon { width: 30px; height: 30px; border-radius: .45rem; }
+.bdp-compact .bdp-cal-icon svg { width: 16px; height: 16px; }
+.bdp-calendar-panel--compact {
+  position: absolute;
+  z-index: 5;
+  inset-block-start: calc(100% + .45rem);
+  inset-inline-end: 0;
+  width: min(19rem, calc(100vw - 2rem));
+  translate: var(--bdp-horizontal-offset, 0);
+  padding: .75rem;
+}
+.bdp-calendar-panel--compact.bdp-calendar-panel--inline {
+  position: static;
+  width: min(100%, 23rem);
+}
+.bdp-calendar-panel--compact .bdp-month-nav { width: 100%; justify-content: space-between; }
+.bdp-calendar-panel--compact .bdp-month-title { min-width: 0; }
+.bdp-calendar-panel--compact .bdp-day-cell { min-height: 34px; }
+.bdp-calendar-panel--compact .bdp-day-cell.is-out:not(.is-selected):not(:hover) { color: #647a8c; }
+.bdp-calendar-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem; margin-top: .6rem; }
+.bdp-calendar-actions .app-btn:last-child { margin-inline-start: auto; }
+.bdp-calendar-actions .app-btn { min-height: 35px; padding: .3rem .65rem; font-size: .82rem; }
+
+@media (max-width: 940px) {
+  .bdp-calendar-panel--compact {
+    inset-inline: 0 auto;
+  }
 }
 
 @media (max-width: 600px) {

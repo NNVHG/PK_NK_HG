@@ -69,7 +69,7 @@
             <label for="appointment-date" class="form-label">
               <span>Ngày khám <b class="req">*</b></span>
             </label>
-            <BookingDatePicker id="appointment-date-picker" v-model="appointmentDate" input-id="appointment-date" :min="minBookingDate" :today="today" :disabled="submitting" required />
+            <BookingDatePicker id="appointment-date-picker" v-model="appointmentDate" input-id="appointment-date" compact-label="Ngày khám" compact editable-month-year show-quick-days :min="minBookingDate" :today="today" :disabled="submitting" required />
             <p v-if="isAfterHoursToday" class="after-hours-notice" role="status">
               🌙 {{ AFTER_HOURS_BOOKING_NOTICE }}
             </p>

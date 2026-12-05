@@ -70,6 +70,7 @@ const router = createRouter({
     { path: '/management/appointments/counter', redirect: (to) => ({ path: '/management/appointments', query: { ...to.query, tab: 'counter' } }) },
     { path: '/management/appointments/desk', redirect: (to) => ({ path: '/management/appointments', query: { ...to.query, tab: 'desk' } }) },
     { path: '/management/invoices', name: 'management-invoices', component: () => import('@/views/InvoicesView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST'] } },
+    { path: '/management/medicine-dispensing', name: 'management-medicine-dispensing', component: () => import('@/views/MedicineDispensingView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST'] } },
     { path: '/management/clinical/diagnosis', name: 'management-clinical-diagnosis', component: () => import('@/views/ClinicalDiagnosisView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'DENTIST'] } },
     { path: '/management/clinical/pre-exam', name: 'management-assistant-vitals', component: () => import('@/views/AssistantVitalsView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'ASSISTANT'] } },
     { path: '/management/clinical/visits/:visitId/images', name: 'management-tooth-images', component: () => import('@/views/ToothImageLookupView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'DENTIST', 'RECEPTIONIST'] } },

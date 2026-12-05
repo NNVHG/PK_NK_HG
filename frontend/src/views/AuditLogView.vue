@@ -50,11 +50,11 @@
         </div>
         <div class="filter-field">
           <label for="audit-from">Từ ngày</label>
-          <input id="audit-from" v-model="filters.fromDate" type="date" />
+          <DateFilterPicker v-model="filters.fromDate" input-id="audit-from" label="Từ ngày" />
         </div>
         <div class="filter-field">
           <label for="audit-to">Đến ngày</label>
-          <input id="audit-to" v-model="filters.toDate" type="date" />
+          <DateFilterPicker v-model="filters.toDate" input-id="audit-to" label="Đến ngày" />
         </div>
         <div class="filter-actions">
           <button class="button button-primary" type="submit" :disabled="loading">
@@ -139,6 +139,7 @@
 </template>
 
 <script setup lang="ts">
+import DateFilterPicker from '@/components/DateFilterPicker.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { apiClient } from '@/services/api';
 
@@ -395,7 +396,6 @@ h1 {
 }
 
 .list-panel {
-  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
@@ -408,6 +408,7 @@ h1 {
   padding: 0.85rem 1rem;
   background: #f8fafc;
   border-bottom: 1px solid #e2e8f0;
+  border-radius: 11px 11px 0 0;
 }
 
 .filter-field {

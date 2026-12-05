@@ -72,7 +72,7 @@
                 <div class="field-grid">
                   <div class="field field-wide">
                     <label for="guest-appointment-date" class="field-label">Ngày khám <span class="required" aria-hidden="true">*</span></label>
-                    <BookingDatePicker v-model="form.appointmentDate" input-id="guest-appointment-date" :min="minBookingDate" :today="catalog.today" :disabled="busy || !!retryBody" required @input="onDateInput" />
+                    <BookingDatePicker v-model="form.appointmentDate" input-id="guest-appointment-date" compact-label="Ngày khám" compact editable-month-year show-quick-days :min="minBookingDate" :today="catalog.today" :disabled="busy || !!retryBody" required @input="onDateInput" />
                     <p v-if="isAfterHoursToday" class="after-hours-notice" role="status">
                       🌙 {{ AFTER_HOURS_BOOKING_NOTICE }}
                     </p>

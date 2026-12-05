@@ -84,7 +84,9 @@
         <div class="form-grid">
           <div class="form-group">
             <label for="day">Ngày khám dự kiến <span class="required">*</span></label>
-            <input id="day" v-model="day" type="date" :min="today" :disabled="busy" required @change="bookingDetailsChanged" />
+            <BookingDatePicker v-model="day" input-id="day" compact-label="Ngày khám dự kiến"
+              :min="today" :disabled="busy" compact editable-month-year show-quick-days required
+              @change="bookingDetailsChanged" />
           </div>
 
           <div class="form-group">
@@ -137,6 +139,7 @@
 </template>
 
 <script setup lang="ts">
+import BookingDatePicker from '@/components/BookingDatePicker.vue';
 import { onMounted, onUnmounted, ref, watch } from 'vue';
 import axios from 'axios';
 import CounterPatientPhoneRequest from '@/components/CounterPatientPhoneRequest.vue';
@@ -269,7 +272,7 @@ onUnmounted(() => { version++; patients.value = []; selected.value = null; notes
 @media (min-width: 768px) { .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .select-with-btn { display: flex; gap: 0.5rem; align-items: center; }
 .select-with-btn select { flex: 1; }
-select, input[type="date"] { height: 44px; padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem; background: #fff; box-sizing: border-box; }
+select { height: 44px; padding: 0.5rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem; background: #fff; box-sizing: border-box; }
 textarea { border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.65rem; font-family: inherit; font-size: 0.95rem; box-sizing: border-box; }
 .hint-text { font-size: 0.8rem; color: #64748b; margin: 0.25rem 0 0; }
 

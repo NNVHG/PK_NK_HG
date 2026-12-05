@@ -6,7 +6,7 @@
           <div class="scanner-title-group">
             <span class="scanner-icon" aria-hidden="true">📷</span>
             <div>
-              <h3 id="scanner-modal-title" class="scanner-title">Quét Căn Cước Công Dân (CCCD)</h3>
+              <h3 id="scanner-modal-title" class="scanner-title">{{ parseCode ? 'Quét QR đơn thuốc' : 'Quét Căn Cước Công Dân (CCCD)' }}</h3>
               <p class="scanner-subtitle">Hỗ trợ nhận diện tự động qua Camera hoặc Máy quét mã vạch USB</p>
             </div>
           </div>
@@ -63,7 +63,7 @@
 
               <div v-if="scanSuccess" class="success-indicator">
                 <span class="success-icon">✓</span>
-                <span class="success-text">Đã nhận diện CCCD!</span>
+                <span class="success-text">{{ parseCode ? "Đã nhận diện QR!" : "Đã nhận diện CCCD!" }}</span>
               </div>
             </div>
 
@@ -113,7 +113,7 @@
 
             <!-- File upload fallback for scanned images -->
             <label class="app-btn app-btn--secondary app-btn--sm file-upload-btn">
-              <span>📁 Chọn ảnh CCCD từ máy</span>
+              <span>📁 Chọn ảnh mã QR</span>
               <input
                 type="file"
                 accept="image/*"
@@ -147,12 +147,12 @@
             <div class="usb-icon-box" aria-hidden="true">📟</div>
             <h4 class="usb-heading">Đầu Đọc Mã Vạch USB Gắn Quầy</h4>
             <p class="usb-instructions">
-              Đặt con trỏ vào ô bên dưới, sau đó hướng đầu đọc USB vào mã QR ở góc trên bên phải thẻ CCCD gắn chip và bấm cò máy quét.
+              Đặt con trỏ vào ô bên dưới rồi quét mã QR bằng đầu đọc USB.
             </p>
 
             <form class="usb-form" @submit.prevent="submitUsbCode">
               <div class="form-group">
-                <label for="usb-barcode-input" class="usb-input-label">Mã QR CCCD quét từ thiết bị USB:</label>
+                <label for="usb-barcode-input" class="usb-input-label">Mã QR từ đầu đọc USB</label>
                 <input
                   id="usb-barcode-input"
                   ref="usbModeInput"
@@ -160,17 +160,17 @@
                   type="password"
                   maxlength="1024"
                   class="usb-large-input"
-                  placeholder="Bắn tia quét hoặc dán mã CCCD vào đây..."
+                  placeholder="Quét hoặc dán mã QR"
                   autocomplete="off"
                 />
               </div>
 
               <div class="usb-actions-row">
                 <button type="submit" class="app-btn app-btn--primary app-btn--lg" :disabled="!usbCode.trim()">
-                  Giải Mã Dữ Liệu CCCD
+                  Đọc mã QR
                 </button>
                 <label class="app-btn app-btn--secondary file-upload-btn">
-                  <span>📁 Chọn ảnh CCCD từ máy</span>
+                  <span>📁 Chọn ảnh mã QR</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -191,7 +191,7 @@
 
       <footer class="scanner-footer">
         <span class="scanner-hint">
-          💡 Mẹo: Hướng camera vào mã QR góc trên bên phải thẻ CCCD, giữ thẻ cách khoảng 15-20cm để quét nét nhất.
+          Giữ mã QR trong khung camera, cách khoảng 15–20 cm.
         </span>
         <button type="button" class="app-btn app-btn--secondary" @click="handleClose">
           Đóng
@@ -209,10 +209,12 @@ import { decodeCitizenQr, type ScannedIdentity } from '@/services/qrPatientIntak
 
 const props = defineProps<{
   isOpen: boolean;
+  parseCode?: (raw: string) => string | null;
 }>();
 
 const emit = defineEmits<{
   (e: 'close'): void;
+  (e: 'decoded-code', code: string): void;
   (e: 'success', data: { raw: string; identity: ScannedIdentity }): void;
 }>();
 
@@ -480,20 +482,29 @@ function startDecodingLoop(ticket: number) {
  * Handle and parse raw QR string
  */
 async function handleDetectedCode(rawString: string) {
+  if (scanSuccess.value || !props.isOpen) return;
+  const ticket = currentTicket;
   parseError.value = '';
   try {
-    const identity = await decodeCitizenQr(rawString);
+    const code = props.parseCode?.(rawString);
+    if (props.parseCode && !code) throw Error('Invalid QR');
+    const identity = props.parseCode ? null : await decodeCitizenQr(rawString);
+    if (ticket !== currentTicket || !props.isOpen || scanSuccess.value) return;
     scanSuccess.value = true;
     playSuccessBeep();
 
     // Small delay so user sees visual green confirmation before closing
     setTimeout(() => {
+      if (ticket !== currentTicket || !props.isOpen) return;
       stopScanner();
-      emit('success', { raw: rawString, identity });
+      if (identity) emit('success', { raw: rawString, identity });
+      else if (code) emit('decoded-code', code);
       handleClose();
     }, 450);
   } catch {
-    parseError.value = 'Mã quét không đúng định dạng CCCD gắn chip (cần có số CCCD 12 số, họ tên, ngày sinh). Vui lòng quét lại.';
+    if (ticket === currentTicket) parseError.value = props.parseCode
+      ? 'Mã QR không hợp lệ. Vui lòng quét QR trên đơn thuốc.'
+      : 'Mã quét không đúng định dạng CCCD gắn chip (cần có số CCCD 12 số, họ tên, ngày sinh). Vui lòng quét lại.';
   }
 }
 

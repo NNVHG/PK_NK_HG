@@ -59,30 +59,16 @@
             </select>
           </label>
           <div class="filter-dates">
-            <label class="filter-field" for="history-from-date">
-              <span>Từ ngày lập (giờ VN)</span>
-              <input
-                id="history-from-date"
-                v-model="fromDate"
-                class="app-input"
-                type="date"
-                min="0001-01-02"
-                max="9999-12-31"
-                :disabled="busy || disabled"
-              />
-            </label>
-            <label class="filter-field" for="history-to-date">
-              <span>Đến ngày lập (gồm cả ngày)</span>
-              <input
-                id="history-to-date"
-                v-model="toDate"
-                class="app-input"
-                type="date"
-                min="0001-01-01"
-                max="9999-12-30"
-                :disabled="busy || disabled"
-              />
-            </label>
+            <div class="filter-field">
+              <label for="history-from-date">Từ ngày lập (giờ VN)</label>
+              <DateFilterPicker v-model="fromDate" input-id="history-from-date" label="Từ ngày lập (giờ VN)"
+                min="0001-01-02" max="9999-12-31" :disabled="busy || disabled" />
+            </div>
+            <div class="filter-field">
+              <label for="history-to-date">Đến ngày lập (gồm cả ngày)</label>
+              <DateFilterPicker v-model="toDate" input-id="history-to-date" label="Đến ngày lập (gồm cả ngày)"
+                min="0001-01-01" max="9999-12-30" :disabled="busy || disabled" />
+            </div>
           </div>
           <p v-if="error" class="history-error" role="alert">{{ error }}</p>
           <button type="submit" class="app-btn app-btn--primary filter-submit" :disabled="busy || disabled || !allowed">
@@ -186,6 +172,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import DateFilterPicker from '@/components/DateFilterPicker.vue';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { invoiceHistoryApi, type InvoiceHistoryQuery } from '@/services/invoiceHistory';

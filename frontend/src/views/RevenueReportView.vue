@@ -18,14 +18,16 @@
 
     <form class="panel filters-panel no-print" @submit.prevent="load">
       <div class="filters-grid">
-        <label class="filter-field">
-          <span>Từ ngày</span>
-          <input v-model="form.fromDate" type="date" required :disabled="loading || exporting" />
-        </label>
-        <label class="filter-field">
-          <span>Đến ngày</span>
-          <input v-model="form.toDate" type="date" required :disabled="loading || exporting" />
-        </label>
+        <div class="filter-field">
+          <label for="revenue-from-date">Từ ngày</label>
+          <DateFilterPicker v-model="form.fromDate" input-id="revenue-from-date" label="Từ ngày"
+            min="0002-01-01" max="9998-12-31" required :disabled="loading || exporting" />
+        </div>
+        <div class="filter-field">
+          <label for="revenue-to-date">Đến ngày</label>
+          <DateFilterPicker v-model="form.toDate" input-id="revenue-to-date" label="Đến ngày"
+            min="0002-01-01" max="9998-12-31" required :disabled="loading || exporting" />
+        </div>
         <label class="filter-field">
           <span>Nhóm thời gian</span>
           <select v-model="form.groupBy" :disabled="loading || exporting">
@@ -271,6 +273,7 @@
 </template>
 
 <script setup lang="ts">
+import DateFilterPicker from '@/components/DateFilterPicker.vue';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import RevenueTimelineChart from '@/components/RevenueTimelineChart.vue';
