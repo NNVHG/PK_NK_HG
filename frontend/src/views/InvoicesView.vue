@@ -594,25 +594,4 @@ onUnmounted(() => {
   .payment-actions { flex-direction: column; align-items: stretch; }
 }
 
-@media print {
-  :global(body.receipt-printing) .invoice-detail-dialog,
-  :global(body.receipt-printing) .detail-modal-shell,
-  :global(body.receipt-printing) .detail-modal-body {
-    position: static;
-    inset: auto;
-    width: auto;
-    max-width: none;
-    max-height: none;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    overflow: visible;
-    background: transparent;
-    box-shadow: none;
-  }
-
-  :global(body.receipt-printing) .invoice-detail-dialog::backdrop {
-    display: none;
-  }
-}
 </style>

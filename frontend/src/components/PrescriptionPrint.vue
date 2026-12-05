@@ -16,6 +16,7 @@
     <span>{{ inlinePreview ? 'Thử lại bản xem trước' : 'Xem phôi A5' }}</span>
    </button>
    <button
+    ref="printTrigger"
     type="button"
     class="mod-rx-btn mod-rx-btn-primary"
     :disabled="busy || printing || blocked || !mayRead"
@@ -36,6 +37,7 @@
  <Teleport to="body" :disabled="inlinePreview && !printing"><div
   v-if="printDoc"
   :class="inlinePreview && !printing ? 'mod-rx-print-inline' : 'mod-rx-print-root'"
+  :data-print-active="printing || undefined"
   :role="inlinePreview && !printing ? 'region' : 'dialog'"
   :aria-modal="inlinePreview && !printing ? undefined : 'true'"
   :tabindex="inlinePreview && !printing ? 0 : undefined"
@@ -66,11 +68,16 @@ import { prescriptionPrintService, MOD_RX_validPrint, type PrescriptionPrintDocu
 import { MOD_RX_lookupQr } from '@/services/prescriptionQr';
 const props = defineProps<{ visitId: number; prescriptionId: number; prescriptionVersion: number; blocked: boolean; inlinePreview?: boolean }>(), auth = useAuthStore();
 const printDoc = ref<PrescriptionPrintDocument | null>(null), qrImage = ref(''), busy = ref(false), printing = ref(false), error = ref('');
-const sheet = ref<HTMLElement | null>(null), trigger = ref<HTMLButtonElement | null>(null), closer = ref<HTMLButtonElement | null>(null);
+const sheet = ref<HTMLElement | null>(null), trigger = ref<HTMLButtonElement | null>(null), closer = ref<HTMLButtonElement | null>(null), printTrigger = ref<HTMLButtonElement | null>(null);
 let generation = 0, disposed = false;
 const identity = () => props.visitId + '/' + props.prescriptionId + '/' + props.prescriptionVersion + '/' + auth.user?.userId + '/' + auth.role;
 const mayRead = computed(() => ['ADMIN','DENTIST','RECEPTIONIST','ASSISTANT','PATIENT'].includes(auth.role));
-function clear() { printDoc.value = null; qrImage.value = ''; printing.value = false; document.body.classList.remove('mod-rx-printing'); }
+function clear() {
+ printDoc.value = null;
+ qrImage.value = '';
+ if (printing.value) document.body.classList.remove('mod-rx-printing');
+ printing.value = false;
+}
 function close() { generation++; busy.value = false; clear(); trigger.value?.focus(); }
 function alive(n: number, id: string) { return !disposed && generation === n && id === identity() && !props.blocked; }
 function date(s: string) { return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.slice(8,10) + '/' + s.slice(5,7) + '/' + s.slice(0,4) : '—'; }
@@ -89,7 +96,7 @@ async function prepare(toPrinter = false) {
   if (!alive(n,id)) return;
   if (toPrinter) {
    printing.value = true;
-   if (props.inlinePreview) await nextTick();
+   await nextTick();
    if (!alive(n,id)) return;
    document.body.classList.add('mod-rx-printing');
    window.print();
@@ -102,6 +109,7 @@ function afterPrint() {
  if (props.inlinePreview) {
   printing.value = false;
   document.body.classList.remove('mod-rx-printing');
+  void nextTick(() => printTrigger.value?.focus());
  } else { clear(); trigger.value?.focus(); }
 }
 watch(identity, () => {
@@ -123,7 +131,7 @@ onUnmounted(() => { disposed = true; generation++; clear(); window.removeEventLi
 .mod-rx-print-actions { display:flex;flex-wrap:wrap;align-items:center;gap:0.6rem; }
 .mod-rx-btn { display:inline-flex;align-items:center;justify-content:center;gap:0.45rem;min-height:40px;padding:0.55rem 1.05rem;border-radius:10px;border:1px solid transparent;font-family:inherit;font-size:0.875rem;font-weight:700;line-height:1.2;cursor:pointer;white-space:nowrap;transition:background-color 0.16s ease,border-color 0.16s ease,color 0.16s ease,box-shadow 0.16s ease,transform 0.12s ease; }
 .mod-rx-btn-icon { width:16px;height:16px;flex-shrink:0; }
-.mod-rx-btn:focus-visible { outline:none;box-shadow:0 0 0 3px rgba(2,132,199,0.28); }
+.mod-rx-btn:focus-visible { outline:2px solid #176864;outline-offset:2px; }
 .mod-rx-btn:disabled { opacity:0.55;cursor:not-allowed;transform:none;box-shadow:none; }
 .mod-rx-btn-primary { background:linear-gradient(135deg,#102e56 0%,#1857b6 100%);color:#ffffff;border-color:#1857b6;box-shadow:0 4px 12px rgba(24,87,182,0.22); }
 .mod-rx-btn-primary:hover:not(:disabled) { background:linear-gradient(135deg,#0c2445 0%,#134898 100%);border-color:#134898;box-shadow:0 6px 16px rgba(24,87,182,0.28);transform:translateY(-1px); }
@@ -136,7 +144,7 @@ onUnmounted(() => { disposed = true; generation++; clear(); window.removeEventLi
 .mod-rx-print-status { margin:0;font-size:0.82rem;font-weight:600;color:#0369a1; }
 .mod-rx-print-inline { min-width:0;max-block-size:clamp(18rem,62dvh,36rem);overscroll-behavior:contain;margin-top:0.75rem;border:1px solid #dce7f0;border-radius:8px;overflow:auto;background:#eef2f6; }
 .mod-rx-print-inline .mod-rx-print-sheet { min-height:0; padding:clamp(0.65rem,2vw,8mm); }
-@media (max-width:640px) {
+@media screen and (max-width:640px) {
  .mod-rx-print-inline .mod-rx-brand-logo { display:none; }
  .mod-rx-print-inline .mod-rx-print-sheet figure img { width:18mm;height:18mm; }
 }
@@ -162,10 +170,11 @@ onUnmounted(() => { disposed = true; generation++; clear(); window.removeEventLi
 @page mod-rx-a5 { size:A5 portrait;margin:8mm; }
 @media print {
  .mod-rx-print-root { display:none!important; }
- body.mod-rx-printing > *:not(.mod-rx-print-root) { display:none!important; }
- body.mod-rx-printing > .mod-rx-print-root { display:block!important;position:static;inset:auto;padding:0;overflow:visible;background:white; }
+ body.mod-rx-printing > :not(.mod-rx-print-root[data-print-active]) { display:none!important; }
+ body.mod-rx-printing > .mod-rx-print-root[data-print-active] { page:mod-rx-a5;display:block!important;position:static;inset:auto;padding:0;overflow:visible;background:white; }
+ body.mod-rx-printing dialog::backdrop { display:none!important; }
  body.mod-rx-printing .mod-rx-print-controls { display:none!important; }
- body.mod-rx-printing .mod-rx-print-sheet { page:mod-rx-a5;width:100%;min-height:0;max-width:none;padding:0;margin:0; }
+ body.mod-rx-printing .mod-rx-print-sheet { width:100%;min-height:0;max-width:none;padding:0;margin:0; }
  body.mod-rx-printing { margin:0;padding:0;min-width:0;background:white; }
 }
 </style>
