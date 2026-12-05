@@ -11,6 +11,8 @@
       toothStateClass
     ]"
     role="group"
+    :data-fdi-tooth="toothNumber"
+    tabindex="-1"
     :aria-label="toothAriaLabel"
   >
     <!-- Hàm trên: Số răng -> Hình giải phẫu -> 5 mặt răng -->
@@ -209,7 +211,7 @@ import {
   SURFACE_METADATA,
   getToothInfo,
   getSurfaceAtPosition,
-  isUpperArch,
+  getFdiCrownKind, isUpperArch,
   toothConditionColor
 } from '@/types/fdi';
 
@@ -324,14 +326,10 @@ const surfaceSvgSize = computed(() => Math.min(props.size, 36));
 
 const anatPaths = computed(() => {
   const num = props.toothNumber;
-  const pos = num % 10;
-  const isChild = num >= 51;
-  const isMolar = isChild ? pos >= 4 : pos >= 6;
-  const isPremolar = !isChild && (pos === 4 || pos === 5);
-  const isCanine = pos === 3;
+  const kind = getFdiCrownKind(num);
   const isUpper = isUpperArch(num);
 
-  if (isMolar) {
+  if (kind === 'molar') {
     return {
       root: isUpper
         ? 'M8,30 C6,16 8,5 12,4 C14,4 15,15 16,21 C18,12 19,3 20,3 C21,3 22,12 24,21 C25,15 26,4 28,4 C32,5 34,16 32,30 Z'
@@ -340,14 +338,14 @@ const anatPaths = computed(() => {
       groove: 'M10,43 Q20,46 30,43 M16,36 L16,51 M24,36 L24,51'
     };
   }
-  if (isPremolar) {
+  if (kind === 'premolar') {
     return {
       root: 'M12,30 C11,17 13,5 16,4 C18,4 19,12 20,19 C21,12 22,4 24,4 C27,5 29,17 28,30 Z',
       crown: 'M8,29 C5,34 5,47 9,53 C12,56 17,55 20,52 C23,55 28,56 31,53 C35,47 35,34 32,29 C26,27 14,27 8,29 Z',
       groove: 'M12,43 Q20,46 28,43 M20,37 L20,50'
     };
   }
-  if (isCanine) {
+  if (kind === 'canine') {
     return {
       root: 'M14,30 C13,12 16,2 20,2 C24,2 27,12 26,30 Z',
       crown: 'M9,29 C7,34 8,45 11,51 L20,58 L29,51 C32,45 33,34 31,29 C26,27 14,27 9,29 Z',
@@ -398,7 +396,10 @@ function onToothNumberClick() {
 </script>
 
 <style scoped>
+.fdi-tooth:focus { outline: 2px solid #1857b6; outline-offset: 2px; }
+
 .fdi-tooth {
+  scroll-margin-block: 4.75rem;
   display: inline-flex;
   flex-direction: column;
   align-items: center;

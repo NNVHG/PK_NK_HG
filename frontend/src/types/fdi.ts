@@ -230,6 +230,14 @@ export function isPrimaryTooth(toothNumber: number): boolean {
   return q >= 5 && q <= 8;
 }
 
+export function getFdiCrownKind(toothNumber: number) {
+  const position = toothNumber % 10;
+  if (position <= 2) return 'incisor';
+  if (position === 3) return 'canine';
+  if (!isPrimaryTooth(toothNumber) && position <= 5) return 'premolar';
+  return 'molar';
+}
+
 export function getToothNameVi(toothNumber: number): string {
   return TOOTH_NAMES[toothNumber] ?? `Răng FDI ${toothNumber}`;
 }

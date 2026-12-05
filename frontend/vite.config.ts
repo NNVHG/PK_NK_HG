@@ -13,6 +13,9 @@ const devProxy = {
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [vue()],
+  optimizeDeps: {
+    include: ['three', 'three/examples/jsm/controls/OrbitControls.js']
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))

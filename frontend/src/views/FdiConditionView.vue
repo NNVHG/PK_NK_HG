@@ -32,8 +32,9 @@
     <template v-if="visit">
       <SafetyAlertBanner v-if="isStaff" :patient-id="visit.patientId" />
 
-      <p v-if="!canEdit" class="readonly-notice">Chỉ Admin hoặc nha sĩ phụ trách được ghi tình trạng răng và chỉ định dịch vụ khi lần khám đang diễn ra và chưa khóa.</p>
-      <p class="guide-text">
+      <p v-if="!canEdit && isStaff" class="readonly-notice">Chỉ Admin hoặc nha sĩ phụ trách được ghi tình trạng răng và chỉ định dịch vụ khi lần khám đang diễn ra và chưa khóa.</p>
+      <p v-if="auth.role === 'PATIENT'" class="guide-text">Chọn Xem 3D để xoay mô hình hàm. Bạn có thể chọn từng răng để đối chiếu tình trạng đã ghi trên sơ đồ 2D.</p>
+      <p v-else class="guide-text">
         {{ activeTab === 'services'
           ? 'Chọn một hoặc nhiều răng trên sơ đồ để chỉ định dịch vụ, hoặc bật "Dịch vụ toàn hàm / tổng quát". Màu tình trạng răng vẫn hiển thị để đối chiếu.'
           : 'Chọn răng hoặc nhiều mặt trên cùng một chiếc răng để ghi nhận tình trạng và tra cứu lịch sử qua các lần khám.' }}

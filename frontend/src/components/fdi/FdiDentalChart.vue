@@ -23,8 +23,13 @@
       </div>
 
       <div class="header-right">
+        <button
+          type="button" class="view-mode-btn" :aria-pressed="showThreeD"
+          @click="showThreeD = !showThreeD"
+        >{{ showThreeD ? 'Về sơ đồ 2D' : 'Xem 3D' }}</button>
+
         <!-- Bộ công cụ thu phóng -->
-        <div class="zoom-controls" role="group" aria-label="Thu phóng sơ đồ">
+        <div v-if="!showThreeD" class="zoom-controls" role="group" aria-label="Thu phóng sơ đồ">
           <button
             type="button"
             class="zoom-btn"
@@ -69,8 +74,13 @@
       </div>
     </header>
 
+    <FdiJawViewer
+      v-if="showThreeD" :arches="viewerArches" :selection="modelValue" :conditions="latestBySurface"
+      :selected-tooth="selectedTooth" @compare="compareIn2d"
+    />
+
     <!-- Khu vực cuộn hiển thị sơ đồ răng -->
-    <div class="chart-viewport" ref="viewportRef">
+    <div v-show="!showThreeD" class="chart-viewport" ref="viewportRef">
       <div
         class="chart-canvas"
         :style="{ transform: `scale(${zoomLevel})`, transformOrigin: 'top center' }"
@@ -253,13 +263,15 @@
     <!-- Bảng chú thích mặt răng & Trạng thái đã chọn -->
     <footer class="chart-footer">
       <div class="surface-legend" aria-label="Chú thích mặt răng">
-        <span class="legend-title">Mặt răng (AGENTS.md §2.4):</span>
-        <span class="legend-badge"><strong>B</strong> Mặt ngoài (Buccal)</span>
-        <span class="legend-badge"><strong>L</strong> Mặt trong (Lingual)</span>
-        <span class="legend-badge"><strong>M</strong> Mặt gần (Mesial)</span>
-        <span class="legend-badge"><strong>D</strong> Mặt xa (Distal)</span>
-        <span class="legend-badge"><strong>O</strong> Mặt nhai (Occlusal)</span>
-        <span class="legend-divider">|</span>
+        <template v-if="!showThreeD">
+          <span class="legend-title">Mặt răng:</span>
+          <span class="legend-badge"><strong>B</strong> Mặt ngoài (Buccal)</span>
+          <span class="legend-badge"><strong>L</strong> Mặt trong (Lingual)</span>
+          <span class="legend-badge"><strong>M</strong> Mặt gần (Mesial)</span>
+          <span class="legend-badge"><strong>D</strong> Mặt xa (Distal)</span>
+          <span class="legend-badge"><strong>O</strong> Mặt nhai (Occlusal)</span>
+          <span class="legend-divider">|</span>
+        </template>
         <span class="legend-color normal"><span class="swatch white"></span> Khỏe mạnh / chưa ghi</span>
         <span class="legend-color selected"><span class="swatch blue"></span> Đang chọn</span>
         <span v-for="item in TOOTH_CONDITION_LEGEND" :key="item.color" class="legend-color">
@@ -278,7 +290,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue';
+import { ref, computed, defineAsyncComponent, h, nextTick, watch } from 'vue';
 import {
   type DentitionType,
   type ToothSurface,
@@ -299,6 +311,14 @@ import {
   TOOTH_CONDITION_LEGEND
 } from '@/types/fdi';
 import FdiTooth from './FdiTooth.vue';
+import type { FdiJawArch } from './fdiJawScene';
+
+const FdiJawViewer = defineAsyncComponent({
+  loader: () => import('./FdiJawViewer.vue'),
+  loadingComponent: () => h('p', { role: 'status' }, 'Đang mở mô hình 3D…'),
+  errorComponent: () => h('p', { role: 'alert' }, 'Không tải được mô hình 3D. Bạn có thể quay về sơ đồ 2D.'),
+  timeout: 15000,
+});
 
 interface Props {
   modelValue?: SelectedToothSurface[];
@@ -396,6 +416,30 @@ const childUpperRight = CHILD_UPPER_RIGHT;
 const childUpperLeft = CHILD_UPPER_LEFT;
 const childLowerRight = CHILD_LOWER_RIGHT;
 const childLowerLeft = CHILD_LOWER_LEFT;
+
+const showThreeD = ref(false);
+const viewportRef = ref<HTMLElement | null>(null);
+const viewerArches = computed<FdiJawArch[]>(() => {
+  const primary = currentDentition.value !== 'adult';
+  const permanent = currentDentition.value !== 'child';
+  const arches: FdiJawArch[] = [];
+  if (primary) arches.push({ jaw: 'upper', teeth: [...childUpperRight, ...childUpperLeft] });
+  if (permanent) {
+    arches.push({ jaw: 'upper', teeth: [...adultUpperRight, ...adultUpperLeft] });
+    arches.push({ jaw: 'lower', teeth: [...adultLowerRight, ...adultLowerLeft] });
+  }
+  if (primary) arches.push({ jaw: 'lower', teeth: [...childLowerRight, ...childLowerLeft] });
+  return arches;
+});
+
+async function compareIn2d(tooth: number | null) {
+  showThreeD.value = false;
+  if (tooth === null) return;
+  await nextTick();
+  const element = viewportRef.value?.querySelector<HTMLElement>(`[data-fdi-tooth="${tooth}"]`);
+  element?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  element?.focus({ preventScroll: true });
+}
 
 // Điều khiển thu phóng (Zoom)
 const zoomLevel = ref<number>(1);
@@ -595,6 +639,7 @@ const selectionSummaryText = computed(() => {
 .fdi-chart-container {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 18px;
   background: #ffffff;
   border: 1px solid #e2e8f0;
@@ -629,6 +674,7 @@ const selectionSummaryText = computed(() => {
 
 .dentition-selector {
   display: inline-flex;
+  flex-wrap: wrap;
   background: #f4faff;
   padding: 3px;
   border: 1px solid #d8ecfa;
@@ -672,8 +718,25 @@ const selectionSummaryText = computed(() => {
 .header-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
+
+.view-mode-btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid #85b6df;
+  border-radius: 8px;
+  background: #edf6ff;
+  color: #154a7d;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.view-mode-btn:hover { background: #dceeff; }
+.view-mode-btn[aria-pressed="true"] { background: #1857a1; color: #fff; }
+.view-mode-btn:focus-visible { outline: 2px solid #2877bf; outline-offset: 2px; }
 
 .zoom-controls {
   display: inline-flex;
