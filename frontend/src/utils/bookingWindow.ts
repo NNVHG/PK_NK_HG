@@ -44,7 +44,7 @@ export function addIsoDays(iso: string, offset: number): string {
   return `${y}-${m}-${d}`;
 }
 
-export function hasRemainingSlotsToday(slots: readonly string[], nowTime: string): boolean {
+function hasRemainingSlotsToday(slots: readonly string[], nowTime: string): boolean {
   return slots.some(slot => slot > nowTime);
 }
 
@@ -52,7 +52,7 @@ export function hasRemainingSlotsToday(slots: readonly string[], nowTime: string
  * Returns true when referenceToday equals current Vietnam date and every bookable slot has started/passed.
  * Checking referenceToday === now.date preserves unit tests that supply future mock dates (e.g. 2099-01-01).
  */
-export function isBookingDayClosed(
+function isBookingDayClosed(
   referenceToday: string,
   slots: readonly string[],
   now: VietnamNow = getVietnamNow()

@@ -22,7 +22,7 @@ export interface ProfileUpdatePayload {
   gender: string | null;
 }
 
-export const AUTH_STORAGE_KEY = 'dental_auth_tab_session_v1';
+const AUTH_STORAGE_KEY = 'dental_auth_tab_session_v1';
 export const PATIENT_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 const ACTIVITY_EVENTS = ['mousedown', 'keydown', 'touchstart', 'scroll', 'click', 'mousemove'] as const;
 const ACTIVITY_PERSIST_THROTTLE_MS = 5000;
