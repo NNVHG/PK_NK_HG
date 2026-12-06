@@ -17,7 +17,7 @@ function Stop-WithMessage([string]$Message) {
 function Get-LocalSecretGroup([string]$Name) {
     switch -Regex ($Name) {
         '^POSTGRES_PASSWORD$' { return 'Docker' }
-        '^VnpaySandbox__(Enabled|TerminalCode|HashSecret|PaymentUrl|ReturnUrl)$' { return 'Backend' }
+        '^Vnpay(Sandbox|Payment)__(Enabled|TerminalCode|HashSecret|PaymentUrl|ReturnUrl)$' { return 'Backend' }
         '^(VIETTEL_TTS_(TOKEN|VOICE|SPEED)|ViettelTts__(Token|Voice|Speed))$' { return 'Backend' }
         '^(ConnectionStrings__Default|Jwt__Secret|IdentitySecurity__(HmacKey|CurrentVersion|Keys__[1-9][0-9]*)|Seed__(AdminPhone|AdminPassword|DemoUsers|DemoPassword|PatientTestFixtures)|Payment__Webhook(SecretKey|ActorUserId)|(PasswordRecovery|PatientActivation|GuestBooking)__Sms__(Enabled|AccountSid|AuthToken|From))$' { return 'Backend' }
     }
