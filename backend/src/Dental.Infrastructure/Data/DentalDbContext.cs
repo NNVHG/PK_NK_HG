@@ -24,6 +24,7 @@ public sealed class DentalDbContext : DbContext
     public DbSet<InvoiceRefund> InvoiceRefunds => Set<InvoiceRefund>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+    public DbSet<VnpayPaymentAttempt> VnpayPaymentAttempts => Set<VnpayPaymentAttempt>();
     public DbSet<SystemConfig> SystemConfigs => Set<SystemConfig>();
     public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
     public DbSet<MedicalHistoryRecord> MedicalHistoryRecords => Set<MedicalHistoryRecord>();
@@ -61,6 +62,7 @@ public sealed class DentalDbContext : DbContext
         modelBuilder.ApplyConfiguration(new InventoryTransactionLineConfiguration());
         modelBuilder.ApplyConfiguration(new DentalDiagnosisConfiguration());
         modelBuilder.ApplyConfiguration(new PaymentTransactionConfiguration());
+        modelBuilder.ApplyConfiguration(new VnpayPaymentAttemptConfiguration());
         modelBuilder.ApplyConfiguration(new SystemConfigConfiguration());
         // Áp dụng từng configuration riêng theo entity
         modelBuilder.ApplyConfiguration(new ClinicRoomConfiguration());

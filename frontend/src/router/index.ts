@@ -69,6 +69,7 @@ const router = createRouter({
     { path: '/management/appointments/requests', redirect: '/management/queue/check-in' },
     { path: '/management/appointments/counter', redirect: (to) => ({ path: '/management/appointments', query: { ...to.query, tab: 'counter' } }) },
     { path: '/management/appointments/desk', redirect: (to) => ({ path: '/management/appointments', query: { ...to.query, tab: 'desk' } }) },
+    { path: '/management/invoices/vnpay-result', name: 'management-vnpay-result', component: () => import('@/views/VnpaySandboxResultView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST'] } },
     { path: '/management/invoices', name: 'management-invoices', component: () => import('@/views/InvoicesView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST'] } },
     { path: '/management/medicine-dispensing', name: 'management-medicine-dispensing', component: () => import('@/views/MedicineDispensingView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST'] } },
     { path: '/management/clinical/diagnosis', name: 'management-clinical-diagnosis', component: () => import('@/views/ClinicalDiagnosisView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'DENTIST'] } },

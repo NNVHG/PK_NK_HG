@@ -53,7 +53,7 @@ Hệ thống được xây dựng cho **Phòng khám Nha khoa Hoàng Gia** nhằ
 ### 1.3. Phạm vi và giới hạn của hệ thống
 - **Mô hình áp dụng:** Một phòng khám nha khoa đơn lẻ (không bao gồm mô hình chuỗi nhiều chi nhánh).
 - **Không bao gồm trong phạm vi:** Tích hợp Bảo hiểm Y tế (BHYT), chuẩn ảnh y tế DICOM hoặc phân tích ảnh bằng AI, xếp lịch trực ca nhân sự (`MOD_ROS`), nghiệp vụ cấp cứu/chen lịch ưu tiên.
-- **Thanh toán & dịch vụ bên ngoài:** Ghi nhận Tiền mặt và Chuyển khoản ngân hàng xác nhận thủ công tại quầy; tính năng gửi tin nhắn SMS OTP và đối soát Webhook ngân hàng/VietQR được thiết kế ở dạng tùy chọn cấu hình (mặc định tắt khi chạy thử nghiệm cục bộ).
+- **Thanh toán & dịch vụ bên ngoài:** Hỗ trợ Tiền mặt và VNPAY tại quầy. API xác nhận chuyển khoản ngân hàng thủ công tiếp tục hoạt động. Tính năng gửi tin nhắn SMS OTP và đối soát Webhook ngân hàng/VietQR được thiết kế ở dạng tùy chọn cấu hình (mặc định tắt khi chạy thử nghiệm cục bộ).
 
 ---
 
@@ -241,6 +241,8 @@ Chỉ dùng QR/CCCD tổng hợp dành cho demo hoặc dữ liệu do bạn tự
 | `Seed__AdminPhone`, `Seed__AdminPassword`, `Seed__DemoUsers`, `Seed__DemoPassword`, `Seed__PatientTestFixtures` | Cấu hình Admin ban đầu và bộ dữ liệu Development. Xem [mục 5](#5-cơ-sở-dữ-liệu-demo-và-tài-khoản-thử-nghiệm) để chọn bộ dữ liệu phù hợp cho CSDL thử. |
 | `PasswordRecovery__Sms__*`, `PatientActivation__Sms__*`, `GuestBooking__Sms__*` | Cấu hình SMS nếu dùng. Chỉ đặt `Enabled` thành `true` khi có thông tin gửi hợp lệ. Đặt lịch công khai theo luồng hiện hành không yêu cầu OTP. |
 | `Payment__WebhookSecretKey`, `Payment__WebhookActorUserId` | Tùy chọn khi dùng webhook ngân hàng. Có thể để trống khi xác nhận chuyển khoản thủ công. |
+| `VnpayPayment__*` | Thanh toán VNPAY chính thức cho Admin/Lễ tân trong Production. Mặc định tắt. Xem [tích hợp VNPAY và nghiên cứu trả góp qua thẻ](VNPAY_THANH_TOAN_TRA_GOP.md). |
+| `VnpaySandbox__*` | Thanh toán thử cho Admin/Lễ tân trong Development. Xem [cách thiết lập và tài liệu tham khảo VNPAY Sandbox](VNPAY_SANDBOX.md). |
 | `ViettelTts__Token`, `ViettelTts__Voice`, `ViettelTts__Speed` | Cấu hình backend cho Viettel AI Text to Speech. Giọng mặc định `hcm-diemmy`, tốc độ `0.95`. Token lưu trong `secrets.json` cục bộ hoặc hệ thống bí mật của máy chủ. `start-dev.ps1` cũng nhận các tên `VIETTEL_TTS_*` cũ trong `secrets.json`. |
 
 Mở `/queue/display` và bật âm thanh để nhận lời mời từ Nha sĩ. Backend gửi câu đọc tên công khai tới Viettel AI và trả MP3 khi lời mời còn hiệu lực. Nếu token hết hạn, hết hạn mức hoặc dịch vụ gặp lỗi, TV phát tiếng **Bing Bong** và vẫn hiện số, tên và phòng. **Nghe thử chuông** phát tại thiết bị. Quản lý dịch vụ và token trong tài khoản Viettel AI. [Trang quản lý Viettel AI Text to Speech](https://viettelai.vn/dashboard/service/tts?tab=4) · [Tài liệu API Viettel AI](https://viettelai.vn/en/tai-lieu)

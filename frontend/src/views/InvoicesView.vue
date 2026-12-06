@@ -146,7 +146,7 @@
                   :disabled="!confirmed || busy"
                   @click="openPayment"
                 >
-                  {{ invoice.remainingAmount > 0 ? 'Thu tiền' : 'Xem giao dịch và biên lai' }}
+                  {{ invoice.remainingAmount > 0 ? 'Thanh toán' : 'Xem giao dịch và biên lai' }}
                 </button>
               </div>
             </div>
@@ -178,7 +178,7 @@
                 <button
                   type="button"
                   class="app-btn app-btn--secondary"
-                  :disabled="busy || reviewRequired || !paymentPanel?.canLeave"
+                  :disabled="!canCloseDetail"
                   @click="startNewLookup"
                 >
                   Đóng &amp; tra hóa đơn khác
@@ -198,13 +198,40 @@
               </span>
               <PaymentReceiptModal :invoice-id="invoice.invoiceId" :payment-id="lastPayment.id" />
             </div>
-            <InvoiceCashPayment
-              ref="paymentPanel"
-              :invoice-id="invoice.invoiceId"
-              :remaining-amount="reviewRequired ? 0 : invoice.remainingAmount"
-              :status="reviewRequired ? 0 : invoice.status"
-              @paid="onPaid"
-            />
+            <div v-if="canCollect" class="payment-methods" role="group" aria-label="Phương thức thanh toán">
+              <button
+                v-for="method in paymentMethods"
+                :key="method.id"
+                type="button"
+                class="payment-method-button"
+                :aria-pressed="paymentMethod === method.id"
+                :aria-controls="method.id + '-payment-details'"
+                :disabled="paymentMethod !== method.id && !canChangeMethod"
+                @click="choosePaymentMethod(method.id)"
+              >
+                {{ method.label }}
+              </button>
+            </div>
+
+            <div id="cash-payment-details" v-show="!canCollect || paymentMethod === 'cash'">
+              <InvoiceCashPayment
+                ref="paymentPanel"
+                :invoice-id="invoice.invoiceId"
+                :remaining-amount="reviewRequired ? 0 : invoice.remainingAmount"
+                :status="reviewRequired ? 0 : invoice.status"
+                @paid="onPaid"
+              />
+            </div>
+            <div id="vnpay-payment-details" v-show="canCollect && paymentMethod === 'vnpay'">
+              <VnpaySandboxCheckout
+                v-if="canCollect && paymentMethod === 'vnpay'"
+                ref="vnpayPanel"
+                :key="invoice.invoiceId"
+                :invoice-id="invoice.invoiceId"
+                :amount="invoice.remainingAmount"
+                :disabled="busy || reviewRequired || !paymentPanel?.canLeave"
+              />
+            </div>
           </section>
         </div>
       </div>
@@ -218,6 +245,7 @@ import axios from 'axios';
 import { useAuthStore } from '@/stores/auth';
 import { invoiceLookupApi, type InvoiceLookupResponse } from '@/services/invoiceLookup';
 import InvoiceCashPayment from '@/components/InvoiceCashPayment.vue';
+import VnpaySandboxCheckout from '@/components/VnpaySandboxCheckout.vue';
 import PaymentReceiptModal from '@/components/PaymentReceiptModal.vue';
 import type { CashPaymentResponse } from '@/services/cashPayments';
 import InvoiceHistoryPanel from '@/components/InvoiceHistoryPanel.vue';
@@ -228,6 +256,12 @@ const code = ref('');
 const invoice = ref<InvoiceLookupResponse | null>(null);
 const confirmed = ref(false);
 const paymentOpen = ref(false);
+const paymentMethods = [
+  { id: 'cash', label: 'Tiền mặt' },
+  { id: 'vnpay', label: 'Qua VNPAY' }
+] as const;
+type PaymentMethod = typeof paymentMethods[number]['id'];
+const paymentMethod = ref<PaymentMethod | null>(null);
 const reviewRequired = ref(false);
 const busy = ref(false);
 const error = ref('');
@@ -235,6 +269,7 @@ const lookupSource = ref<'manual' | 'history'>('manual');
 const statuses = ['Nháp', 'Chờ thanh toán', 'Thanh toán một phần', 'Đã thanh toán', 'Đã hủy', 'Đã hoàn một phần', 'Đã hoàn toàn bộ'];
 const invoiceCodeInput = ref<HTMLInputElement | null>(null);
 const paymentPanel = ref<InstanceType<typeof InvoiceCashPayment> | null>(null);
+const vnpayPanel = ref<InstanceType<typeof VnpaySandboxCheckout> | null>(null);
 const paymentHeading = ref<HTMLHeadingElement | null>(null);
 const historyPanel = ref<{ refresh: () => Promise<void> } | null>(null);
 let detailDialogEl: HTMLDialogElement | null = null;
@@ -243,7 +278,14 @@ const dateTime = new Intl.DateTimeFormat('vi-VN', {
   dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh'
 });
 const eligible = computed(() => allowed.value && !!invoice.value && [1, 2, 3, 5, 6].includes(invoice.value.status));
-const canCloseDetail = computed(() => !busy.value && (!paymentOpen.value || (!reviewRequired.value && !!paymentPanel.value?.canLeave)));
+const canCollect = computed(() => !!invoice.value && invoice.value.remainingAmount > 0 &&
+  [1, 2, 5].includes(invoice.value.status));
+const canChangeMethod = computed(() => !busy.value && !reviewRequired.value && !!paymentPanel.value?.canLeave &&
+  vnpayPanel.value?.canLeave !== false);
+const canCloseDetail = computed(() => !busy.value && (!paymentOpen.value || canChangeMethod.value));
+watch(() => paymentPanel.value?.hasPending, pending => {
+  if (pending) paymentMethod.value = 'cash';
+});
 const billSection = ref('summary');
 const itemGroups = computed(() => groupInvoiceItems(invoice.value?.items ?? [])
   .filter(group => group.type !== 'Other' || group.items.length));
@@ -287,9 +329,14 @@ async function lookup(source: 'manual' | 'history' = 'manual') {
 }
 function openPayment() {
   if (!eligible.value || !confirmed.value || busy.value) return;
+  paymentMethod.value = null;
   paymentOpen.value = true;
   void nextTick(() => paymentHeading.value?.focus());
 }
+function choosePaymentMethod(method: PaymentMethod) {
+  if (paymentOpen.value && canCollect.value && canChangeMethod.value) paymentMethod.value = method;
+}
+
 function refreshHistoryIfNeeded() {
   if (!paymentRecorded) return;
   paymentRecorded = false;
@@ -319,6 +366,7 @@ function startNewLookup() {
   if (!canCloseDetail.value || !paymentOpen.value) return;
   detailDialogEl?.close();
   paymentOpen.value = false;
+  paymentMethod.value = null;
   confirmed.value = false;
   invoice.value = null;
   lastPayment.value = null;
@@ -444,6 +492,21 @@ onUnmounted(() => {
 .invoice-line-table td { white-space: nowrap; text-align: right; }
 .payment-panel .payment-heading { padding: .9rem; border-radius: .75rem; background: #eaf4fc; }
 .payment-panel .payment-heading p { margin: .3rem 0 0; }
+.payment-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+.payment-method-button {
+  min-height: 44px;
+  padding: .55rem;
+  border: 1px solid #c8d9e8;
+  border-radius: .6rem;
+  background: #fff;
+  color: #183750;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.payment-method-button:hover:not(:disabled) { border-color: #1857b6; }
+.payment-method-button[aria-pressed="true"] { border-color: #1857b6; background: #eaf4ff; color: #124583; }
+.payment-method-button:disabled { opacity: .6; cursor: not-allowed; }
 
 .invoice-detail-dialog {
   box-sizing: border-box;

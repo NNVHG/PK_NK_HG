@@ -6,6 +6,7 @@ using Dental.Application.Features.MOD_BIL.Services;
 using Dental.Application.Interfaces;
 using Dental.Domain.Entities;
 using Dental.Infrastructure.Data;
+using Dental.Infrastructure.Features.MOD_BIL;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -35,6 +36,8 @@ public sealed class CashPaymentRepository(DentalDbContext db) : ICashPaymentRepo
             }
             var invoice = await db.Invoices.Include(x => x.Visit).FirstOrDefaultAsync(x => x.Id == invoiceId, ct);
             if (invoice is null) return Result<PaymentTransaction>.Failure(Error.NotFound);
+            if (await VnpayPaymentRepository.HasUnresolvedPaymentAsync(db, invoiceId, DateTime.UtcNow, ct))
+                return Result<PaymentTransaction>.Fail(VnpayPaymentRepository.PaymentLocked);
             var validation = CashPaymentRules.Apply(invoice, request.Amount);
             if (validation.IsFailure) return Result<PaymentTransaction>.Failure(validation.Error);
             var payment = new PaymentTransaction { InvoiceId = invoiceId, Amount = request.Amount,

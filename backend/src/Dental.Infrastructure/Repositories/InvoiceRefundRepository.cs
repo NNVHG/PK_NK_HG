@@ -11,6 +11,7 @@ using Dental.Domain.Constants;
 using Dental.Domain.Entities;
 using Dental.Domain.Enums;
 using Dental.Infrastructure.Data;
+using Dental.Infrastructure.Features.MOD_BIL;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -66,6 +67,12 @@ public sealed class InvoiceRefundRepository(DentalDbContext db, VietnamClock clo
         if (medicineIds.Any(x => x is null) || await db.PrescriptionItems.AnyAsync(x => medicineIds.Contains(x.Id) && x.Prescription.DispensedAt != null, ct))
             return Result<(RefundCalculation, InvoiceRefundPreview)>.Failure(new("BIL_REFUND_DISPENSED", "Thuốc đã giao không được hoàn; phải hoàn tác giao thuốc hợp lệ trước."));
         var c = result.Value!;
+        if (await VnpayPaymentRepository.HasUnresolvedPaymentAsync(db, i.Id, clock.UtcNow, ct))
+            return Result<(RefundCalculation, InvoiceRefundPreview)>.Fail(VnpayPaymentRepository.PaymentLocked);
+        if (c.Refund > 0 && await db.PaymentTransactions.AnyAsync(payment =>
+                payment.InvoiceId == i.Id && payment.PaymentMethod == VnpayPaymentAttempt.Method, ct))
+            return Result<(RefundCalculation, InvoiceRefundPreview)>.Fail(
+                "BIL_VNPAY_REFUND", "Hóa đơn có khoản thu VNPAY cần hoàn qua quy trình đối soát VNPAY.");
         var start = DateTime.SpecifyKind(clock.Today.ToDateTime(TimeOnly.MinValue).AddHours(-7), DateTimeKind.Utc);
         var cash = await db.PaymentTransactions.Where(t => t.CashierId == actor && t.PaymentMethod == "Cash" && t.PaidAt >= start && t.PaidAt < start.AddDays(1)).SumAsync(t => t.Amount, ct);
         var receipts = await db.PaymentTransactions.Where(t => t.InvoiceId == i.Id && t.Amount > 0).Select(t => t.PaidAt).ToListAsync(ct);

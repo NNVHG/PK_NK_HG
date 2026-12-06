@@ -17,7 +17,7 @@ namespace Dental.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.0")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -2046,6 +2046,54 @@ namespace Dental.Infrastructure.Migrations
                     b.ToTable("VitalSignRecords");
                 });
 
+            modelBuilder.Entity("Dental.Domain.Entities.VnpayPaymentAttempt", b =>
+                {
+                    b.Property<Guid>("Reference")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18)
+                        .HasColumnType("numeric(18,0)");
+
+                    b.Property<int>("CashierId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("GatewayTransactionNo")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<int>("InvoiceId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TerminalCode")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.HasKey("Reference");
+
+                    b.HasIndex("CashierId");
+
+                    b.HasIndex("TerminalCode", "GatewayTransactionNo")
+                        .IsUnique();
+
+                    b.HasIndex("InvoiceId", "Status", "ExpiresAt");
+
+                    b.ToTable("VnpayPaymentAttempts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_VnpayPaymentAttempts_Amount", "\"Amount\" BETWEEN 5000 AND 9999999999");
+                        });
+                });
+
             modelBuilder.Entity("Dental.Domain.Entities.Appointment", b =>
                 {
                     b.HasOne("Dental.Domain.Entities.User", "CreatedByUser")
@@ -2550,6 +2598,23 @@ namespace Dental.Infrastructure.Migrations
                     b.Navigation("RecordedByUser");
 
                     b.Navigation("Visit");
+                });
+
+            modelBuilder.Entity("Dental.Domain.Entities.VnpayPaymentAttempt", b =>
+                {
+                    b.HasOne("Dental.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CashierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Dental.Domain.Entities.Invoice", "Invoice")
+                        .WithMany()
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Invoice");
                 });
 
             modelBuilder.Entity("Dental.Domain.Entities.InventoryTransaction", b =>

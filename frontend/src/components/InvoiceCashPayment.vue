@@ -57,6 +57,7 @@
       #{{ payment.id }} · {{ new Date(payment.paidAt).toLocaleString('vi-VN') }} · Thu ngân #{{ payment.cashierId }}
       <p v-if="payment.amount < 0">Chi hoàn {{ money(-payment.amount) }} · {{ payment.paymentMethod }}. Admin xem phiếu chi trong lịch sử hoàn / điều chỉnh.</p>
       <p v-else-if="payment.paymentMethod === 'Cash'">Tiền mặt · Đã thu {{ money(payment.amount) }} · Khách đưa {{ money(payment.amountTendered ?? 0) }} · Thối {{ money(payment.changeAmount ?? 0) }}</p>
+      <p v-else-if="payment.paymentMethod === 'VNPAY'">VNPAY · Đã thu {{ money(payment.amount) }} · Mã {{ payment.transactionReference }}</p>
       <p v-else>Chuyển khoản · Ghi vào hóa đơn {{ money(payment.amount) }} · Ngân hàng nhận {{ money(payment.bankReceivedAmount ?? 0) }} · Mã {{ payment.transactionReference }}
         <span v-if="payment.source === 'Manual'"> · Xác nhận thủ công</span>
         <strong v-if="payment.source === 'Simulation'"> · MÔ PHỎNG</strong></p>
@@ -93,7 +94,8 @@ const error = ref('');
 const history = ref<CashPaymentResponse[]>([]);
 const historyReady = ref(false);
 const canLeave = computed(() => !busy.value && !pending.value);
-defineExpose({ canLeave });
+const hasPending = computed(() => !!pending.value);
+defineExpose({ canLeave, hasPending });
 const canPay = computed(() => [1, 2, 5].includes(props.status) && props.remainingAmount > 0);
 const valid = computed(() => canPay.value && Number.isSafeInteger(Number(amount.value)) && Number(amount.value) > 0 &&
   Number(amount.value) <= props.remainingAmount && Number.isSafeInteger(Number(tendered.value)) && Number(tendered.value) >= Number(amount.value));
@@ -241,7 +243,8 @@ async function receive() {
       emit('paid', payment);
     }
   } catch (cause) {
-    if (axios.isAxiosError(cause) && [400, 403, 404].includes(cause.response?.status ?? 0)) store.clear(requestKey);
+    if (axios.isAxiosError(cause) && ([400, 403, 404].includes(cause.response?.status ?? 0) ||
+      cause.response?.data?.code === 'BIL_VNPAY_PENDING')) store.clear(requestKey);
     if (ticket === version) {
       const conflict = axios.isAxiosError(cause) && cause.response?.data?.code === 'BIL_006';
       if (conflict) confirmed.value = false;

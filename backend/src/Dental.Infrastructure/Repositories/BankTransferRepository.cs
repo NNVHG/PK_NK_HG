@@ -9,6 +9,7 @@ using Dental.Domain.Constants;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Dental.Infrastructure.Data;
+using Dental.Infrastructure.Features.MOD_BIL;
 
 namespace Dental.Infrastructure.Repositories;
 
@@ -54,6 +55,8 @@ public sealed class BankTransferRepository(DentalDbContext db) : IBankTransferRe
             if (invoice is null) return Result<PaymentTransaction>.Failure(Error.NotFound);
             if (invoice.FinalAmount - invoice.PaidAmount != request.ExpectedRemainingAmount)
                 return Result<PaymentTransaction>.Failure(ManualBankTransferService.StaleBalance);
+            if (await VnpayPaymentRepository.HasUnresolvedPaymentAsync(db, invoice.Id, DateTime.UtcNow, ct))
+                return Result<PaymentTransaction>.Fail(VnpayPaymentRepository.PaymentLocked);
             var previousPaid = invoice.PaidAmount;
             var validation = BankTransferRules.Apply(invoice, request.Amount);
             if (validation.IsFailure) return Result<PaymentTransaction>.Failure(validation.Error);

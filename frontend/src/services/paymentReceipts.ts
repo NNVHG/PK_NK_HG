@@ -5,7 +5,7 @@ export interface ReceiptPrintDto {
   cashierName: string; paidAt: string; paymentMethod: string; source: string | null;
   amount: number; amountTendered: number | null; changeAmount: number | null; note: string | null;
   finalAmount: number; paidAmount: number; remainingAmount: number; printCount: number; printNumber: number; printedAt: string | null;
-  subTotalAmount: number; discountAmount: number;
+  subTotalAmount: number; discountAmount: number; transactionReference?: string | null;
   items: { itemType?: string; name: string; quantity: number; unitPrice: number; totalAmount: number }[];
 }
 export const paymentReceiptsApi = {

@@ -6,6 +6,7 @@ using Dental.Application.Features.MOD_BIL.Services;
 using Dental.Application.Interfaces;
 using Dental.Domain.Entities;
 using Dental.Infrastructure.Data;
+using Dental.Infrastructure.Features.MOD_BIL;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -86,6 +87,8 @@ public sealed class InvoiceDiscountRepository(DentalDbContext db) : IInvoiceDisc
         {
             var invoice = await db.Invoices.Include(x => x.Items).Include(x => x.Visit).FirstOrDefaultAsync(x => x.Id == invoiceId, ct);
             if (invoice is null) return Result<InvoiceDiscountResponse>.Failure(Error.NotFound);
+            if (await VnpayPaymentRepository.HasUnresolvedPaymentAsync(db, invoiceId, DateTime.UtcNow, ct))
+                return Result<InvoiceDiscountResponse>.Fail(VnpayPaymentRepository.PaymentLocked);
             if (await db.PaymentTransactions.AnyAsync(x => x.InvoiceId == invoiceId, ct))
                 return Result<InvoiceDiscountResponse>.Failure(new Error("BIL_021", "Hóa đơn đã có khoản thu; không thể sửa giảm giá."));
 

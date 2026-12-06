@@ -7,6 +7,7 @@ using Dental.Domain.Constants;
 using Dental.Domain.Entities;
 using Dental.Domain.Enums;
 using Dental.Infrastructure.Data;
+using Dental.Infrastructure.Features.MOD_BIL;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -31,6 +32,8 @@ public sealed class VisitReopenRepository(DentalDbContext db) : IVisitReopenRepo
             var visit = await db.Visits.FirstOrDefaultAsync(x => x.VisitId == visitId, ct);
             if (visit is null) return Fail(Error.NotFound);
             var invoice = await db.Invoices.FirstOrDefaultAsync(x => x.VisitId == visitId && x.Status != InvoiceStatus.Cancelled, ct);
+            if (invoice is not null && await VnpayPaymentRepository.HasUnresolvedPaymentAsync(db, invoice.Id, DateTime.UtcNow, ct))
+                return Fail(VnpayPaymentRepository.PaymentLocked);
             var hasPreviousPayment = await db.Invoices.AnyAsync(x => x.VisitId == visitId && x.PaidAmount != 0, ct)
                 || await db.PaymentTransactions.AnyAsync(x => x.Invoice.VisitId == visitId && x.Amount > 0, ct);
             var validation = VisitReopenRules.Validate(visit, invoice, hasPreviousPayment);

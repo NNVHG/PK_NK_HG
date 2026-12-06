@@ -291,7 +291,7 @@
             <div class="payment-info">
               <span class="payment-id">Đợt #{{ payment.paymentId }}</span>
               <span class="payment-date">{{ date(payment.paidAt) }}</span>
-              <span class="method-tag">{{ payment.paymentMethod === 'Cash' ? '💵 Tiền mặt' : '🏦 Chuyển khoản' }}</span>
+              <span class="method-tag">{{ payment.paymentMethod === 'Cash' ? '💵 Tiền mặt' : payment.paymentMethod === 'VNPAY' ? 'VNPAY' : '🏦 Chuyển khoản' }}</span>
               <span v-if="payment.isSimulation" class="sim-badge">MÔ PHỎNG</span>
             </div>
             <div class="payment-amount">

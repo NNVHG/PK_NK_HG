@@ -13,4 +13,5 @@ public sealed record ReceiptPrintDto(int InvoiceId, string InvoiceCode, int Paym
 {
     public decimal SubTotalAmount { get; init; }
     public decimal DiscountAmount { get; init; }
+    public string? TransactionReference { get; init; }
 }

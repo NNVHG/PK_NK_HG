@@ -3,7 +3,7 @@ import { apiClient } from '@/services/api';
 export interface CashPaymentRequest { amount: number; amountTendered: number; requestId: string; paymentMethod: 'Cash'; }
 export interface CashPaymentResponse {
   id: number; invoiceId: number; amount: number; amountTendered: number | null; changeAmount: number | null;
-  cashierId: number; paidAt: string; requestId: string; paymentMethod: 'Cash' | 'BankTransfer';
+  cashierId: number; paidAt: string; requestId: string; paymentMethod: 'Cash' | 'BankTransfer' | 'VNPAY';
   bankReceivedAmount: number | null; transactionReference: string | null; source: string | null; note: string | null;
 }
 export const cashPaymentsApi = {
