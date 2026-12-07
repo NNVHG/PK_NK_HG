@@ -213,7 +213,7 @@ import { ref, onMounted, computed, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { patientGuardiansService, type PatientGuardianSummary } from '@/services/patientGuardians';
 import { patientsService, type PatientSummary } from '@/services/patients';
-import { isUnderFourteen } from '@/services/patientAge';
+import { isUnderFourteen } from '@/utils/patientAge';
 
 const props = defineProps<{
   patientId: number;

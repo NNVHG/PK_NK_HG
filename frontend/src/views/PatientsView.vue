@@ -251,7 +251,7 @@ import {
   type PatientSummary
 } from '@/services/patients';
 import { patientGuardiansService } from '@/services/patientGuardians';
-import { isUnderFourteen } from '@/services/patientAge';
+import { isUnderFourteen } from '@/utils/patientAge';
 import { useAuthStore } from '@/stores/auth';
 import { formatPatientGender, isDemoPatient, patientDisplayAddress, patientDisplayName, patientGenderValue } from '@/utils/patientDisplay';
 

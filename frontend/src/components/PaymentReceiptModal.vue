@@ -59,7 +59,7 @@ import { groupInvoiceItems } from '@/utils/invoiceItemGroups';
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { paymentReceiptsApi } from '@/services/paymentReceipts';
 import type { ReceiptPrintDto } from '@/services/paymentReceipts';
-import { MOD_BIL_receiptBarcode } from '@/services/receiptBarcode';
+import { MOD_BIL_receiptBarcode } from '@/utils/receiptBarcode';
 const props = defineProps<{ invoiceId: number; paymentId: number }>();
 const dialog = ref<HTMLDialogElement | null>(null); const receipt = ref<ReceiptPrintDto | null>(null);
 const printButton = ref<HTMLButtonElement | null>(null);

@@ -141,21 +141,7 @@
 <script setup lang="ts">
 import DateFilterPicker from '@/components/DateFilterPicker.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
-import { apiClient } from '@/services/api';
-
-interface AuditLog {
-  logId: number;
-  userId: number | null;
-  userName: string | null;
-  roleCode?: string | null;
-  roleName?: string | null;
-  action: string;
-  entityType: string;
-  entityId: number | null;
-  detail: string | null;
-  ipAddress: string | null;
-  createdAt: string;
-}
+import { auditLogsService, type AuditLog } from '@/services/auditLogs';
 
 const filters = reactive({ performedBy: '', roleCode: '', action: '', entityType: '', fromDate: '', toDate: '' });
 const items = ref<AuditLog[]>([]);
@@ -203,22 +189,20 @@ async function loadLogs() {
   loading.value = true;
   pageError.value = '';
   try {
-    const response = await apiClient.get('/audit-logs', {
-      params: {
-        page: page.value,
-        pageSize: pageSize.value,
-        performedBy: filters.performedBy.trim() || undefined,
-        roleCode: filters.roleCode || undefined,
-        action: filters.action || undefined,
-        entityType: filters.entityType.trim() || undefined,
-        fromDate: filters.fromDate || undefined,
-        toDate: filters.toDate || undefined
-      }
+    const data = await auditLogsService.list({
+      page: page.value,
+      pageSize: pageSize.value,
+      performedBy: filters.performedBy.trim() || undefined,
+      roleCode: filters.roleCode || undefined,
+      action: filters.action || undefined,
+      entityType: filters.entityType.trim() || undefined,
+      fromDate: filters.fromDate || undefined,
+      toDate: filters.toDate || undefined
     });
     if (currentRequest !== requestNumber) return;
-    items.value = response.data.items ?? [];
-    totalCount.value = response.data.totalCount ?? 0;
-    totalPages.value = Math.max(response.data.totalPages ?? 0, 1);
+    items.value = data.items ?? [];
+    totalCount.value = data.totalCount ?? 0;
+    totalPages.value = Math.max(data.totalPages ?? 0, 1);
     if (page.value > totalPages.value) {
       page.value = totalPages.value;
       await loadLogs();

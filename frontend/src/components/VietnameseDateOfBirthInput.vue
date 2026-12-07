@@ -69,7 +69,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { isUnderFourteen } from '@/services/patientAge';
+import { isUnderFourteen } from '@/utils/patientAge';
 
 const props = withDefaults(defineProps<{
   modelValue: string;

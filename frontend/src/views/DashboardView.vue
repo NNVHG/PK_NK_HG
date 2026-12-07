@@ -313,7 +313,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useAuthStore } from '@/stores/auth';
-import { apiClient } from '@/services/api';
+import { auditLogsService } from '@/services/auditLogs';
 import { reportsService } from '@/services/reports';
 import WeeklyRevenueChart from '@/components/WeeklyRevenueChart.vue';
 import { formatRevenue, recentRevenueDates, type RevenueChartDay } from '@/utils/revenueChart';
@@ -638,8 +638,8 @@ async function refreshAllData() {
   if (role === 'ADMIN') {
     tasks.push(
       loadRevenueReport(),
-      apiClient.get('/audit-logs', { params: { page: 1, pageSize: 6 } })
-        .then(res => { recentAuditLogs.value = Array.isArray(res.data?.items) ? res.data.items : []; })
+      auditLogsService.list({ page: 1, pageSize: 6 })
+        .then(res => { recentAuditLogs.value = Array.isArray(res?.items) ? res.items : []; })
         .catch(() => { recentAuditLogs.value = []; }),
       chairStatusService.getPage({ page: 1, pageSize: 20 }).then(res => { chairItems.value = res.items || []; }).catch(() => { chairItems.value = []; }),
       stockReceiptsService.stock('', 1)

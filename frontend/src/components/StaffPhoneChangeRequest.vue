@@ -15,7 +15,7 @@
 </template>
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue';
-import { apiClient } from '@/services/api';
+import { staffService } from '@/services/staff';
 import { useAuthStore } from '@/stores/auth';
 const props = defineProps<{ userId: number; staffName: string }>();
 defineEmits<{ close: [] }>();
@@ -45,9 +45,9 @@ async function submit() {
   if (newPhone.value.length !== 10 || !/^0[0-9]{9}$/.test(newPhone.value)) { error.value = 'SĐT mới cần đúng 10 chữ số, bắt đầu bằng 0.'; return; }
   busy.value = true;
   try {
-    const response = await apiClient.post(`/staff/${props.userId}/phone-change`, { newPhone: newPhone.value, confirmed: true });
+    const data = await staffService.requestPhoneChange(props.userId, { newPhone: newPhone.value, confirmed: true });
     if (!active) return;
-    if (!response.data?.challengeId || !response.data?.expiresAtUtc) throw new Error('Invalid response');
+    if (!data?.challengeId || !data?.expiresAtUtc) throw new Error('Invalid response');
     message.value = 'Đã gửi OTP, có hạn 5 phút. Nhân viên mở Hồ sơ cá nhân để xác nhận. Số đăng nhập chưa đổi; mật khẩu được giữ nguyên.';
     confirmed.value = false;
   } catch (e: unknown) { if (active) error.value = asApiError(e).response?.data?.message || 'Không gửi được yêu cầu. Kiểm tra lại trước khi gửi mới.'; }

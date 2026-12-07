@@ -300,7 +300,7 @@ import {
   type VitalSignRecord
 } from '@/services/patients';
 import { workspacesService } from '@/services/workspaces';
-import { isUnderFourteen } from '@/services/patientAge';
+import { isUnderFourteen } from '@/utils/patientAge';
 import { formatPatientGender, patientDisplayName } from '@/utils/patientDisplay';
 
 interface VitalFormState {

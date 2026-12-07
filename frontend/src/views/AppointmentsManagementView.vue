@@ -892,7 +892,7 @@ import {
   type ExistingPatientSnapshot
 } from '@/utils/appointmentQrMatch';
 import { useBookingSchedule } from '@/composables/useBookingSchedule';
-import { isUnderFourteen } from '@/services/patientAge';
+import { isUnderFourteen } from '@/utils/patientAge';
 import { capitalizeVietnameseName } from '@/utils/vietnameseName';
 import VietnameseDateOfBirthInput from '@/components/VietnameseDateOfBirthInput.vue';
 import BookingDatePicker from '@/components/BookingDatePicker.vue';

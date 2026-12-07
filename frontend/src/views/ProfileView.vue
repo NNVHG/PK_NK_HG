@@ -114,7 +114,7 @@ import PatientPhoneChange from '@/components/PatientPhoneChange.vue';
 import StaffPhoneChangeConfirmation from '@/components/StaffPhoneChangeConfirmation.vue';
 import { computed, onMounted, ref } from 'vue';
 import { useAuthStore } from '@/stores/auth';
-import { apiClient } from '@/services/api';
+import { authService } from '@/services/auth';
 
 const authStore = useAuthStore();
 const loadingProfile = ref(true);
@@ -238,11 +238,11 @@ async function handleChangePassword() {
 
   passwordSaving.value = true;
   try {
-    const response = await apiClient.post('/auth/change-password', {
+    const data = await authService.changePassword({
       oldPassword: oldPassword.value,
       newPassword: newPassword.value
     });
-    passwordMessage.value = response.data?.message || 'Đổi mật khẩu thành công. Các phiên đang đăng nhập giữ nguyên thời hạn cũ, không được gia hạn. Dùng mật khẩu mới cho lần đăng nhập sau.';
+    passwordMessage.value = data?.message || 'Đổi mật khẩu thành công. Các phiên đang đăng nhập giữ nguyên thời hạn cũ, không được gia hạn. Dùng mật khẩu mới cho lần đăng nhập sau.';
     oldPassword.value = '';
     newPassword.value = '';
     confirmPassword.value = '';

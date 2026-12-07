@@ -24,9 +24,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { apiClient } from '../services/api';
+import { queueService, type OvernightVisit } from '@/services/queue';
 
-interface OvernightVisit { queueEntryId: number; visitId: number; patientName: string; queueDate: string }
 const router = useRouter();
 const entries = ref<OvernightVisit[]>([]);
 const selectedId = ref<number>();
@@ -45,7 +44,7 @@ async function refresh() {
   fetching = true;
   const requestedAt = revision;
   try {
-    const { data } = await apiClient.get<OvernightVisit[]>('/queue/overnight-in-progress');
+    const data = await queueService.getOvernightInProgress();
     if (!mounted || busy.value || requestedAt !== revision) return;
     entries.value = data;
     if (!entry.value) { selectedId.value = data[0]?.queueEntryId; error.value = ''; }
@@ -63,7 +62,7 @@ async function resolve(cancel: boolean) {
   error.value = '';
   notice.value = '';
   try {
-    await apiClient.post('/queue/' + current.queueEntryId + (cancel ? '/overnight-cancel' : '/overnight-continue'));
+    await queueService.resolveOvernightVisit(current.queueEntryId, cancel);
     if (!mounted) return;
     dialog.value?.close();
     window.dispatchEvent(new Event('overnight-visit-resolved'));

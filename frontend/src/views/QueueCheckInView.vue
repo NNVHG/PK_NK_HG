@@ -808,12 +808,12 @@ import { useAuthStore } from '@/stores/auth';
 import CameraCccdScanner from '@/components/CameraCccdScanner.vue';
 import VietnameseDateOfBirthInput from '@/components/VietnameseDateOfBirthInput.vue';
 import { decodeCitizenQr, qrPatientIntakeService, type ScannedIdentity } from '@/services/qrPatientIntake';
-import { validateCheckIn, checkInProblem, type CheckInErrors } from '@/services/checkInForm';
+import { validateCheckIn, checkInProblem, type CheckInErrors } from '@/utils/checkInForm';
 import { appointmentsService, type AppointmentResponse } from '@/services/appointments';
 import { patientsService, type PatientSummary } from '@/services/patients';
 import { patientGuardiansService, type PatientGuardianSummary } from '@/services/patientGuardians';
 import { queueService, type OpenCheckInEntry, type OutstandingDebtResponse, type QueueEntryResponse } from '@/services/queue';
-import { isUnderFourteen } from '@/services/patientAge';
+import { isUnderFourteen } from '@/utils/patientAge';
 
 const GUARDIAN_RELATIONSHIP_OPTIONS = ['Bố/Mẹ', 'Cha', 'Mẹ', 'Ông/Bà', 'Người giám hộ hợp pháp', 'Khác'];
 const auth = useAuthStore();

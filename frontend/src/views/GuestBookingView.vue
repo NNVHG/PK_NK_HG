@@ -168,7 +168,7 @@ import {isAxiosError} from 'axios';
 import {useAuthStore} from '@/stores/auth';
 import {patientsService,type PatientSummary} from '@/services/patients';
 import {bookingRequestsService,type BookingCatalog,type BookingIntent,type BookingSubmission,type BookingReceipt} from '@/services/bookingRequests';
-import {isUnderFourteen} from '@/services/patientAge';
+import {isUnderFourteen} from '@/utils/patientAge';
 import {capitalizeVietnameseName} from '@/utils/vietnameseName';
 import {AFTER_HOURS_BOOKING_NOTICE,getVietnamNow,resolveBookingDateWindow} from '@/utils/bookingWindow';
 import VietnameseDateOfBirthInput from '@/components/VietnameseDateOfBirthInput.vue';

@@ -345,7 +345,7 @@ import {
   type VisitDetails
 } from '@/services/patients';
 import { useAuthStore } from '@/stores/auth';
-import { isUnderFourteen } from '@/services/patientAge';
+import { isUnderFourteen } from '@/utils/patientAge';
 import { formatPatientGender, isDemoPatient, patientDisplayAddress, patientDisplayName, patientGenderValue } from '@/utils/patientDisplay';
 import { visitsService, type PostTreatmentNote } from '@/services/visits';
 

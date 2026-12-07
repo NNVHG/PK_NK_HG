@@ -18,7 +18,7 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
-import { apiClient } from '@/services/api';
+import { authService } from '@/services/auth';
 const auth = useAuthStore(), router = useRouter();
 const pending = ref<{ challengeId: string; newPhone: string; expiresAtUtc: string } | null>(null);
 const code = ref(''), confirmed = ref(false), busy = ref(false), message = ref(''), error = ref('');
@@ -43,9 +43,9 @@ async function load() {
   if (!active || busy.value || !['ADMIN', 'DENTIST', 'ASSISTANT', 'RECEPTIONIST'].includes(auth.role)) return;
   busy.value = true; clear();
   try {
-    const response = await apiClient.get('/auth/staff-phone-change');
+    const data = await authService.getStaffPhoneChange();
     if (!active) return;
-    const item = response.data?.pending;
+    const item = data?.pending;
     if (item && (!item.challengeId || !/^0[0-9]{9}$/.test(item.newPhone) || !Number.isFinite(Date.parse(item.expiresAtUtc)))) throw new Error('Invalid response');
     pending.value = item ?? null;
     if (!item) message.value = 'Chưa có yêu cầu còn hiệu lực. Liên hệ Admin khi cần đổi số.';
@@ -59,9 +59,9 @@ async function confirm() {
   if (Date.parse(pending.value.expiresAtUtc) <= Date.now()) { clear(); error.value = 'Yêu cầu hết hạn. Nhờ Admin gửi OTP mới.'; return; }
   busy.value = true;
   try {
-    const response = await apiClient.post('/auth/staff-phone-change/confirm', { challengeId: pending.value.challengeId, code: code.value, confirmed: true });
+    const data = await authService.confirmStaffPhoneChange({ challengeId: pending.value.challengeId, code: code.value, confirmed: true });
     if (!active) return;
-    if (response.data?.completed !== true) throw new Error('Invalid response');
+    if (data?.completed !== true) throw new Error('Invalid response');
     clear();
     auth.clearSession();
     await router.replace('/login?phoneChanged=1');
