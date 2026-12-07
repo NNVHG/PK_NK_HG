@@ -4,6 +4,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useStockIssuesStore } from '@/stores/stockIssues';
 import { stockIssuesService, type StockIssue, type StockIssueTarget } from '@/services/stockIssues';
 import { stockReceiptsService, type StockItem } from '@/services/stockReceipts';
+import { formatVietnamDateTime } from '@/utils/formatters';
 
 const auth = useAuthStore(), store = useStockIssuesStore();
 const targets = ref<StockIssueTarget[]>([]), targetMore = ref(false), targetBusy = ref(false), visitFilter = ref<number | ''>(''), targetError = ref('');
@@ -133,7 +134,7 @@ async function submit() {
 }
 
 function date(value: string | null) {
-  return value ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Chưa ghi thời điểm';
+  return formatVietnamDateTime(value, 'Chưa ghi thời điểm');
 }
 
 onMounted(() => { void loadTargets(); void loadStock(); if (visitId.value > 0) void loadHistory(); });

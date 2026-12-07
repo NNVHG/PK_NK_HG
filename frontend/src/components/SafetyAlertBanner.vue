@@ -37,6 +37,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { patientsService, type PatientSafetyAlerts } from '@/services/patients';
+import { formatVietnamDateTimeShort } from '@/utils/formatters';
 
 const props = defineProps<{ patientId: number; refreshKey?: number; live?: boolean }>();
 const data = ref<PatientSafetyAlerts | null>(null);
@@ -97,13 +98,7 @@ async function loadAlerts() {
 }
 
 function formatDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'thời điểm không xác định';
-  return new Intl.DateTimeFormat('vi-VN', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-    timeZone: 'Asia/Ho_Chi_Minh'
-  }).format(date);
+  return formatVietnamDateTimeShort(value, 'thời điểm không xác định');
 }
 </script>
 

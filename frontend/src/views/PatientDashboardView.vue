@@ -142,6 +142,7 @@ import { invoicePortalApi } from '@/services/invoicePortal';
 import type { InvoiceLookupResponse } from '@/services/invoiceLookup';
 import { patientsService, type PatientSummary, type PatientTimelineItem } from '@/services/patients';
 import { useAuthStore } from '@/stores/auth';
+import { formatViDateFromIso, formatVndRounded } from '@/utils/formatters';
 
 const auth = useAuthStore();
 const patient = ref<PatientSummary | null>(null);
@@ -162,11 +163,10 @@ const lastVisitText = computed(() => {
 });
 
 function formatCurrency(value: number): string {
-  return `${new Intl.NumberFormat('vi-VN').format(Math.round(value || 0))} ₫`;
+  return formatVndRounded(value);
 }
 function formatDate(value: string): string {
-  const d = new Date(`${value.slice(0, 10)}T00:00:00`);
-  return Number.isNaN(d.getTime()) ? value : new Intl.DateTimeFormat('vi-VN').format(d);
+  return formatViDateFromIso(value, value, { preserveInvalid: true });
 }
 function formatDateTime(value: string): string {
   const d = new Date(value);

@@ -76,6 +76,7 @@ import type { CashPaymentResponse } from '@/services/cashPayments';
 import { useCashPaymentsStore } from '@/stores/cashPayments';
 import { useAuthStore } from '@/stores/auth';
 import PaymentReceiptModal from '@/components/PaymentReceiptModal.vue';
+import { formatVnd } from '@/utils/formatters';
 
 const props = defineProps<{ invoiceId: number; remainingAmount: number; status: number }>();
 const emit = defineEmits<{ paid: [payment: CashPaymentResponse] }>();
@@ -121,7 +122,7 @@ const canPay = computed(() => [1, 2, 5].includes(props.status) && props.remainin
 const valid = computed(() => canPay.value && Number.isSafeInteger(Number(amount.value)) && Number(amount.value) > 0 &&
   Number(amount.value) <= props.remainingAmount && Number.isSafeInteger(Number(tendered.value)) && Number(tendered.value) >= Number(amount.value));
 const change = computed(() => Math.max(0, Number(tendered.value) - Number(amount.value)));
-const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
+const money = formatVnd;
 let version = 0;
 function defaultAmount() {
   const due = props.remainingAmount;

@@ -52,6 +52,7 @@
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { prescriptionHandoverService, MOD_RX_validHandover, type HandoverStatus } from '@/services/prescriptionHandover';
+import { formatVietnamDateTime } from '@/utils/formatters';
 const props = defineProps<{ prescriptionId: number; visitId: number; prescriptionVersion: number; blocked: boolean; autoRefresh?: boolean }>();
 const emit = defineEmits<{ changed: [] }>(), auth = useAuthStore();
 const heading = ref<HTMLElement | null>(null);
@@ -64,7 +65,7 @@ const mayWrite = computed(() => ['ADMIN','RECEPTIONIST','ASSISTANT'].includes(au
 const identity = () => [props.prescriptionId,props.visitId,props.prescriptionVersion,auth.user?.userId,auth.role].join('/');
 const alive = (n: number, actor: string) => !disposed && n === generation && actor === identity();
 function clear() { status.value = null; proxy.value = false; receiverName.value = ''; receiverPhone.value = ''; confirmed.value = false; reason.value = ''; overrideExpired.value = false; overrideReason.value = ''; message.value = ''; error.value = ''; }
-function date(s: string) { return new Date(s).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }); }
+function date(s: string) { return formatVietnamDateTime(s); }
 async function load() {
  if (disposed || busy.value || props.blocked || !['ADMIN','RECEPTIONIST','ASSISTANT','DENTIST','PATIENT'].includes(auth.role) || [props.prescriptionId,props.visitId].some(x => !Number.isInteger(x) || x < 1)) return;
  const n = ++generation, actor = identity(); clear(); busy.value = true;

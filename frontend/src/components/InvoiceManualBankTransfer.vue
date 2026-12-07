@@ -49,6 +49,7 @@ import { extractApiErrorMessage, getApiErrorCode, getApiErrorResponse, getApiErr
 import { bankTransfersApi, type BankTransferResponse } from '@/services/bankTransfers';
 import { useManualBankTransfersStore } from '@/stores/manualBankTransfers';
 import { useAuthStore } from '@/stores/auth';
+import { formatVnd } from '@/utils/formatters';
 
 const props = defineProps<{ invoiceId: number }>();
 const emit = defineEmits<{ paid: [payment: BankTransferResponse] }>();
@@ -76,7 +77,7 @@ const payable = computed(() => !!state.value && [1, 2, 5].includes(state.value.s
 const validAmount = computed(() => Number.isSafeInteger(Number(amount.value)) && Number(amount.value) > 0);
 const validReference = computed(() => /^[A-Za-z0-9_-]{6,20}$/.test(reference.value));
 const excess = computed(() => Math.max(0, Number(amount.value) - (pending.value?.expectedRemainingAmount ?? state.value?.remainingAmount ?? 0)));
-const money = (v: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(v);
+const money = formatVnd;
 let version = 0;
 
 async function load() {

@@ -365,6 +365,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useMedicineStockStore } from '@/stores/medicineStock';
 import { medicinesService, type Medicine } from '@/services/medicines';
 import { medicineStockService, type MedicineStockDetail } from '@/services/medicineStock';
+import { formatVietnamDateTime, formatVndBigInt } from '@/utils/formatters';
 
 const auth = useAuthStore();
 const store = useMedicineStockStore();
@@ -553,12 +554,11 @@ async function retry() {
 }
 
 function money(value: string) {
-  try { return BigInt(value).toLocaleString('vi-VN') + ' ₫'; }
-  catch { return 'Giá không hợp lệ'; }
+  return formatVndBigInt(value, 'Giá không hợp lệ');
 }
 
 function date(value: string) {
-  return new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+  return formatVietnamDateTime(value);
 }
 
 watch(actorKey, () => {

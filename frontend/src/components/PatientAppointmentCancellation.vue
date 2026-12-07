@@ -80,6 +80,7 @@
 import { onUnmounted, ref } from 'vue';
 import axios from 'axios';
 import { appointmentsService, type SelfCancellationEligibility } from '@/services/appointments';
+import { formatViDateFromIso } from '@/utils/formatters';
 const props = defineProps<{ appointmentId: number; patientName: string; date: string; time: string }>();
 const emit = defineEmits<{ cancelled: [] }>();
 const dialog = ref<HTMLDialogElement | null>(null), eligibility = ref<SelfCancellationEligibility | null>(null);
@@ -113,7 +114,7 @@ async function cancel() {
   } finally { if (ticket === version) busy.value = false; }
 }
 function formatDate(value: string): string {
-  return new Intl.DateTimeFormat('vi-VN').format(new Date(`${value}T00:00:00`));
+  return formatViDateFromIso(value);
 }
 
 function formatSessionLabel(slot?: string | null): string {

@@ -278,6 +278,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import RevenueTimelineChart from '@/components/RevenueTimelineChart.vue';
 import { reportsService, type RevenueQuery, type RevenueReport } from '@/services/reports';
+import { formatVietnamDateTimeMedium, formatVnd } from '@/utils/formatters';
 
 const auth = useAuthStore();
 function vietnamToday() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
@@ -344,8 +345,8 @@ function printReport() {
   const style = document.createElement('style'); style.textContent = '@page { size: A4 landscape; margin: 12mm; }'; document.head.appendChild(style);
   try { window.print(); } finally { style.remove(); }
 }
-function money(value: number) { return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(value); }
-function dateTime(value: string) { return new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'medium' }).format(new Date(value)); }
+function money(value: number) { return formatVnd(value); }
+function dateTime(value: string) { return formatVietnamDateTimeMedium(value); }
 function groupLabel(value: string) { return ({ Day: 'Ngày', Week: 'Tuần ISO', Month: 'Tháng' } as Record<string, string>)[value] ?? value; }
 function methodLabel(value: string) { return ({ Cash: 'Tiền mặt', BankTransfer: 'Chuyển khoản', VNPAY: 'VNPAY', Card: 'Thẻ POS' } as Record<string, string>)[value] ?? value; }
 watch(actorKey, () => { generation++; report.value = null; loadedKey.value = ''; error.value = ''; loading.value = false; exporting.value = false; });

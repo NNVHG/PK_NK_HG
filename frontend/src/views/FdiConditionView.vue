@@ -272,6 +272,7 @@ import type { VisitDetails } from '@/services/patients';
 import { SURFACE_METADATA, ALL_SURFACES, type SelectedToothSurface, type DentitionType } from '@/types/fdi';
 import { useAuthStore } from '@/stores/auth';
 import { visitServicesApi, type AssignedService, type CatalogOption } from '@/services/visitServices';
+import { formatVnd } from '@/utils/formatters';
 
 const route = useRoute();
 const auth = useAuthStore();
@@ -378,7 +379,7 @@ const deleteServiceReason = ref('');
 
 const selectedTeeth = computed(() => [...new Set(selection.value.map(x => x.toothNumber))].sort((a, b) => a - b));
 const totalAssignedAmount = computed(() => serviceRows.value.reduce((sum, item) => sum + (item.totalAmount || 0), 0));
-const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
+const money = formatVnd;
 
 function getServicesApi() {
   try {

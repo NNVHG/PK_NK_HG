@@ -302,6 +302,7 @@ import {
 import { workspacesService } from '@/services/workspaces';
 import { isUnderFourteen } from '@/utils/patientAge';
 import { formatPatientGender, patientDisplayName } from '@/utils/patientDisplay';
+import { formatVietnamDateTimeShort } from '@/utils/formatters';
 
 interface VitalFormState {
   systolicBp: string;
@@ -403,13 +404,7 @@ function queryId(value: unknown): number | null {
 }
 
 function formatDateTime(value: string): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return '—';
-  return new Intl.DateTimeFormat('vi-VN', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-    timeZone: 'Asia/Ho_Chi_Minh'
-  }).format(parsed);
+  return formatVietnamDateTimeShort(value);
 }
 
 function errorMessage(error: unknown, fallback: string): string {

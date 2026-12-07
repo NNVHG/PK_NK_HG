@@ -60,14 +60,15 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { paymentReceiptsApi } from '@/services/paymentReceipts';
 import type { ReceiptPrintDto } from '@/services/paymentReceipts';
 import { MOD_BIL_receiptBarcode } from '@/utils/receiptBarcode';
+import { formatVietnamDateTime, formatVndText } from '@/utils/formatters';
 const props = defineProps<{ invoiceId: number; paymentId: number }>();
 const dialog = ref<HTMLDialogElement | null>(null); const receipt = ref<ReceiptPrintDto | null>(null);
 const printButton = ref<HTMLButtonElement | null>(null);
 const busy = ref(false); const printing = ref(false); const error = ref(''); let version = 0;
 const barcode = computed(() => receipt.value ? MOD_BIL_receiptBarcode(receipt.value.invoiceCode) : null);
 const itemGroups = computed(() => groupInvoiceItems(receipt.value?.items ?? []).filter(group => group.items.length));
-const money = (value: number | null) => value === null ? '—' : new Intl.NumberFormat('vi-VN').format(value) + ' VND';
-const date = (value: string | null) => value ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Sẽ ghi nhận khi yêu cầu in';
+const money = (value: number | null) => formatVndText(value);
+const date = (value: string | null) => formatVietnamDateTime(value, 'Sẽ ghi nhận khi yêu cầu in');
 function finishPrint() {
   if (!printing.value) return;
   printing.value = false;

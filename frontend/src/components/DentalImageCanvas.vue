@@ -29,7 +29,7 @@
     <dl class="meta-grid">
       <div><dt>Phân loại</dt><dd>{{ image.category }}</dd></div>
       <div><dt>Răng FDI</dt><dd>{{ image.toothNumber ?? 'Không gắn răng' }}</dd></div>
-      <div><dt>Ngày tải</dt><dd>{{ new Date(image.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) }}</dd></div>
+      <div><dt>Ngày tải</dt><dd>{{ formatVietnamDateTime(image.createdAt) }}</dd></div>
       <div><dt>Người tải</dt><dd>{{ image.uploadedByFullName || 'Nhân viên' }}</dd></div>
       <div class="meta-notes"><dt>Ghi chú</dt><dd class="notes">{{ image.notes || 'Chưa có ghi chú ảnh.' }}</dd></div>
     </dl>
@@ -39,6 +39,7 @@
 import { onMounted, ref, watch } from 'vue';
 import type { DentalImage } from '@/services/dentalImages';
 import { useDentalImageBlob } from '@/composables/useDentalImageBlob';
+import { formatVietnamDateTime } from '@/utils/formatters';
 const props = defineProps<{ image: DentalImage; label: string }>();
 const { src, loading, error, load, release } = useDentalImageBlob(() => props.image.id);
 const zoom = ref(100), angle = ref(0), x = ref(0), y = ref(0);

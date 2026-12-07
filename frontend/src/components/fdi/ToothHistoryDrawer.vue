@@ -108,6 +108,7 @@ import axios from 'axios';
 import { toothHistoryApi, type ToothHistoryItem } from '@/services/toothHistory';
 import { FDI_CONDITIONS } from '@/services/fdi';
 import { formatSurfaceCodes, toothConditionColor } from '@/types/fdi';
+import { formatVnd } from '@/utils/formatters';
 
 const props = defineProps<{ patientId: number }>();
 const drawerRef = ref<HTMLElement | null>(null);
@@ -121,8 +122,7 @@ const page = ref(1);
 const totalPages = ref(0);
 let version = 0;
 
-const money = (value: number) =>
-  new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
+const money = formatVnd;
 
 const conditionLabel = (code: string) =>
   FDI_CONDITIONS[code as keyof typeof FDI_CONDITIONS] || code;

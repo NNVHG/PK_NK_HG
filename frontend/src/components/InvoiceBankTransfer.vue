@@ -69,6 +69,7 @@ import { useAuthStore } from '@/stores/auth';
 import { MOD_BIL_bankQrDisplay } from '@/utils/bankQrDisplay';
 import { MOD_BIL_createQrSession, MOD_BIL_formatQrCountdown } from '@/utils/bankQrSession';
 import demoQrImage from '@/assets/images/vietqr-demo-fallback.svg';
+import { formatVnd } from '@/utils/formatters';
 const props = defineProps<{ invoiceId: number }>();
 const emit = defineEmits<{ paid: [payment: BankTransferResponse | null] }>();
 const auth = useAuthStore(); const store = useBankTransfersStore();
@@ -97,7 +98,7 @@ const qrSession = MOD_BIL_createQrSession(seconds => { remainingSeconds.value = 
 const qrDisplay = computed(() => MOD_BIL_bankQrDisplay(info.value?.qrUrl ?? null, qrFailed.value, info.value?.simulationEnabled ?? false));
 function handleQrImageError() { qrFailed.value = true; }
 const valid = computed(() => Number.isSafeInteger(Number(amount.value)) && Number(amount.value) > 0);
-const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
+const money = formatVnd;
 let version = 0; let timer: ReturnType<typeof setInterval> | undefined; let polling = false;
 let checkCurrent: (() => Promise<void>) | undefined;
 async function checkNow() { if (!qrSession.isActive()) return; if (watching.value && checkCurrent) await checkCurrent(); else await startWatching(); }

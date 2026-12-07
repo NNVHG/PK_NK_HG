@@ -301,6 +301,7 @@ import type { CashPaymentResponse } from '@/services/cashPayments';
 import { useInvoiceDraftStore } from '@/stores/invoiceDraft';
 import { useAuthStore } from '@/stores/auth';
 import type { VisitDetails } from '@/services/patients';
+import { formatVnd } from '@/utils/formatters';
 
 const route = useRoute();
 const auth = useAuthStore();
@@ -405,7 +406,7 @@ function visitStatusClass(status: string): string {
 }
 const canComplete = computed(() => ['InProgress', 'Correcting'].includes(visit.value?.status ?? '') && !visit.value?.isLocked && !correctionDirty.value && !correctionNeedsReview.value &&
   (auth.role === 'ADMIN' || auth.role === 'DENTIST' && visit.value?.dentistId === auth.user?.userId));
-const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
+const money = formatVnd;
 let version = 0;
 function message(cause: unknown) {
   return axios.isAxiosError(cause) ? cause.response?.data?.message || 'Không thể tải hoặc tạo hóa đơn nháp.' : 'Không thể xử lý yêu cầu.';

@@ -254,6 +254,7 @@ import { patientGuardiansService } from '@/services/patientGuardians';
 import { isUnderFourteen } from '@/utils/patientAge';
 import { useAuthStore } from '@/stores/auth';
 import { formatPatientGender, isDemoPatient, patientDisplayAddress, patientDisplayName, patientGenderValue } from '@/utils/patientDisplay';
+import { formatIsoDateDdMmYyyy } from '@/utils/formatters';
 
 interface PatientForm {
   fullName: string;
@@ -647,8 +648,7 @@ function finishSave(message: string) {
 }
 
 function formatDate(value: string): string {
-  const [year, month, day] = value.slice(0, 10).split('-');
-  return year && month && day ? `${day}/${month}/${year}` : 'Chưa cập nhật';
+  return formatIsoDateDdMmYyyy(value, 'Chưa cập nhật');
 }
 
 </script>

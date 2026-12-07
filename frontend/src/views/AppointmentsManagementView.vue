@@ -899,6 +899,7 @@ import BookingDatePicker from '@/components/BookingDatePicker.vue';
 import BookingTimeInput from '@/components/BookingTimeInput.vue';
 import AppointmentRescheduling from '@/components/AppointmentRescheduling.vue';
 import CameraCccdScanner from '@/components/CameraCccdScanner.vue';
+import { formatIsoDateDdMmYyyy, formatVnd } from '@/utils/formatters';
 
 // ============================================================================
 // STATE CHUNG
@@ -944,10 +945,7 @@ function vietnamDateTime(): { date: string; time: string } {
 }
 
 function formatDate(iso: string): string {
-  if (!iso) return '—';
-  const parts = iso.slice(0, 10).split('-');
-  if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
-  return iso;
+  return formatIsoDateDdMmYyyy(iso, '—', { preserveUnparsed: true });
 }
 
 function formatSessionLabel(slot?: string | null): string {
@@ -991,7 +989,7 @@ function formatStatus(st: string): string {
 }
 
 function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(amount);
+  return formatVnd(amount);
 }
 
 // ============================================================================

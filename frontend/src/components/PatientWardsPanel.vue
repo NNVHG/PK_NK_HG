@@ -54,14 +54,12 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { patientGuardiansService, type WardSummary } from '@/services/patientGuardians';
+import { formatIsoDateDdMmYyyy } from '@/utils/formatters';
 
 const wards = ref<WardSummary[]>([]);
 
 function formatDate(dateStr?: string) {
-  if (!dateStr) return 'Chưa cập nhật';
-  const parts = dateStr.split('-');
-  if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
-  return dateStr;
+  return formatIsoDateDdMmYyyy(dateStr, 'Chưa cập nhật', { preserveUnparsed: true });
 }
 
 function formatGender(gender?: string | null) {

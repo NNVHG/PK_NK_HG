@@ -249,6 +249,7 @@ import VnpaySandboxCheckout from '@/components/VnpaySandboxCheckout.vue';
 import PaymentReceiptModal from '@/components/PaymentReceiptModal.vue';
 import type { CashPaymentResponse } from '@/services/cashPayments';
 import InvoiceHistoryPanel from '@/components/InvoiceHistoryPanel.vue';
+import { formatVnd } from '@/utils/formatters';
 const lastPayment = ref<CashPaymentResponse | null>(null);
 const auth = useAuthStore();
 const allowed = computed(() => ['ADMIN', 'RECEPTIONIST'].includes(auth.role));
@@ -291,7 +292,7 @@ const itemGroups = computed(() => groupInvoiceItems(invoice.value?.items ?? [])
   .filter(group => group.type !== 'Other' || group.items.length));
 const visibleGroups = computed(() => itemGroups.value.filter(group => group.type === billSection.value));
 watch(() => invoice.value?.invoiceId, () => { billSection.value = 'summary'; });
-const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
+const money = formatVnd;
 let version = 0;
 function statusBadgeClass(value: number) {
   if (value === 3) return 'app-badge--success';

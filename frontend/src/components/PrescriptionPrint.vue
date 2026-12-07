@@ -66,6 +66,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { prescriptionPrintService, MOD_RX_validPrint, type PrescriptionPrintDocument } from '@/services/prescriptionPrint';
 import { MOD_RX_lookupQr } from '@/services/prescriptionQr';
+import { formatIsoDateDdMmYyyy } from '@/utils/formatters';
 const props = defineProps<{ visitId: number; prescriptionId: number; prescriptionVersion: number; blocked: boolean; inlinePreview?: boolean }>(), auth = useAuthStore();
 const printDoc = ref<PrescriptionPrintDocument | null>(null), qrImage = ref(''), busy = ref(false), printing = ref(false), error = ref('');
 const sheet = ref<HTMLElement | null>(null), trigger = ref<HTMLButtonElement | null>(null), closer = ref<HTMLButtonElement | null>(null), printTrigger = ref<HTMLButtonElement | null>(null);
@@ -80,7 +81,7 @@ function clear() {
 }
 function close() { generation++; busy.value = false; clear(); trigger.value?.focus(); }
 function alive(n: number, id: string) { return !disposed && generation === n && id === identity() && !props.blocked; }
-function date(s: string) { return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.slice(8,10) + '/' + s.slice(5,7) + '/' + s.slice(0,4) : '—'; }
+function date(s: string) { return formatIsoDateDdMmYyyy(s, '—', { strictDateOnly: true }); }
 function gender(s: string | null) { return s === 'Male' ? 'Nam' : s === 'Female' ? 'Nữ' : s === 'Other' ? 'Khác' : 'Chưa ghi nhận'; }
 async function prepare(toPrinter = false) {
  if (disposed || busy.value || printing.value || props.blocked || !mayRead.value || [props.visitId,props.prescriptionId,props.prescriptionVersion].some(n => !Number.isInteger(n) || n < 1 || n > 2147483647)) return;

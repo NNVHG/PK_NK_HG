@@ -143,6 +143,7 @@ import DateFilterPicker from '@/components/DateFilterPicker.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { auditLogsService, type AuditLog } from '@/services/auditLogs';
 import { extractApiErrorMessage } from '@/utils/apiError';
+import { formatVietnamDateTimeShort } from '@/utils/formatters';
 
 const filters = reactive({ performedBy: '', roleCode: '', action: '', entityType: '', fromDate: '', toDate: '' });
 const items = ref<AuditLog[]>([]);
@@ -218,13 +219,7 @@ function changePage(nextPage: number) {
 }
 
 function formatDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('vi-VN', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-    timeZone: 'Asia/Ho_Chi_Minh'
-  }).format(date);
+  return formatVietnamDateTimeShort(value);
 }
 
 function roleLabel(log: AuditLog): string {

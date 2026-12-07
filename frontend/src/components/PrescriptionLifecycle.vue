@@ -40,6 +40,7 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { prescriptionsService, type Prescription } from '@/services/prescriptions';
 import type { PagedResult } from '@/services/patients';
+import { formatVietnamDateTime } from '@/utils/formatters';
 const props = defineProps<{ visitId: number; prescription: Prescription | null; canCancel: boolean; blocked: boolean; cancelTarget?: HTMLElement | null }>();
 const emit = defineEmits<{ changed: [] }>(), auth = useAuthStore();
 const history = ref<PagedResult<Prescription> | null>(null), busy = ref(false), error = ref(''), message = ref(''), confirmed = ref(false), needsReview = ref(false);
@@ -51,7 +52,7 @@ const colleagueOrder = computed(() => !!props.prescription && props.prescription
 const mayCancel = computed(() => { const order = props.prescription; return !!order && mayRead.value && props.canCancel && auth.role === 'DENTIST' && order.isCancelled === false && !order.dispensedAt; });
 function clear() { history.value = null; confirmed.value = false; reason.value = ''; error.value = ''; message.value = ''; }
 function alive(ticket: number, actor: string) { return !disposed && generation === ticket && identity() === actor; }
-function date(value: string | null) { if (!value) return '—'; const d = new Date(value); return Number.isFinite(d.getTime()) ? d.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—'; }
+function date(value: string | null) { return formatVietnamDateTime(value); }
 async function loadHistory(page = 1) {
  if (disposed || busy.value || props.blocked || !mayRead.value || !Number.isInteger(page) || page < 1 || page > 1000000) return;
  const ticket = ++generation, actor = identity(); history.value = null; error.value = ''; busy.value = true;

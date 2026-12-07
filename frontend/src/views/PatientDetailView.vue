@@ -348,6 +348,7 @@ import { useAuthStore } from '@/stores/auth';
 import { isUnderFourteen } from '@/utils/patientAge';
 import { formatPatientGender, isDemoPatient, patientDisplayAddress, patientDisplayName, patientGenderValue } from '@/utils/patientDisplay';
 import { visitsService, type PostTreatmentNote } from '@/services/visits';
+import { formatIsoDateDdMmYyyy } from '@/utils/formatters';
 
 type TabId = 'info' | 'timeline' | 'history' | 'vitals' | 'prescriptions' | 'images';
 interface EditForm { fullName: string; dateOfBirth: string; gender: string; phone: string; email: string; address: string }
@@ -942,8 +943,7 @@ function calculateAge(dateOfBirth: string): number | string {
 }
 
 function formatDate(value: string): string {
-  const [year, month, day] = value.slice(0, 10).split('-');
-  return year && month && day ? `${day}/${month}/${year}` : '—';
+  return formatIsoDateDdMmYyyy(value, '—');
 }
 
 function formatDateTime(value: string): string {
