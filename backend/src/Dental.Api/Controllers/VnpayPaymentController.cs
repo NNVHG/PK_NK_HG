@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Dental.Api.Extensions;
 using Dental.Api.Features.MOD_BIL;
+using Dental.Application.Common;
 using Dental.Application.Features.MOD_BIL.Services;
 using Dental.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -26,14 +28,16 @@ public sealed class VnpayPaymentController(
         if (!Available) return NotFound();
         if (user.UserId is not int actor || user.RoleCode is not { } role) return Unauthorized();
         var result = await service.StartAsync(invoiceId, actor, role, HttpContext.Connection.RemoteIpAddress, ct);
-        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.Code switch
-        {
-            "GEN_001" => 404,
-            "GEN_002" => 403,
-            "GEN_003" => 400,
-            _ => 409
-        }, new { code = result.Error.Code, message = result.Error.Message });
+        return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
     }
+
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "GEN_003" => StatusCodes.Status400BadRequest,
+        _ => StatusCodes.Status409Conflict,
+    });
 
     [HttpGet("return")]
     public async Task<IActionResult> ReadReturn(CancellationToken ct)
