@@ -593,6 +593,20 @@ async function loadRevenueReport() {
   }
 }
 
+const DESK_PAGE_SIZE = 100;
+const DESK_MAX_PAGES = 20;
+
+async function loadAllDeskAppointments(date: string): Promise<AppointmentResponse[]> {
+  const items: AppointmentResponse[] = [];
+  for (let page = 1; page <= DESK_MAX_PAGES; page++) {
+    const res = await appointmentsService.getForDesk(date, page, undefined, DESK_PAGE_SIZE);
+    const batch = Array.isArray(res?.items) ? res.items : [];
+    items.push(...batch);
+    if (!res?.hasNextPage || batch.length === 0) break;
+  }
+  return items;
+}
+
 async function refreshAllData() {
   if (!isStaff.value) return;
   loadingData.value = true;
@@ -616,7 +630,7 @@ async function refreshAllData() {
     );
   } else if (role === 'RECEPTIONIST') {
     tasks.push(
-      appointmentsService.getForDesk(todayStr, 1).then(res => { deskAppointments.value = res.items || []; }).catch(() => { deskAppointments.value = []; })
+      loadAllDeskAppointments(todayStr).then(items => { deskAppointments.value = items; }).catch(() => { deskAppointments.value = []; })
     );
   } else if (role === 'DENTIST') {
     if (authStore.user?.userId) {
