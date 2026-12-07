@@ -3,9 +3,9 @@ using Dental.Application.Common;
 using Dental.Application.Features.Staff.DTOs;
 using Dental.Application.Features.Staff.Services;
 using Dental.Application.Features.Staff.Validators;
+using Dental.Api.Extensions;
 using Dental.Application.Interfaces;
 using FluentValidation;
-using FluentValidation.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -43,7 +43,7 @@ public sealed class StaffController : ControllerBase
     {
         var validation = await _queryValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         var result = await _staffService.GetStaffAsync(request, ct);
         return Ok(result.Value);
@@ -59,7 +59,7 @@ public sealed class StaffController : ControllerBase
     {
         var validation = await _createValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         if (_currentUser.UserId is not int actorUserId)
             return Unauthorized(new { code = Error.Unauthorized.Code, message = Error.Unauthorized.Message });
@@ -86,7 +86,7 @@ public sealed class StaffController : ControllerBase
     {
         var validation = await _updateValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         if (_currentUser.UserId is not int actorUserId)
             return Unauthorized(new { code = Error.Unauthorized.Code, message = Error.Unauthorized.Message });
@@ -136,14 +136,6 @@ public sealed class StaffController : ControllerBase
 
         return result.IsFailure ? Failure(result.Error) : Ok(result.Value);
     }
-
-    private IActionResult ToValidationProblem(ValidationResult validation)
-        => BadRequest(new
-        {
-            code = Error.Validation.Code,
-            message = Error.Validation.Message,
-            errors = validation.Errors.Select(error => new { field = error.PropertyName, message = error.ErrorMessage }),
-        });
 
     private IActionResult Failure(Error error)
     {

@@ -3,8 +3,8 @@ using Dental.Application.Common;
 using Dental.Application.Features.MedicalHistory.DTOs;
 using Dental.Application.Features.MedicalHistory.Services;
 using Dental.Application.Features.MedicalHistory.Validators;
+using Dental.Api.Extensions;
 using Dental.Application.Interfaces;
-using FluentValidation.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -47,7 +47,7 @@ public sealed class MedicalHistoryController : ControllerBase
 
         var validation = await _recordValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         var result = await _medicalHistoryService.RecordAsync(
             visitId,
@@ -91,20 +91,12 @@ public sealed class MedicalHistoryController : ControllerBase
 
         var validation = await _queryValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         var result = await _medicalHistoryService.GetHistoryAsync(
             patientId, currentUserId, _currentUser.RoleCode, request, ct);
         return result.IsFailure ? Failure(result.Error) : Ok(result.Value);
     }
-
-    private IActionResult ToValidationProblem(ValidationResult validation)
-        => BadRequest(new
-        {
-            code = Error.Validation.Code,
-            message = "Dữ liệu đầu vào không hợp lệ.",
-            errors = validation.Errors.Select(error => new { field = error.PropertyName, message = error.ErrorMessage }),
-        });
 
     private IActionResult Failure(Error error)
     {

@@ -3,8 +3,8 @@ using Dental.Application.Common;
 using Dental.Application.Features.Appointments.DTOs;
 using Dental.Application.Features.Appointments.Services;
 using Dental.Application.Features.Appointments.Validators;
+using Dental.Api.Extensions;
 using Dental.Application.Interfaces;
-using FluentValidation.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -51,7 +51,7 @@ public sealed class AppointmentsController : ControllerBase
     {
         var validation = await _createValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         if (_currentUser.UserId is not int actorUserId)
             return Unauthorized(new { code = Error.Unauthorized.Code, message = Error.Unauthorized.Message });
@@ -78,7 +78,7 @@ public sealed class AppointmentsController : ControllerBase
     {
         var validation = await _queryValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         if (_currentUser.UserId is not int userId) return Unauthorized();
         var result = await _appointmentService.GetAccessibleAppointmentsAsync(request, userId, _currentUser.RoleCode, ct);
@@ -103,7 +103,7 @@ public sealed class AppointmentsController : ControllerBase
     public async Task<IActionResult> GetDeskAppointments([FromQuery] AppointmentQueryRequest request, CancellationToken ct)
     {
         var validation = await _queryValidator.ValidateAsync(request, ct);
-        if (!validation.IsValid) return ToValidationProblem(validation);
+        if (!validation.IsValid) return validation.ToBadRequestObjectResult();
         var result = await _appointmentService.GetAppointmentsAsync(request, ct);
         return Ok(result.Value);
     }
@@ -132,7 +132,7 @@ public sealed class AppointmentsController : ControllerBase
     public async Task<IActionResult> GetSelfCancellationEligibility(int id, CancellationToken ct)
     {
         var validation = await _eligibilityValidator.ValidateAsync(id, ct);
-        if (!validation.IsValid) return ToValidationProblem(validation);
+        if (!validation.IsValid) return validation.ToBadRequestObjectResult();
         if (_currentUser.UserId is not int userId) return Unauthorized();
         var result = await _appointmentService.GetSelfCancellationEligibilityAsync(id, userId, ct);
         return result.IsFailure ? Failure(result.Error) : Ok(result.Value);
@@ -147,7 +147,7 @@ public sealed class AppointmentsController : ControllerBase
     {
         var validation = await _cancelValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         if (_currentUser.UserId is not int actorUserId)
             return Unauthorized(new { code = Error.Unauthorized.Code, message = Error.Unauthorized.Message });
@@ -172,10 +172,10 @@ public sealed class AppointmentsController : ControllerBase
     public async Task<IActionResult> RescheduleAppointment(int id, [FromBody] RescheduleAppointmentRequest request, CancellationToken ct)
     {
         var idValidation = await _eligibilityValidator.ValidateAsync(id, ct);
-        if (!idValidation.IsValid) return ToValidationProblem(idValidation);
+        if (!idValidation.IsValid) return idValidation.ToBadRequestObjectResult();
         var validation = await _rescheduleValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         if (_currentUser.UserId is not int actorUserId)
             return Unauthorized(new { code = Error.Unauthorized.Code, message = Error.Unauthorized.Message });
@@ -197,19 +197,11 @@ public sealed class AppointmentsController : ControllerBase
     public async Task<IActionResult> GetSelfReschedulingEligibility(int id, CancellationToken ct)
     {
         var validation = await _eligibilityValidator.ValidateAsync(id, ct);
-        if (!validation.IsValid) return ToValidationProblem(validation);
+        if (!validation.IsValid) return validation.ToBadRequestObjectResult();
         if (_currentUser.UserId is not int userId) return Unauthorized();
         var result = await _appointmentService.GetSelfReschedulingEligibilityAsync(id, userId, ct);
         return result.IsFailure ? Failure(result.Error) : Ok(result.Value);
     }
-
-    private IActionResult ToValidationProblem(ValidationResult validation)
-        => BadRequest(new
-        {
-            code = Error.Validation.Code,
-            message = "Dữ liệu đầu vào không hợp lệ.",
-            errors = validation.Errors.Select(error => new { field = error.PropertyName, message = error.ErrorMessage }),
-        });
 
     private IActionResult Failure(Error error)
     {

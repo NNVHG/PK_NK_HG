@@ -4,6 +4,7 @@ using Dental.Application.Features.Auth.Services;
 using Dental.Application.Features.Auth.Validators;
 using Dental.Application.Features.MOD_MST.Services;
 using Dental.Application.Interfaces;
+using Dental.Api.Extensions;
 using Dental.Api.RateLimiting;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
@@ -56,12 +57,7 @@ public sealed class AuthController : ControllerBase
         var validationResult = await _validator.ValidateAsync(request, ct);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new
-            {
-                code = "GEN_003",
-                message = "Dữ liệu đầu vào không hợp lệ.",
-                errors = validationResult.Errors.Select(e => new { field = e.PropertyName, message = e.ErrorMessage }),
-            });
+            return validationResult.ToBadRequestObjectResult();
         }
 
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
@@ -120,12 +116,7 @@ public sealed class AuthController : ControllerBase
         var validationResult = await profileValidator.ValidateAsync(request, ct);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new
-            {
-                code = "GEN_003",
-                message = "Dữ liệu đầu vào không hợp lệ.",
-                errors = validationResult.Errors.Select(e => new { field = e.PropertyName, message = e.ErrorMessage }),
-            });
+            return validationResult.ToBadRequestObjectResult();
         }
 
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
@@ -162,12 +153,7 @@ public sealed class AuthController : ControllerBase
         var validationResult = await changePasswordValidator.ValidateAsync(request, ct);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new
-            {
-                code = "GEN_003",
-                message = "Dữ liệu đầu vào không hợp lệ.",
-                errors = validationResult.Errors.Select(e => new { field = e.PropertyName, message = e.ErrorMessage }),
-            });
+            return validationResult.ToBadRequestObjectResult();
         }
 
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();

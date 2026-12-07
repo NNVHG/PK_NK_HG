@@ -3,8 +3,8 @@ using Dental.Application.Common;
 using Dental.Application.Features.Visits.DTOs;
 using Dental.Application.Features.Visits.Services;
 using Dental.Application.Features.Visits.Validators;
+using Dental.Api.Extensions;
 using Dental.Application.Interfaces;
-using FluentValidation.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -74,7 +74,7 @@ public sealed class VisitsController : ControllerBase
 
         var validation = await _queryValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         var result = await _visitService.GetPatientVisitsAsync(
             patientId,
@@ -121,7 +121,7 @@ public sealed class VisitsController : ControllerBase
 
         var validation = await _diagnosisValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         var result = await _visitService.UpdateDiagnosisAsync(
             id,
@@ -173,7 +173,7 @@ public sealed class VisitsController : ControllerBase
 
         var validation = await _postTreatmentNoteValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         var result = await _postTreatmentNoteService.AddAsync(
             id,
@@ -185,14 +185,6 @@ public sealed class VisitsController : ControllerBase
 
         return result.IsFailure ? Failure(result.Error) : StatusCode(StatusCodes.Status201Created, result.Value);
     }
-
-    private IActionResult ToValidationProblem(ValidationResult validation)
-        => BadRequest(new
-        {
-            code = Error.Validation.Code,
-            message = "Dữ liệu đầu vào không hợp lệ.",
-            errors = validation.Errors.Select(error => new { field = error.PropertyName, message = error.ErrorMessage }),
-        });
 
     private IActionResult Failure(Error error)
     {

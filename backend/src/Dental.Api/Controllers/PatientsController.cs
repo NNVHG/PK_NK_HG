@@ -4,8 +4,8 @@ using Dental.Application.Features.Patients.DTOs;
 using Dental.Application.Features.Patients.Errors;
 using Dental.Application.Features.Patients.Services;
 using Dental.Application.Features.Patients.Validators;
+using Dental.Api.Extensions;
 using Dental.Application.Interfaces;
-using FluentValidation.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -51,7 +51,7 @@ public sealed class PatientsController : ControllerBase
 
         var validation = await _queryValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         var result = await _patientsService.GetPatientsAsync(request, ct);
         return Ok(result.Value);
@@ -67,7 +67,7 @@ public sealed class PatientsController : ControllerBase
     {
         var validation = await _duplicateCheckValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         var result = await _patientsService.CheckDuplicatesAsync(request, ct);
         return Ok(result.Value);
@@ -82,7 +82,7 @@ public sealed class PatientsController : ControllerBase
     {
         var validation = await _createValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         if (_currentUser.UserId is not int creatorUserId)
             return Unauthorized(new { code = Error.Unauthorized.Code, message = Error.Unauthorized.Message });
@@ -139,7 +139,7 @@ public sealed class PatientsController : ControllerBase
     {
         var validation = await _updateValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         if (_currentUser.UserId is not int actorUserId)
             return Unauthorized(new { code = Error.Unauthorized.Code, message = Error.Unauthorized.Message });
@@ -153,14 +153,6 @@ public sealed class PatientsController : ControllerBase
 
         return result.IsFailure ? Failure(result.Error) : Ok(result.Value);
     }
-
-    private IActionResult ToValidationProblem(ValidationResult validation)
-        => BadRequest(new
-        {
-            code = Error.Validation.Code,
-            message = "Dữ liệu đầu vào không hợp lệ.",
-            errors = validation.Errors.Select(error => new { field = error.PropertyName, message = error.ErrorMessage }),
-        });
 
     private IActionResult Failure(Error error)
     {
