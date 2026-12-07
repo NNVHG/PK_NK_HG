@@ -324,10 +324,27 @@ function emptyForm(): StaffForm {
   };
 }
 
-function backendError(error: any, fallback: string): string {
-  const data = error.response?.data;
+interface ApiErrorItem {
+  message?: unknown;
+}
+interface ApiErrorLike {
+  response?: {
+    data?: {
+      message?: string;
+      errors?: ApiErrorItem[];
+    };
+  };
+}
+function asApiError(error: unknown): ApiErrorLike {
+  return typeof error === 'object' && error !== null ? (error as ApiErrorLike) : {};
+}
+
+function backendError(error: unknown, fallback: string): string {
+  const data = asApiError(error).response?.data;
   if (Array.isArray(data?.errors)) {
-    const messages = data.errors.map((item: any) => item?.message).filter(Boolean);
+    const messages = data.errors
+      .map((item) => (typeof item?.message === 'string' ? item.message : ''))
+      .filter(Boolean);
     if (messages.length) return messages.join(' ');
   }
   return data?.message || fallback;
@@ -355,7 +372,7 @@ async function loadStaff() {
       page.value = totalPages.value;
       await loadStaff();
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (requestId === listRequestId) {
       pageError.value = backendError(error, 'Không tải được danh sách nhân viên. Vui lòng thử lại.');
     }
@@ -460,7 +477,7 @@ async function saveStaff() {
     formVisible.value = false;
     Object.assign(form, emptyForm());
     await loadStaff();
-  } catch (error: any) {
+  } catch (error: unknown) {
     formError.value = backendError(error, 'Không lưu được tài khoản. Vui lòng thử lại.');
   } finally {
     saving.value = false;
@@ -488,7 +505,7 @@ async function confirmStatusChange() {
     confirmation.value = null;
     successMessage.value = action === 'lock' ? 'Đã khóa tài khoản nhân viên.' : 'Đã mở khóa tài khoản nhân viên.';
     await loadStaff();
-  } catch (error: any) {
+  } catch (error: unknown) {
     confirmationError.value = backendError(error, 'Không thể cập nhật trạng thái tài khoản. Vui lòng thử lại.');
   } finally {
     statusSaving.value = false;

@@ -172,10 +172,27 @@ const lastItem = computed(() => Math.min(page.value * pageSize.value, totalCount
 
 onMounted(() => loadLogs());
 
-function backendError(error: any): string {
-  const data = error.response?.data;
+interface ApiErrorItem {
+  message?: unknown;
+}
+interface ApiErrorLike {
+  response?: {
+    data?: {
+      message?: string;
+      errors?: ApiErrorItem[];
+    };
+  };
+}
+function asApiError(error: unknown): ApiErrorLike {
+  return typeof error === 'object' && error !== null ? (error as ApiErrorLike) : {};
+}
+
+function backendError(error: unknown): string {
+  const data = asApiError(error).response?.data;
   if (Array.isArray(data?.errors)) {
-    const messages = data.errors.map((item: any) => item?.message).filter(Boolean);
+    const messages = data.errors
+      .map((item) => (typeof item?.message === 'string' ? item.message : ''))
+      .filter(Boolean);
     if (messages.length) return messages.join(' ');
   }
   return data?.message || 'Không tải được nhật ký thao tác. Vui lòng thử lại.';
@@ -206,7 +223,7 @@ async function loadLogs() {
       page.value = totalPages.value;
       await loadLogs();
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (currentRequest === requestNumber) pageError.value = backendError(error);
   } finally {
     if (currentRequest === requestNumber) loading.value = false;

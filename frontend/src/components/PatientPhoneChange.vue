@@ -43,7 +43,19 @@ function clearReview() { revision++; preview.value = null; currentPassword.value
 watch(newPhone, () => { clearReview(); error.value = ''; });
 watch(() => [auth.user?.userId, auth.role], () => { active = false; clearReview(); newPhone.value = ''; error.value = ''; });
 onUnmounted(() => { active = false; clearReview(); newPhone.value = ''; error.value = ''; });
-function problem(e: any, fallback: string) { return e.response?.data?.message || fallback; }
+interface ApiErrorLike {
+  response?: {
+    status?: number;
+    data?: {
+      code?: string;
+      message?: string;
+    };
+  };
+}
+function asApiError(error: unknown): ApiErrorLike {
+  return typeof error === 'object' && error !== null ? (error as ApiErrorLike) : {};
+}
+function problem(e: unknown, fallback: string) { return asApiError(e).response?.data?.message || fallback; }
 async function acceptCounterPhone(phone: string) {
   if (busy.value || uncertain.value || !current(revision)) return;
   newPhone.value = phone;
@@ -62,7 +74,7 @@ async function loadPreview() {
     if (!current(version) || newPhone.value !== requested) return;
     if (!isPatientPhonePreview(data, requested, auth.user?.phone)) throw new Error('Invalid preview');
     preview.value = data;
-  } catch (e: any) { if (current(version)) error.value = problem(e, 'Không tải được phạm vi thay đổi. Vui lòng xem lại trước khi tiếp tục.'); }
+  } catch (e: unknown) { if (current(version)) error.value = problem(e, 'Không tải được phạm vi thay đổi. Vui lòng xem lại trước khi tiếp tục.'); }
   finally { if (active) busy.value = false; }
 }
 async function confirm() {
@@ -80,12 +92,14 @@ async function confirm() {
     clearReview(); newPhone.value = '';
     auth.clearSession();
     await router.replace('/login?phoneChanged=1');
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (!current(version)) return;
     scopeConfirmed.value = false;
-    if (e.response?.status === 409 || e.response?.status === 403) {
+    const apiErr = asApiError(e);
+    const status = apiErr.response?.status;
+    if (status === 409 || status === 403) {
       clearReview(); error.value = problem(e, 'Phạm vi đã thay đổi. Vui lòng xem lại thông tin.');
-    } else if ([400, 429].includes(e.response?.status) || e.response?.data?.code === 'PAT_PHONE_SMS_UNAVAILABLE') {
+    } else if ((status !== undefined && [400, 429].includes(status)) || apiErr.response?.data?.code === 'PAT_PHONE_SMS_UNAVAILABLE') {
       error.value = problem(e, 'Không thể đổi số. Kiểm tra mật khẩu và xác nhận lại trước khi thử tiếp.');
     } else {
       uncertain.value = true;

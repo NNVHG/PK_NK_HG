@@ -1061,6 +1061,19 @@ function closeDeskCancel() {
   cancelDialog.value?.close();
 }
 
+interface ApiErrorLike {
+  response?: {
+    data?: {
+      message?: string;
+    };
+  };
+  message?: string;
+}
+
+function asApiError(error: unknown): ApiErrorLike {
+  return typeof error === 'object' && error !== null ? (error as ApiErrorLike) : {};
+}
+
 async function submitDeskCancel() {
   if (!selectedCancelItem.value || !deskCancelConfirmed.value || !deskCancelReason.value.trim()) return;
   deskBusy.value = true;
@@ -1069,8 +1082,8 @@ async function submitDeskCancel() {
     showSuccess(`Đã hủy lịch hẹn #${selectedCancelItem.value.appointmentId} thành công.`);
     closeDeskCancel();
     loadDesk(deskPage.value);
-  } catch (err: any) {
-    showError(err.response?.data?.message || 'Không thể hủy lịch hẹn.');
+  } catch (err: unknown) {
+    showError(asApiError(err).response?.data?.message || 'Không thể hủy lịch hẹn.');
   } finally {
     deskBusy.value = false;
   }
@@ -1284,7 +1297,7 @@ async function checkExistingPatient() {
           if (!form.value.fullName) form.value.fullName = patient.fullName;
           if (!form.value.phone) form.value.phone = patient.phone;
           if (!form.value.dateOfBirth) form.value.dateOfBirth = patient.dateOfBirth.slice(0, 10);
-          if (!form.value.gender && patient.gender) form.value.gender = patient.gender as any;
+          if (!form.value.gender && patient.gender) form.value.gender = patient.gender as 'Male' | 'Female' | 'Other';
           if (!form.value.address && patient.address) form.value.address = patient.address;
           return;
         }
@@ -1637,7 +1650,7 @@ async function handleQuickQrCheckInScan(data: { raw: string; identity: ScannedId
     }
 
     quickQrDialog.value?.showModal();
-  } catch (err: any) {
+  } catch (err: unknown) {
     clearQuickQrMemory();
     const message = axios.isAxiosError(err)
       ? err.response?.data?.message || 'Không thể tự động tiếp đón từ CCCD vừa quét. Vui lòng thử lại hoặc đối chiếu thủ công.'
@@ -1695,7 +1708,7 @@ async function confirmQuickQrDialogCheckIn() {
     if (createdEntry) {
       await printQueueTicket(createdEntry);
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     quickQrError.value = axios.isAxiosError(err)
       ? err.response?.data?.message || 'Không thể check-in từ thông tin đối chiếu. Vui lòng kiểm tra lại.'
       : 'Không thể check-in từ thông tin đối chiếu.';
@@ -1860,9 +1873,10 @@ async function submitBookingModal() {
 
     // Làm mới lại danh sách lịch hẹn
     loadDesk(1);
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const apiErr = asApiError(err);
     modalError.value =
-      err.response?.data?.message || err.message || 'Không thể hoàn tất đặt lịch. Vui lòng kiểm tra lại thông tin.';
+      apiErr.response?.data?.message || apiErr.message || 'Không thể hoàn tất đặt lịch. Vui lòng kiểm tra lại thông tin.';
   } finally {
     modalSubmitting.value = false;
   }

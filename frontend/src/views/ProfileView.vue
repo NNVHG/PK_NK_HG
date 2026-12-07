@@ -166,10 +166,27 @@ function validateProfile(): string | null {
   return null;
 }
 
-function backendError(error: any, fallback: string): string {
-  const data = error.response?.data;
+interface ApiErrorItem {
+  message?: unknown;
+}
+interface ApiErrorLike {
+  response?: {
+    data?: {
+      message?: string;
+      errors?: ApiErrorItem[];
+    };
+  };
+}
+function asApiError(error: unknown): ApiErrorLike {
+  return typeof error === 'object' && error !== null ? (error as ApiErrorLike) : {};
+}
+
+function backendError(error: unknown, fallback: string): string {
+  const data = asApiError(error).response?.data;
   if (Array.isArray(data?.errors)) {
-    const messages = data.errors.map((item: any) => item?.message).filter(Boolean);
+    const messages = data.errors
+      .map((item) => (typeof item?.message === 'string' ? item.message : ''))
+      .filter(Boolean);
     if (messages.length) return messages.join(' ');
   }
   return data?.message || fallback;
@@ -198,7 +215,7 @@ async function handleUpdateProfile() {
     dateOfBirth.value = updated.dateOfBirth ?? '';
     gender.value = normalizeGender(updated.gender);
     profileMessage.value = 'Cập nhật hồ sơ thành công.';
-  } catch (error: any) {
+  } catch (error: unknown) {
     profileError.value = backendError(error, 'Cập nhật hồ sơ thất bại. Vui lòng thử lại.');
   } finally {
     profileSaving.value = false;
@@ -229,7 +246,7 @@ async function handleChangePassword() {
     oldPassword.value = '';
     newPassword.value = '';
     confirmPassword.value = '';
-  } catch (error: any) {
+  } catch (error: unknown) {
     passwordError.value = backendError(error, 'Đổi mật khẩu thất bại. Vui lòng thử lại.');
   } finally {
     passwordSaving.value = false;
