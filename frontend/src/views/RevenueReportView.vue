@@ -279,6 +279,7 @@ import { useAuthStore } from '@/stores/auth';
 import RevenueTimelineChart from '@/components/RevenueTimelineChart.vue';
 import { reportsService, type RevenueQuery, type RevenueReport } from '@/services/reports';
 import { formatVietnamDateTimeMedium, formatVnd } from '@/utils/formatters';
+import { buildActorKey, useLatestRequest } from '@/composables/useLatestRequest';
 
 const auth = useAuthStore();
 function vietnamToday() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
@@ -289,11 +290,11 @@ const form = reactive({ fromDate: today.slice(0, 7) + '-01', toDate: dayString(m
 const cashier = ref('');
 const report = ref<RevenueReport | null>(null), loading = ref(false), exporting = ref(false), error = ref('');
 const loadedKey = ref('');
-let disposed = false, generation = 0;
 const query = (): RevenueQuery => ({ ...form, ...(cashier.value.trim() ? { cashierId: Number(cashier.value) } : {}) });
 const key = () => JSON.stringify(query());
 const current = computed(() => !!report.value && loadedKey.value === key() && auth.role === 'ADMIN');
-const actorKey = () => `${auth.user?.userId}/${auth.role}`;
+const actorKey = () => buildActorKey(auth.user?.userId, auth.role);
+const requestGuard = useLatestRequest(actorKey);
 function validate() {
   const start = Date.parse(form.fromDate), end = Date.parse(form.toDate);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(form.toDate) ||
@@ -306,20 +307,20 @@ function validate() {
   return true;
 }
 async function load() {
-  if (disposed || auth.role !== 'ADMIN' || loading.value || exporting.value || !validate()) return;
-  const mine = ++generation, actor = actorKey(), filterKey = key(), params = query();
+  if (requestGuard.isDisposed() || auth.role !== 'ADMIN' || loading.value || exporting.value || !validate()) return;
+  const mine = requestGuard.next(), filterKey = key(), params = query();
   loading.value = true; report.value = null; error.value = ''; loadedKey.value = '';
   try {
     const data = await reportsService.revenue(params);
-    if (disposed || mine !== generation || actor !== actorKey() || auth.role !== 'ADMIN' || filterKey !== key()) return;
+    if (!requestGuard.isCurrent(mine) || auth.role !== 'ADMIN' || filterKey !== key()) return;
     if (!data?.summary || !Array.isArray(data.dailyRevenue) || !Array.isArray(data.topServices) || !Array.isArray(data.byCashier) || !Array.isArray(data.byPaymentMethod) || !Array.isArray(data.revenueTimeline)) throw new Error('Invalid report');
     report.value = data; loadedKey.value = filterKey;
-  } catch { if (!disposed && mine === generation && actor === actorKey()) error.value = 'Không tải được báo cáo. Kiểm tra quyền và bộ lọc rồi thử lại.'; }
-  finally { if (!disposed && mine === generation) loading.value = false; }
+  } catch { if (requestGuard.isCurrent(mine)) error.value = 'Không tải được báo cáo. Kiểm tra quyền và bộ lọc rồi thử lại.'; }
+  finally { if (requestGuard.isSameGeneration(mine)) loading.value = false; }
 }
 const quickFilters = [{ value: 'today', label: 'Hôm nay' }, { value: 'week', label: '7 ngày qua' }, { value: 'month', label: 'Tháng này' }, { value: 'quarter', label: 'Quý này' }, { value: 'year', label: 'Năm nay' }];
 function quick(value: string) {
-  if (loading.value || exporting.value || disposed) return;
+  if (loading.value || exporting.value || requestGuard.isDisposed()) return;
   const date = new Date(vietnamToday() + 'T00:00:00Z'), y = date.getUTCFullYear(), m = date.getUTCMonth();
   if (value === 'today') form.fromDate = form.toDate = dayString(date);
   if (value === 'week') { form.toDate = dayString(date); date.setUTCDate(date.getUTCDate() - 6); form.fromDate = dayString(date); }
@@ -328,20 +329,20 @@ function quick(value: string) {
   if (value === 'year') { form.fromDate = `${y}-01-01`; form.toDate = `${y}-12-31`; }
 }
 async function exportCsv() {
-  if (disposed || !current.value || loading.value || exporting.value || !validate()) return;
-  const actor = actorKey(), filterKey = key(), mine = generation;
+  if (requestGuard.isDisposed() || !current.value || loading.value || exporting.value || !validate()) return;
+  const filterKey = key(), mine = requestGuard.snapshot();
   exporting.value = true; error.value = '';
   try {
     const result = await reportsService.exportRevenue(query());
-    if (disposed || actor !== actorKey() || auth.role !== 'ADMIN' || mine !== generation || filterKey !== key()) return;
+    if (!requestGuard.isCurrent(mine) || auth.role !== 'ADMIN' || filterKey !== key()) return;
     const url = URL.createObjectURL(result.blob);
     try { const a = document.createElement('a'); a.href = url; a.download = result.filename; document.body.appendChild(a); a.click(); a.remove(); }
     finally { URL.revokeObjectURL(url); }
-  } catch { if (!disposed && actor === actorKey()) error.value = 'Không xuất được CSV. Vui lòng thử lại.'; }
-  finally { if (!disposed && actor === actorKey()) exporting.value = false; }
+  } catch { if (requestGuard.isSameOwner(mine)) error.value = 'Không xuất được CSV. Vui lòng thử lại.'; }
+  finally { if (requestGuard.isSameOwner(mine)) exporting.value = false; }
 }
 function printReport() {
-  if (disposed || !current.value || loading.value || exporting.value) return;
+  if (requestGuard.isDisposed() || !current.value || loading.value || exporting.value) return;
   const style = document.createElement('style'); style.textContent = '@page { size: A4 landscape; margin: 12mm; }'; document.head.appendChild(style);
   try { window.print(); } finally { style.remove(); }
 }
@@ -349,9 +350,9 @@ function money(value: number) { return formatVnd(value); }
 function dateTime(value: string) { return formatVietnamDateTimeMedium(value); }
 function groupLabel(value: string) { return ({ Day: 'Ngày', Week: 'Tuần ISO', Month: 'Tháng' } as Record<string, string>)[value] ?? value; }
 function methodLabel(value: string) { return ({ Cash: 'Tiền mặt', BankTransfer: 'Chuyển khoản', VNPAY: 'VNPAY', Card: 'Thẻ POS' } as Record<string, string>)[value] ?? value; }
-watch(actorKey, () => { generation++; report.value = null; loadedKey.value = ''; error.value = ''; loading.value = false; exporting.value = false; });
+watch(actorKey, () => { requestGuard.invalidate(); report.value = null; loadedKey.value = ''; error.value = ''; loading.value = false; exporting.value = false; });
 onMounted(load);
-onUnmounted(() => { disposed = true; generation++; report.value = null; loadedKey.value = ''; });
+onUnmounted(() => { requestGuard.dispose(); report.value = null; loadedKey.value = ''; });
 </script>
 
 <style scoped>

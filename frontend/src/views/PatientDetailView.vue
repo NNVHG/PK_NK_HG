@@ -349,6 +349,7 @@ import { isUnderFourteen } from '@/utils/patientAge';
 import { formatPatientGender, isDemoPatient, patientDisplayAddress, patientDisplayName, patientGenderValue } from '@/utils/patientDisplay';
 import { visitsService, type PostTreatmentNote } from '@/services/visits';
 import { formatIsoDateDdMmYyyy } from '@/utils/formatters';
+import { formatVisitStatus } from '@/utils/statusLabels';
 
 type TabId = 'info' | 'timeline' | 'history' | 'vitals' | 'prescriptions' | 'images';
 interface EditForm { fullName: string; dateOfBirth: string; gender: string; phone: string; email: string; address: string }
@@ -949,12 +950,6 @@ function formatDate(value: string): string {
 function formatDateTime(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' }).format(date);
-}
-
-
-function formatVisitStatus(status: string): string {
-  const labels: Record<string, string> = { Created: 'Đã tạo', InProgress: 'Đang khám', Completed: 'Hoàn thành', Cancelled: 'Đã hủy', Correcting: 'Đang đính chính' };
-  return labels[status] ?? status;
 }
 </script>
 

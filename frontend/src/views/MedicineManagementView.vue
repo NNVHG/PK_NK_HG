@@ -366,6 +366,7 @@ import { useMedicineStockStore } from '@/stores/medicineStock';
 import { medicinesService, type Medicine } from '@/services/medicines';
 import { medicineStockService, type MedicineStockDetail } from '@/services/medicineStock';
 import { formatVietnamDateTime, formatVndBigInt } from '@/utils/formatters';
+import { buildActorKey, useLatestRequest, type RequestToken } from '@/composables/useLatestRequest';
 
 const auth = useAuthStore();
 const store = useMedicineStockStore();
@@ -380,11 +381,12 @@ const units = ['Viên', 'Vỉ', 'Gói', 'Chai', 'Ống', 'Tuýp', 'Hộp'];
 const stockDetail = ref<MedicineStockDetail | null>(null), stockBusy = ref(false), stockTab = ref<'receive' | 'history'>('receive');
 const quantity = ref(''), supplier = ref(''), notes = ref(''), stockConfirmed = ref(false), heading = ref<HTMLElement | null>(null);
 
-let generation = 0, stockGeneration = 0, disposed = false;
 function mayViewStock() { return ['ADMIN', 'ASSISTANT', 'DENTIST'].includes(auth.role); }
 function mayReceiveStock() { return auth.role === 'ADMIN' || auth.role === 'ASSISTANT'; }
-const actorKey = () => `${auth.user?.userId}/${auth.role}`;
-const stockAlive = (n: number, actor: string) => !disposed && n === stockGeneration && actor === actorKey() && mayViewStock();
+const actorKey = () => buildActorKey(auth.user?.userId, auth.role);
+const catalogGuard = useLatestRequest(actorKey);
+const stockGuard = useLatestRequest(actorKey);
+const stockAlive = (token: RequestToken) => stockGuard.isCurrent(token) && mayViewStock();
 
 function close() {
   if (saving.value) return;
@@ -397,26 +399,26 @@ function clearStockForm() {
 }
 
 async function load(target = 1) {
-  if (disposed || !mayViewStock() || saving.value || keyword.value.length > 200 || !Number.isInteger(target) || target <= 0 || target > 1_000_000) return;
-  const ticket = ++generation, actor = actorKey(), term = keyword.value, inactive = includeInactive.value;
+  if (catalogGuard.isDisposed() || !mayViewStock() || saving.value || keyword.value.length > 200 || !Number.isInteger(target) || target <= 0 || target > 1_000_000) return;
+  const ticket = catalogGuard.next(), term = keyword.value, inactive = includeInactive.value;
   loading.value = true; error.value = ''; close(); items.value = []; hasNext.value = false; total.value = 0;
   try {
     const data = await medicinesService.list(term.trim(), target, inactive);
-    if (disposed || ticket !== generation || actor !== actorKey() || !mayViewStock() || term !== keyword.value || inactive !== includeInactive.value) return;
+    if (!catalogGuard.isCurrent(ticket) || !mayViewStock() || term !== keyword.value || inactive !== includeInactive.value) return;
     if (!Array.isArray(data.items) || data.page !== target || !Number.isInteger(data.totalCount)) throw new Error('Invalid catalog');
     items.value = data.items; page.value = data.page; total.value = data.totalCount; hasNext.value = data.hasNextPage; needsReview.value = false;
   } catch {
-    if (!disposed && ticket === generation && actor === actorKey()) {
+    if (catalogGuard.isCurrent(ticket)) {
       error.value = 'Không tải được danh mục thuốc. Tải lại để đối chiếu.';
       needsReview.value = true;
     }
   } finally {
-    if (!disposed && ticket === generation) loading.value = false;
+    if (catalogGuard.isSameGeneration(ticket)) loading.value = false;
   }
 }
 
 function open(item?: Medicine) {
-  if (disposed || auth.role !== 'ADMIN' || saving.value || loading.value || needsReview.value || store.pending) return;
+  if (catalogGuard.isDisposed() || auth.role !== 'ADMIN' || saving.value || loading.value || needsReview.value || store.pending) return;
   const stored = item ? items.value.find(i => i.id === item.id) : undefined;
   if (item && !stored) return;
   editId.value = stored?.id ?? null; originalActive.value = stored?.isActive ?? false;
@@ -439,11 +441,11 @@ function valid() {
 }
 
 async function write(operation: () => Promise<Medicine>, deactivating = false) {
-  const ticket = generation, actor = actorKey(), id = editId.value, expected = form.expectedVersion;
+  const ticket = catalogGuard.snapshot(), id = editId.value, expected = form.expectedVersion;
   saving.value = true; error.value = '';
   try {
     const data = await operation();
-    if (disposed || ticket !== generation || actor !== actorKey() || auth.role !== 'ADMIN') return;
+    if (!catalogGuard.isCurrent(ticket) || auth.role !== 'ADMIN') return;
     if (!Number.isInteger(data.id) || data.id <= 0 || (id !== null && data.id !== id) || data.version !== (id === null ? 1 : expected + 1) || (deactivating && data.isActive)) {
       throw new Error('Invalid write response');
     }
@@ -454,17 +456,17 @@ async function write(operation: () => Promise<Medicine>, deactivating = false) {
       await loadStockDetail(data.id);
     }
   } catch {
-    if (!disposed && ticket === generation && actor === actorKey()) {
+    if (catalogGuard.isCurrent(ticket)) {
       error.value = 'Chưa xác minh kết quả lưu. Tải lại để đối chiếu trước khi gửi tiếp.';
       needsReview.value = true; confirmed.value = false;
     }
   } finally {
-    if (!disposed && ticket === generation) saving.value = false;
+    if (catalogGuard.isSameGeneration(ticket)) saving.value = false;
   }
 }
 
 async function save() {
-  if (disposed || auth.role !== 'ADMIN' || !editor.value || saving.value || loading.value || needsReview.value || !confirmed.value || !valid()) return;
+  if (catalogGuard.isDisposed() || auth.role !== 'ADMIN' || !editor.value || saving.value || loading.value || needsReview.value || !confirmed.value || !valid()) return;
   const payload = {
     ...form,
     code: form.code.trim(),
@@ -477,7 +479,7 @@ async function save() {
 }
 
 async function deactivate() {
-  if (disposed || auth.role !== 'ADMIN' || !editor.value || editId.value === null || !originalActive.value || saving.value || loading.value || needsReview.value || !confirmed.value) return;
+  if (catalogGuard.isDisposed() || auth.role !== 'ADMIN' || !editor.value || editId.value === null || !originalActive.value || saving.value || loading.value || needsReview.value || !confirmed.value) return;
   const id = editId.value, version = form.expectedVersion;
   await write(() => medicinesService.deactivate(id, version), true);
 }
@@ -491,26 +493,26 @@ async function selectStock(id: number) {
 }
 
 async function loadStockDetail(id: number, beforeId = 0) {
-  if (disposed || !mayViewStock() || stockBusy.value || !Number.isInteger(id) || id <= 0 || !Number.isInteger(beforeId) || beforeId < 0 || (store.pending && store.pending.medicineId !== id)) return;
-  const n = ++stockGeneration, actor = actorKey();
+  if (stockGuard.isDisposed() || !mayViewStock() || stockBusy.value || !Number.isInteger(id) || id <= 0 || !Number.isInteger(beforeId) || beforeId < 0 || (store.pending && store.pending.medicineId !== id)) return;
+  const n = stockGuard.next();
   stockBusy.value = true; stockDetail.value = null; error.value = ''; stockConfirmed.value = false;
   try {
     const result = await medicineStockService.read(id, beforeId);
-    if (!stockAlive(n, actor)) return;
+    if (!stockAlive(n)) return;
     if (!result || result.medicineId !== id || !Number.isInteger(result.onHand) || result.onHand < 0 || result.onHand > 2147483647 || !Number.isInteger(result.medicineVersion) || result.medicineVersion <= 0 || result.medicineVersion > 2147483647 || typeof result.isActive !== 'boolean' || !Array.isArray(result.receipts) || result.receipts.length > 20) {
       throw new Error('Invalid stock detail');
     }
     stockDetail.value = result;
   } catch {
-    if (stockAlive(n, actor)) error.value = 'Chưa tải được tồn thuốc. Tải lại trước khi lập phiếu mới.';
+    if (stockAlive(n)) error.value = 'Chưa tải được tồn thuốc. Tải lại trước khi lập phiếu mới.';
   } finally {
-    if (stockAlive(n, actor)) stockBusy.value = false;
+    if (stockAlive(n)) stockBusy.value = false;
   }
 }
 
 async function receive() {
   const current = stockDetail.value;
-  if (disposed || !mayReceiveStock() || stockBusy.value || store.pending || !current?.isActive || !stockConfirmed.value) return;
+  if (stockGuard.isDisposed() || !mayReceiveStock() || stockBusy.value || store.pending || !current?.isActive || !stockConfirmed.value) return;
   const qty = Number(quantity.value);
   if (!/^[0-9]{1,10}$/.test(quantity.value) || !Number.isInteger(qty) || qty <= 0 || qty > 2147483647 || !supplier.value.trim() || supplier.value.length > 200 || /[\x00-\x1f\x7f]/.test(supplier.value) || notes.value.length > 500) {
     error.value = 'Nhập số nguyên dương, nhà cung cấp tối đa 200 và ghi chú tối đa 500 ký tự.';
@@ -529,12 +531,12 @@ async function receive() {
 
 async function retry() {
   const pending = store.pending;
-  if (disposed || !mayReceiveStock() || stockBusy.value || !pending || pending.actor !== actorKey()) return;
-  const n = ++stockGeneration, actor = actorKey();
+  if (stockGuard.isDisposed() || !mayReceiveStock() || stockBusy.value || !pending || pending.actor !== actorKey()) return;
+  const n = stockGuard.next();
   stockBusy.value = true; error.value = ''; message.value = '';
   try {
     const result = await medicineStockService.receive(pending.medicineId, pending.request);
-    if (!stockAlive(n, actor)) return;
+    if (!stockAlive(n)) return;
     if (!result?.receipt || !Number.isInteger(result.receipt.id) || result.receipt.id <= 0 || result.receipt.medicineId !== pending.medicineId || result.receipt.quantity !== pending.request.quantity || typeof result.replayed !== 'boolean') {
       throw new Error('Unverified receipt');
     }
@@ -543,13 +545,13 @@ async function retry() {
     stockBusy.value = false;
     await loadStockDetail(pending.medicineId);
   } catch (err: unknown) {
-    if (!stockAlive(n, actor)) return;
+    if (!stockAlive(n)) return;
     const response = err as { response?: { status?: number; data?: { code?: string; message?: string } } };
     const rejected = response.response?.status === 400 || ['MED_STOCK_STALE', 'MED_STOCK_LIMIT', 'GEN_001', 'GEN_002'].includes(response.response?.data?.code ?? '');
     if (rejected) { store.reset(); stockDetail.value = null; stockConfirmed.value = false; }
     error.value = response.response?.data?.message || 'Chưa xác minh được kết quả nhập. Giữ mã hiện tại và gửi lại phiếu đang chờ để đối chiếu.';
   } finally {
-    if (stockAlive(n, actor)) stockBusy.value = false;
+    if (stockAlive(n)) stockBusy.value = false;
   }
 }
 
@@ -562,7 +564,7 @@ function date(value: string) {
 }
 
 watch(actorKey, () => {
-  generation++; stockGeneration++; store.reset();
+  catalogGuard.invalidate(); stockGuard.invalidate(); store.reset();
   items.value = []; total.value = 0; hasNext.value = false;
   stockDetail.value = null; clearStockForm();
   saving.value = false; loading.value = false; stockBusy.value = false;
@@ -578,7 +580,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  disposed = true; generation++; stockGeneration++;
+  catalogGuard.dispose(); stockGuard.dispose();
   items.value = []; stockDetail.value = null;
   Object.assign(form, empty()); clearStockForm();
   message.value = ''; error.value = '';

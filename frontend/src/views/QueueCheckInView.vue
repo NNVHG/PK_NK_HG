@@ -575,7 +575,7 @@
 
             <p v-if="checkInError" class="error-banner" role="alert">{{ checkInError }}</p>
             <RouterLink v-if="existingEntry" class="app-btn app-btn--primary" :to="openQueueLocation(existingEntry.queueEntryId)">
-              Mở lượt A-{{ String(existingEntry.queueNumber).padStart(3, '0') }}
+              Mở lượt {{ formatQueueNumber(existingEntry.queueNumber) }}
             </RouterLink>
 
             <button
@@ -814,6 +814,7 @@ import { patientsService, type PatientSummary } from '@/services/patients';
 import { patientGuardiansService, type PatientGuardianSummary } from '@/services/patientGuardians';
 import { queueService, type OpenCheckInEntry, type OutstandingDebtResponse, type QueueEntryResponse } from '@/services/queue';
 import { formatIsoDateDdMmYyyy, formatVnd } from '@/utils/formatters';
+import { formatQueueNumber } from '@/utils/statusLabels';
 import { isUnderFourteen } from '@/utils/patientAge';
 
 const GUARDIAN_RELATIONSHIP_OPTIONS = ['Bố/Mẹ', 'Cha', 'Mẹ', 'Ông/Bà', 'Người giám hộ hợp pháp', 'Khác'];

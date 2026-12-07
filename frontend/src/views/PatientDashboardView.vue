@@ -143,6 +143,7 @@ import type { InvoiceLookupResponse } from '@/services/invoiceLookup';
 import { patientsService, type PatientSummary, type PatientTimelineItem } from '@/services/patients';
 import { useAuthStore } from '@/stores/auth';
 import { formatViDateFromIso, formatVndRounded } from '@/utils/formatters';
+import { formatVisitStatus } from '@/utils/statusLabels';
 
 const auth = useAuthStore();
 const patient = ref<PatientSummary | null>(null);
@@ -173,8 +174,7 @@ function formatDateTime(value: string): string {
   return Number.isNaN(d.getTime()) ? value : new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(d);
 }
 function visitStatusLabel(status: string): string {
-  const labels: Record<string, string> = { Created: 'Đã tạo', InProgress: 'Đang khám', Completed: 'Hoàn thành', Cancelled: 'Đã hủy', Correcting: 'Đang đính chính' };
-  return labels[status] ?? status;
+  return formatVisitStatus(status);
 }
 
 async function load() {

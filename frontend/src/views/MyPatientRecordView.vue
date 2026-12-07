@@ -207,6 +207,7 @@ import { dentalImagesService, type DentalImage } from '@/services/dentalImages';
 import { useAuthStore } from '@/stores/auth';
 import PatientWardsPanel from '@/components/PatientWardsPanel.vue';
 import DentalImageThumbnail from '@/components/DentalImageThumbnail.vue';
+import { formatVisitStatus } from '@/utils/statusLabels';
 
 type SummaryKey = 'history' | 'vital' | 'visits' | 'prescriptions' | 'images';
 type DetailTab = 'timeline' | 'history' | 'vitals' | 'prescriptions' | 'images';
@@ -238,8 +239,7 @@ function formatDate(value: string) {
 }
 
 function visitStatusLabel(status: string) {
-  const labels: Record<string, string> = { Created: 'Đã tạo', InProgress: 'Đang khám', Completed: 'Hoàn thành', Cancelled: 'Đã hủy', Correcting: 'Đang đính chính' };
-  return labels[status] ?? status;
+  return formatVisitStatus(status);
 }
 
 function resetSummary() {

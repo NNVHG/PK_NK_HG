@@ -328,6 +328,7 @@ import { useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { queueService, type QueueEntryResponse, type CallingDentist } from '@/services/queue';
 import { WORKSPACE_UPDATED_EVENT, workspacesService } from '@/services/workspaces';
+import { formatQueueNumber } from '@/utils/statusLabels';
 
 const router = useRouter();
 const todayLabel = new Intl.DateTimeFormat('vi-VN', {
@@ -809,7 +810,7 @@ async function handleAbsence() {
     absenceConfirmed.value = false; needsReview.value = true;
   } finally { if (ticket === life) changingAbsence.value = false; }
 }
-function numberLabel(value: number) { return `A-${String(value).padStart(3, '0')}`; }
+const numberLabel = formatQueueNumber;
 
 onMounted(async () => {
   globalThis.window?.addEventListener('overnight-visit-resolved', loadUnfinished);

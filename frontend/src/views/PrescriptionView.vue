@@ -359,6 +359,7 @@ import type { MedicineAvailability } from '@/services/medicineStock';
 import { useAuthStore } from '@/stores/auth';
 import { prescriptionsService, type RxContext, type RxMedicine, type RxPreview, type RxRequest } from '@/services/prescriptions';
 import { formatVndBigInt } from '@/utils/formatters';
+import { formatVisitStatus as formatVisitStatusLabel } from '@/utils/statusLabels';
 interface DraftLine { medicineId: number; medicineVersion: number; code: string; name: string; activeIngredient: string | null; strength: string | null; unit: string; unitPrice: string; quantity: string | number; usageInstructions: string; treatmentDays: string | number; active: boolean }
 const route = useRoute(), auth = useAuthStore();
 const portalPrefix = computed(() => auth.role === 'PATIENT' ? '/patient' : '/management');
@@ -546,9 +547,8 @@ async function save() {
  finally { if (alive(ticket, actor)) busy.value = false; }
 }
 function money(value: string) { return formatVndBigInt(value, '—'); }
-const visitStatuses: Record<string, string> = { Created: 'Đã tạo', InProgress: 'Đang khám', Completed: 'Hoàn thành', Cancelled: 'Đã hủy', Correcting: 'Đang đính chính' };
 const invoiceStatuses: Record<string, string> = { Draft: 'Nháp', Pending: 'Chờ thanh toán', Unpaid: 'Chờ thanh toán', PendingPayment: 'Chờ thanh toán', PartiallyPaid: 'Thanh toán một phần', Partial: 'Thanh toán một phần', Paid: 'Đã thanh toán', Cancelled: 'Đã hủy', Canceled: 'Đã hủy', PartiallyRefunded: 'Đã hoàn một phần', Refunded: 'Đã hoàn toàn bộ' };
-function formatVisitStatus(status: string | null | undefined) { return status ? (visitStatuses[status] ?? status) : 'Chưa rõ'; }
+function formatVisitStatus(status: string | null | undefined) { return formatVisitStatusLabel(status, 'Chưa rõ'); }
 function formatInvoiceStatus(status: string | null | undefined) { return status ? (invoiceStatuses[status] ?? status) : 'Chưa lập'; }
 function visitStatusClass(status: string | null | undefined) {
   if (status === 'Completed') return 'status-completed';
