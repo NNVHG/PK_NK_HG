@@ -1,4 +1,5 @@
 using AppPolicies = Dental.Api.Policies.Policies;
+using Dental.Api.Extensions;
 using Dental.Api.RateLimiting;
 using Dental.Application.Common;
 using Dental.Application.Features.MOD_AUTH;
@@ -37,11 +38,13 @@ public sealed class PatientPhoneChangeController(PatientPhoneChangeService servi
     [HttpPost("confirm")]
     [EnableRateLimiting(PatientPhoneChangeRateLimits.Confirm)]
     public IActionResult Retired() => StatusCode(410, new { code = "PAT_PHONE_FLOW_RETIRED", message = "Vui lòng tải lại trang để đổi SĐT bằng mật khẩu hiện tại." });
-    private IActionResult Failure(Error error) => StatusCode(error.Code switch {
-        "PAT_PHONE_SMS_UNAVAILABLE" => 503, "PAT_PHONE_RATE" => 429,
-        "PAT_PHONE_STALE" or "PAT_PHONE_NUMBER" => 409,
-        var c when c == Error.Forbidden.Code => 403,
-        var c when c == Error.Conflict.Code => 409,
-        _ => 400
-    }, new { code = error.Code, message = error.Message });
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        "PAT_PHONE_SMS_UNAVAILABLE" => StatusCodes.Status503ServiceUnavailable,
+        "PAT_PHONE_RATE" => StatusCodes.Status429TooManyRequests,
+        "PAT_PHONE_STALE" or "PAT_PHONE_NUMBER" => StatusCodes.Status409Conflict,
+        var c when c == Error.Forbidden.Code => StatusCodes.Status403Forbidden,
+        var c when c == Error.Conflict.Code => StatusCodes.Status409Conflict,
+        _ => StatusCodes.Status400BadRequest
+    });
 }

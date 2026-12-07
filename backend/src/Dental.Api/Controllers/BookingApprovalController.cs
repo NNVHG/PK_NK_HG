@@ -1,4 +1,5 @@
 using AppPolicies = Dental.Api.Policies.Policies;
+using Dental.Api.Extensions;
 using Dental.Application.Common;
 using Dental.Application.Features.MOD_APP;
 using Dental.Application.Interfaces;
@@ -28,7 +29,11 @@ public sealed class BookingApprovalController(BookingApprovalService service, IC
         var r = await service.ApproveAsync(id, user, actor.RoleCode, request, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
         return r.IsSuccess ? Ok(r.Value) : Failure(r.Error);
     }
-    private IActionResult Failure(Error e) => StatusCode(e.Code switch {
-        "GEN_001" => 404, "GEN_002" => 403, "APP_APPROVAL_CONFLICT" or "APP_APPROVAL_EXPIRED" => 409, _ => 400
-    }, new { code = e.Code, message = e.Message });
+    private static IActionResult Failure(Error e) => e.ToActionResult(e.Code switch
+    {
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "APP_APPROVAL_CONFLICT" or "APP_APPROVAL_EXPIRED" => StatusCodes.Status409Conflict,
+        _ => StatusCodes.Status400BadRequest
+    });
 }

@@ -1,4 +1,5 @@
 using AppPolicies = Dental.Api.Policies.Policies;
+using Dental.Api.Extensions;
 using Dental.Api.RateLimiting;
 using Dental.Application.Common;
 using Dental.Application.Features.Staff;
@@ -40,11 +41,13 @@ public sealed class StaffPhoneChangeController(StaffPhoneChangeService service, 
         var result = await service.ConfirmAsync(userId, request, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
         return result.IsFailure ? Failure(result.Error) : Ok(new { completed = true });
     }
-    private IActionResult Failure(Error error) => StatusCode(error.Code switch {
-        "STAFF_PHONE_SMS_UNAVAILABLE" => 503, "STAFF_PHONE_OTP_RATE" => 429,
-        var c when c == Error.Forbidden.Code => 403,
-        var c when c == Error.NotFound.Code => 404,
-        var c when c == Error.Conflict.Code || c == Error.StaffPhoneExists.Code => 409,
-        _ => 400
-    }, new { code = error.Code, message = error.Message });
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        "STAFF_PHONE_SMS_UNAVAILABLE" => StatusCodes.Status503ServiceUnavailable,
+        "STAFF_PHONE_OTP_RATE" => StatusCodes.Status429TooManyRequests,
+        var c when c == Error.Forbidden.Code => StatusCodes.Status403Forbidden,
+        var c when c == Error.NotFound.Code => StatusCodes.Status404NotFound,
+        var c when c == Error.Conflict.Code || c == Error.StaffPhoneExists.Code => StatusCodes.Status409Conflict,
+        _ => StatusCodes.Status400BadRequest
+    });
 }

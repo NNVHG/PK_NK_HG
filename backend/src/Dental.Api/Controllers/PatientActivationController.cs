@@ -1,3 +1,4 @@
+using Dental.Api.Extensions;
 using Dental.Api.RateLimiting;
 using Dental.Application.Common;
 using Dental.Application.Features.MOD_AUTH;
@@ -23,7 +24,9 @@ public sealed class PatientActivationController(PatientActivationService service
     [HttpPost("complete")][AllowAnonymous][EnableRateLimiting(PatientActivationRateLimits.Complete)]
     public async Task<IActionResult> Complete(ActivationCompletion request, CancellationToken ct)
     { var r = await service.CompleteAsync(request, HttpContext.Connection.RemoteIpAddress?.ToString(), ct); return r.IsSuccess ? Ok(new { completed = true }) : Failure(r.Error); }
-    private IActionResult Failure(Error error) => StatusCode(error.Code switch {
-        "AUTH_ACTIVATION_RATE" => 429, "AUTH_ACTIVATION_UNAVAILABLE" => 503, _ => 400
-    }, new { code = error.Code, message = error.Message });
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch {
+        "AUTH_ACTIVATION_RATE" => StatusCodes.Status429TooManyRequests,
+        "AUTH_ACTIVATION_UNAVAILABLE" => StatusCodes.Status503ServiceUnavailable,
+        _ => StatusCodes.Status400BadRequest
+    });
 }

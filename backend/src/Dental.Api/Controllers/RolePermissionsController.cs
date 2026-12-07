@@ -1,3 +1,5 @@
+using Dental.Api.Extensions;
+using Dental.Application.Common;
 using Dental.Application.Features.Auth.Services;
 using Dental.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -17,9 +19,13 @@ public sealed class RolePermissionsController(RolePermissionMatrixService servic
     {
         if (user.UserId is not int id || id <= 0) return Unauthorized();
         var result = await service.GetAsync(id, user.RoleCode, ct);
-        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.Code switch
-        {
-            "AUTH_003" => 401, "GEN_002" => 403, _ => 503
-        }, new { code = result.Error.Code, message = result.Error.Message });
+        return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
     }
+
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        "AUTH_003" => StatusCodes.Status401Unauthorized,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        _ => StatusCodes.Status503ServiceUnavailable
+    });
 }
