@@ -162,8 +162,9 @@
             </div>
 
             <div class="sub-block">
-              <div class="sub-block-title">Lịch hẹn tại phòng khám hôm nay ({{ deskAppointments.length }})</div>
-              <p v-if="!deskAppointments.length" class="empty-box">Không có lịch hẹn nào trong ngày hôm nay.</p>
+              <div class="sub-block-title">Lịch hẹn tại phòng khám hôm nay ({{ deskAppointmentsError ? '—' : deskAppointments.length }})</div>
+              <p v-if="deskAppointmentsError" class="empty-box">Không tải được danh sách lịch hẹn hôm nay. Vui lòng thử làm mới.</p>
+              <p v-else-if="!deskAppointments.length" class="empty-box">Không có lịch hẹn nào trong ngày hôm nay.</p>
               <ul v-else class="work-list">
                 <li v-for="a in deskAppointments.slice(0, 4)" :key="a.appointmentId" class="work-item">
                   <div class="work-item-left">
@@ -344,6 +345,7 @@ interface SimpleAuditLog {
 const recentAuditLogs = ref<SimpleAuditLog[]>([]);
 const queueItems = ref<QueueEntryResponse[]>([]);
 const deskAppointments = ref<AppointmentResponse[]>([]);
+const deskAppointmentsError = ref(false);
 const chairItems = ref<ChairStatusRow[]>([]);
 const lowStockItems = ref<StockItem[]>([]);
 const myWorkspace = ref<WorkspaceSnapshot | null>(null);
@@ -405,8 +407,24 @@ const roleKpis = computed(() => {
       ];
     case 'RECEPTIONIST':
       return [
-        { label: 'Lịch hẹn hôm nay', tag: 'Trực tuyến & quầy', value: `${deskAppointments.value.length}`, foot: `${deskAppointments.value.filter(a => a.status === 'Scheduled').length} lịch chờ đến`, tone: 'blue' },
-        { label: 'Đã tiếp đón / Hoàn tất', tag: 'Lịch hẹn', value: `${deskAppointments.value.filter(a => a.status === 'CheckedIn' || a.status === 'Completed').length}`, foot: `${deskAppointments.value.filter(a => a.status === 'Cancelled').length} lịch đã hủy`, tone: 'amber' },
+        {
+          label: 'Lịch hẹn hôm nay',
+          tag: 'Trực tuyến & quầy',
+          value: deskAppointmentsError.value ? '—' : `${deskAppointments.value.length}`,
+          foot: deskAppointmentsError.value
+            ? 'Không tải được dữ liệu lịch hẹn'
+            : `${deskAppointments.value.filter(a => a.status === 'Scheduled').length} lịch chờ đến`,
+          tone: 'blue'
+        },
+        {
+          label: 'Đã tiếp đón / Hoàn tất',
+          tag: 'Lịch hẹn',
+          value: deskAppointmentsError.value ? '—' : `${deskAppointments.value.filter(a => a.status === 'CheckedIn' || a.status === 'Completed').length}`,
+          foot: deskAppointmentsError.value
+            ? 'Vui lòng làm mới lại dữ liệu'
+            : `${deskAppointments.value.filter(a => a.status === 'Cancelled').length} lịch đã hủy`,
+          tone: 'amber'
+        },
         { label: 'Hàng đợi đang chờ', tag: 'Tiếp đón', value: `${waitingQueueCount.value}`, foot: `${inConsultationCount.value} đang khám · ${pausedQueueCount.value} tạm dừng`, tone: 'teal' },
         { label: 'Tổng lượt hôm nay', tag: 'Trong ngày', value: `${queueItems.value.length}`, foot: `${completedQueueCount.value} ca đã hoàn tất khám`, tone: 'indigo' }
       ];
@@ -629,8 +647,17 @@ async function refreshAllData() {
         .catch(() => { lowStockItems.value = []; })
     );
   } else if (role === 'RECEPTIONIST') {
+    deskAppointmentsError.value = false;
     tasks.push(
-      loadAllDeskAppointments(todayStr).then(items => { deskAppointments.value = items; }).catch(() => { deskAppointments.value = []; })
+      loadAllDeskAppointments(todayStr)
+        .then(items => {
+          deskAppointments.value = items;
+          deskAppointmentsError.value = false;
+        })
+        .catch(() => {
+          deskAppointments.value = [];
+          deskAppointmentsError.value = true;
+        })
     );
   } else if (role === 'DENTIST') {
     if (authStore.user?.userId) {
