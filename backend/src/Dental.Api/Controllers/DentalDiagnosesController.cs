@@ -1,3 +1,5 @@
+using Dental.Api.Extensions;
+using Dental.Application.Common;
 using Dental.Application.Features.MOD_MST.DTOs;
 using Dental.Application.Features.MOD_MST.Services;
 using Dental.Application.Interfaces;
@@ -23,5 +25,11 @@ public sealed class DentalDiagnosesController(DiagnosisCatalogService service, I
     [Authorize(Policy = AppPolicies.AdminOnly)]
     public async Task<IActionResult> Update(int id, DiagnosisWriteRequest request, CancellationToken ct)
     { if (actor.UserId is not int userId) return Unauthorized(); var result = await service.SaveAsync(id, userId, actor.RoleCode, request, ct); return result.IsSuccess ? Ok(result.Value) : Failure(result.Error); }
-    private IActionResult Failure(Dental.Application.Common.Error error) => StatusCode(error.Code switch { "GEN_001" => 404, "GEN_002" => 403, "MST_071" or "MST_072" => 409, _ => 400 }, new { code = error.Code, message = error.Message });
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "MST_071" or "MST_072" => StatusCodes.Status409Conflict,
+        _ => StatusCodes.Status400BadRequest
+    });
 }
