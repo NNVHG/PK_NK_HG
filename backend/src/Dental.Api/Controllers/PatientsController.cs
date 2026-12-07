@@ -154,20 +154,15 @@ public sealed class PatientsController : ControllerBase
         return result.IsFailure ? Failure(result.Error) : Ok(result.Value);
     }
 
-    private IActionResult Failure(Error error)
+    private static IActionResult Failure(Error error)
     {
         if (error is PatientPossibleDuplicateError duplicateError)
-            return Conflict(new
-            {
-                code = error.Code,
-                message = error.Message,
-                duplicates = duplicateError.Duplicates,
-            });
+            return duplicateError.ToConflictObjectResult();
 
         var statusCode = error.Code == Error.NotFound.Code
             ? StatusCodes.Status404NotFound
             : StatusCodes.Status400BadRequest;
 
-        return StatusCode(statusCode, new { code = error.Code, message = error.Message });
+        return error.ToActionResult(statusCode);
     }
 }

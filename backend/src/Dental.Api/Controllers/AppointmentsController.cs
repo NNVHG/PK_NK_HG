@@ -203,7 +203,7 @@ public sealed class AppointmentsController : ControllerBase
         return result.IsFailure ? Failure(result.Error) : Ok(result.Value);
     }
 
-    private IActionResult Failure(Error error)
+    private static IActionResult Failure(Error error)
     {
         var statusCode = error.Code switch
         {
@@ -213,8 +213,6 @@ public sealed class AppointmentsController : ControllerBase
             _ => StatusCodes.Status400BadRequest,
         };
 
-        return error.Details is null
-            ? StatusCode(statusCode, new { code = error.Code, message = error.Message })
-            : StatusCode(statusCode, new { code = error.Code, message = error.Message, details = error.Details });
+        return error.ToActionResult(statusCode, includeDetails: true);
     }
 }

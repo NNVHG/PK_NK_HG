@@ -175,7 +175,7 @@ public sealed class ServiceCatalogController : ControllerBase
         return validation.IsValid ? null : validation.ToBadRequestObjectResult();
     }
 
-    private IActionResult Failure(Error error)
+    private static IActionResult Failure(Error error)
     {
         var statusCode = error.Code switch
         {
@@ -184,6 +184,7 @@ public sealed class ServiceCatalogController : ControllerBase
                           code == Error.ServicePriceEffectiveDateInvalid.Code => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status400BadRequest,
         };
-        return StatusCode(statusCode, new { code = error.Code, message = error.Message });
+
+        return error.ToActionResult(statusCode);
     }
 }

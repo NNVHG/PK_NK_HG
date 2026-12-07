@@ -400,7 +400,7 @@ public sealed class QueueController : ControllerBase
         => (await _queueService.GetPublicQueueDisplayAsync(ct)).Value!.InConsultation
             .FirstOrDefault(call => call.QueueNumberDisplay == queueNumber && call.ExpiresAtUtc == expiry);
 
-    private IActionResult Failure(Error error)
+    private static IActionResult Failure(Error error)
     {
         var statusCode = error.Code switch
         {
@@ -410,6 +410,6 @@ public sealed class QueueController : ControllerBase
             _ => StatusCodes.Status400BadRequest,
         };
 
-        return StatusCode(statusCode, new { code = error.Code, message = error.Message });
+        return error.ToActionResult(statusCode);
     }
 }

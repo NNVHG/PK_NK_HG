@@ -98,7 +98,7 @@ public sealed class MedicalHistoryController : ControllerBase
         return result.IsFailure ? Failure(result.Error) : Ok(result.Value);
     }
 
-    private IActionResult Failure(Error error)
+    private static IActionResult Failure(Error error)
     {
         var statusCode = error.Code switch
         {
@@ -107,6 +107,6 @@ public sealed class MedicalHistoryController : ControllerBase
             _ => StatusCodes.Status400BadRequest,
         };
 
-        return StatusCode(statusCode, new { code = error.Code, message = error.Message });
+        return error.ToActionResult(statusCode);
     }
 }
