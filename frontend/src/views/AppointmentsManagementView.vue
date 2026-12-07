@@ -1868,7 +1868,7 @@ async function submitBookingModal() {
         : (!matchedPatient.value?.hasActiveGuardian ? ' Hồ sơ trẻ đang mang trạng thái Thiếu tài khoản (chưa liên kết tài khoản người giám hộ).' : '');
     }
 
-    closeBookingModal();
+    isBookingModalOpen.value = false;
     showSuccess(successMessage);
 
     // Làm mới lại danh sách lịch hẹn
