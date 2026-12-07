@@ -48,7 +48,7 @@ public sealed class PatientTimelineController : ControllerBase
         var result = await _service.GetAsync(
             patientId, currentUserId, _currentUser.RoleCode, request, ct);
         return result.IsFailure
-            ? StatusCode(StatusCodes.Status404NotFound, new { code = result.Error.Code, message = result.Error.Message })
+            ? result.Error.ToActionResult(StatusCodes.Status404NotFound)
             : Ok(result.Value);
     }
 }

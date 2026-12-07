@@ -1,3 +1,5 @@
+using Dental.Api.Extensions;
+using Dental.Application.Common;
 using Dental.Application.Features.MOD_FDI.DTOs;
 using Dental.Application.Features.MOD_FDI.Services;
 using Dental.Application.Interfaces;
@@ -16,8 +18,14 @@ public sealed class VisitServiceDeletionController(FdiServiceDeletionService ser
         if (user.UserId is not int actorId) return Unauthorized();
         var result = await service.DeleteAsync(new(visitId, assignmentId, body.Reason), actorId, user.RoleCode,
             HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
-        return result.IsSuccess ? NoContent() : StatusCode(result.Error.Code switch
-        { "GEN_001" => 404, "GEN_002" => 403, "FDI_043" or "FDI_044" or "FDI_045" => 409, _ => 400 },
-            new { code = result.Error.Code, message = result.Error.Message });
+        return result.IsSuccess ? NoContent() : Failure(result.Error);
     }
+
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "FDI_043" or "FDI_044" or "FDI_045" => StatusCodes.Status409Conflict,
+        _ => StatusCodes.Status400BadRequest,
+    });
 }

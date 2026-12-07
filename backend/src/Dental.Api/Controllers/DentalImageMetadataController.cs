@@ -1,3 +1,4 @@
+using Dental.Api.Extensions;
 using Dental.Application.Common;
 using Dental.Application.Features.MOD_IMG;
 using Dental.Application.Interfaces;
@@ -28,11 +29,11 @@ public sealed class DentalImageMetadataController(DentalImageMetadataService ser
         var result = await service.UpdateAsync(id, user, actor.RoleCode, request, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
         return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
     }
-    private IActionResult Failure(Error e) => StatusCode(e.Code switch
+    private static IActionResult Failure(Error e) => e.ToActionResult(e.Code switch
     {
-        "GEN_001" => 404,
-        "GEN_002" => 403,
-        "IMG_METADATA_CONFLICT" or "IMG_METADATA_LOCKED" or "IMG_METADATA_LIMIT" => 409,
-        _ => 400
-    }, new { code = e.Code, message = e.Message });
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "IMG_METADATA_CONFLICT" or "IMG_METADATA_LOCKED" or "IMG_METADATA_LIMIT" => StatusCodes.Status409Conflict,
+        _ => StatusCodes.Status400BadRequest,
+    });
 }

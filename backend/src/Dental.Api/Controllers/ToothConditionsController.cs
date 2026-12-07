@@ -1,3 +1,4 @@
+using Dental.Api.Extensions;
 using Dental.Application.Common;
 using Dental.Application.Features.MOD_FDI.DTOs;
 using Dental.Application.Features.MOD_FDI.Services;
@@ -63,8 +64,11 @@ public sealed class ToothConditionsController(ToothConditionService service, ICu
         return result.IsFailure ? Failure(result.Error) : NoContent();
     }
 
-    private IActionResult Failure(Error error) => StatusCode(error.Code switch
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
     {
-        "GEN_001" => 404, "GEN_002" => 403, "FDI_003" or "FDI_006" => 409, _ => 400
-    }, new { code = error.Code, message = error.Message });
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "FDI_003" or "FDI_006" => StatusCodes.Status409Conflict,
+        _ => StatusCodes.Status400BadRequest,
+    });
 }
