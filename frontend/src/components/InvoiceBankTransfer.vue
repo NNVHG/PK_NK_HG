@@ -60,7 +60,8 @@
 
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue';
-import axios from 'axios';
+import { formatVndAmountInput, useVndAmountInput } from '@/composables/useVndAmountInput';
+import { extractApiErrorMessage, getApiErrorStatus, isAxiosApiError } from '@/utils/apiError';
 import { bankTransfersApi } from '@/services/bankTransfers';
 import type { BankTransferInfo, BankTransferResponse } from '@/services/bankTransfers';
 import { useBankTransfersStore } from '@/stores/bankTransfers';
@@ -73,7 +74,19 @@ const emit = defineEmits<{ paid: [payment: BankTransferResponse | null] }>();
 const auth = useAuthStore(); const store = useBankTransfersStore();
 const key = computed(() => `${auth.user?.userId}:${props.invoiceId}`);
 const pending = computed(() => store.pending[key.value]);
-const info = ref<BankTransferInfo | null>(null); const amount = ref<number | string>(''); const amountDisplay = ref(''); let amountComposing = false;
+const info = ref<BankTransferInfo | null>(null);
+const formatAmountInput = formatVndAmountInput;
+const {
+  amount,
+  display: amountDisplay,
+  setValue: setAmountValue,
+  resetComposing: resetAmountComposing,
+  onCompositionStart: onAmountCompositionStart,
+  onCompositionEnd: onAmountCompositionEnd,
+  onInput: onAmountInput,
+  onKeydown: onAmountKeydown,
+  onBlur: onAmountBlur
+} = useVndAmountInput();
 const dialog = ref<HTMLDialogElement | null>(null);
 const busy = ref(false); const confirmed = ref(false); const error = ref(''); const qrFailed = ref(false); const watching = ref(false);
 const remainingSeconds = ref(0); const expired = ref(false);
@@ -85,75 +98,6 @@ const qrDisplay = computed(() => MOD_BIL_bankQrDisplay(info.value?.qrUrl ?? null
 function handleQrImageError() { qrFailed.value = true; }
 const valid = computed(() => Number.isSafeInteger(Number(amount.value)) && Number(amount.value) > 0);
 const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
-function formatAmountInput(value: number | string): string {
-  if (value === '' || value === null || value === undefined) return '';
-  const digits = String(value).replace(/\D/g, '');
-  return digits ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : '';
-}
-function handleAmountInput(event: Event, restoreSelection = true) {
-  const el = event.target as HTMLInputElement | null;
-  if (!el) return;
-  const rawVal = el.value;
-  const caret = el.selectionStart ?? rawVal.length;
-  const digitsBeforeCaret = rawVal.slice(0, caret).replace(/\D/g, '').length;
-  const rawDigits = rawVal.replace(/\D/g, '');
-  const normalizedDigits = rawDigits.replace(/^0+/, '');
-  if (!normalizedDigits) {
-    amount.value = '';
-    amountDisplay.value = '';
-    if (el.value !== '') el.value = '';
-    return;
-  }
-  const parsed = Number(normalizedDigits);
-  amount.value = Number.isSafeInteger(parsed) ? parsed : normalizedDigits;
-  const formatted = normalizedDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  amountDisplay.value = formatted;
-  if (el.value !== formatted) {
-    el.value = formatted;
-    if (restoreSelection && typeof el.setSelectionRange === 'function') {
-      const leadingZerosRemoved = rawDigits.length - normalizedDigits.length;
-      const adjustedDigits = Math.max(0, digitsBeforeCaret - leadingZerosRemoved);
-      let nextPos = 0;
-      let counted = 0;
-      while (nextPos < formatted.length && counted < adjustedDigits) {
-        if (/\d/.test(formatted[nextPos])) counted++;
-        nextPos++;
-      }
-      el.setSelectionRange(nextPos, nextPos);
-    }
-  }
-}
-function onAmountCompositionStart() { amountComposing = true; }
-function onAmountCompositionEnd(event: Event) {
-  amountComposing = false;
-  handleAmountInput(event, true);
-}
-function onAmountInput(event: Event) {
-  if (amountComposing || (event as InputEvent)?.isComposing) return;
-  handleAmountInput(event, true);
-}
-function onAmountKeydown(event: KeyboardEvent) {
-  if (amountComposing || event.isComposing || event.keyCode === 229) return;
-  if (event.key !== 'Backspace') return;
-  const el = event.target as HTMLInputElement | null;
-  if (!el) return;
-  const pos = el.selectionStart;
-  const end = el.selectionEnd;
-  if (pos === null || end === null || pos !== end || pos <= 1 || el.value[pos - 1] !== ',') return;
-  event.preventDefault();
-  el.value = el.value.slice(0, pos - 2) + el.value.slice(pos);
-  if (typeof el.setSelectionRange === 'function') {
-    el.setSelectionRange(pos - 2, pos - 2);
-  } else {
-    el.selectionStart = pos - 2;
-    el.selectionEnd = pos - 2;
-  }
-  handleAmountInput({ target: el } as unknown as Event, true);
-}
-function onAmountBlur(event: Event) {
-  amountComposing = false;
-  handleAmountInput(event, false);
-}
 let version = 0; let timer: ReturnType<typeof setInterval> | undefined; let polling = false;
 let checkCurrent: (() => Promise<void>) | undefined;
 async function checkNow() { if (!qrSession.isActive()) return; if (watching.value && checkCurrent) await checkCurrent(); else await startWatching(); }
@@ -168,14 +112,14 @@ function retryQrImage() { if (qrSession.isActive()) qrFailed.value = false; }
 function stopWatching() { if (timer) clearInterval(timer); timer = undefined; watching.value = false; }
 async function load() {
   const ticket = ++version; qrSession.stop(); stopWatching(); expired.value = false; remainingSeconds.value = 0;
-  busy.value = true; confirmed.value = false; info.value = null; error.value = ''; qrFailed.value = false; amountComposing = false;
+  busy.value = true; confirmed.value = false; info.value = null; error.value = ''; qrFailed.value = false; resetAmountComposing();
   try {
     const data = await bankTransfersApi.info(props.invoiceId);
     if (ticket !== version) return;
-    info.value = data; amount.value = pending.value?.amount ?? data.remainingAmount; amountDisplay.value = formatAmountInput(amount.value);
+    info.value = data; setAmountValue(pending.value?.amount ?? data.remainingAmount);
   } catch (cause) {
     if (ticket !== version) return;
-    if (axios.isAxiosError(cause) && cause.response?.status === 409) { closeModal(); emit('paid', null); }
+    if (isAxiosApiError(cause) && getApiErrorStatus(cause) === 409) { closeModal(); emit('paid', null); }
     else error.value = 'Không thể tải thông tin chuyển khoản. Tải lại hóa đơn để đối chiếu.';
   }
   finally { if (ticket === version) busy.value = false; }
@@ -195,7 +139,7 @@ async function startWatching() {
         else error.value = '';
       } catch (cause) {
         if (ticket !== version || !watching.value || !qrSession.isActive()) return;
-        if (axios.isAxiosError(cause) && cause.response?.status === 409) { closeModal(); emit('paid', null); }
+        if (isAxiosApiError(cause) && getApiErrorStatus(cause) === 409) { closeModal(); emit('paid', null); }
         else error.value = 'Mất kết nối theo dõi. Chưa xác định tiền đã vào; kiểm tra hóa đơn khi kết nối lại.';
       } finally { polling = false; }
     }
@@ -217,8 +161,9 @@ async function simulate() {
     const payment = await bankTransfersApi.simulate(request); store.clear(requestKey);
     if (ticket === version) { confirmed.value = false; closeModal(); emit('paid', payment); }
   } catch (cause) {
-    if (axios.isAxiosError(cause) && [400, 403, 404].includes(cause.response?.status ?? 0)) store.clear(requestKey);
-    if (ticket === version) error.value = axios.isAxiosError(cause) ? cause.response?.data?.message || 'Chưa xác định kết quả. Thử lại cùng mã mô phỏng.' : 'Chưa xác định kết quả.';
+    const axiosErr = isAxiosApiError(cause);
+    if (axiosErr && [400, 403, 404].includes(getApiErrorStatus(cause) ?? 0)) store.clear(requestKey);
+    if (ticket === version) error.value = axiosErr ? extractApiErrorMessage(cause, 'Chưa xác định kết quả. Thử lại cùng mã mô phỏng.') : 'Chưa xác định kết quả.';
   } finally { if (ticket === version) busy.value = false; }
 }
 watch(() => props.invoiceId, load, { immediate: true });

@@ -25,6 +25,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { queueService, type OvernightVisit } from '@/services/queue';
+import { extractApiErrorMessage } from '@/utils/apiError';
 
 const router = useRouter();
 const entries = ref<OvernightVisit[]>([]);
@@ -72,7 +73,7 @@ async function resolve(cancel: boolean) {
       path: '/management/clinical/diagnosis', query: { queueEntryId: current.queueEntryId, visitId: current.visitId }
     });
   } catch (e) {
-    error.value = (e as {response?: {data?: {message?: string}}}).response?.data?.message || 'Chưa xác nhận được kết quả. Vui lòng thử lại.';
+    error.value = extractApiErrorMessage(e, 'Chưa xác nhận được kết quả. Vui lòng thử lại.');
   } finally {
     busy.value = false;
     if (mounted) void refresh();

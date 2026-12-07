@@ -115,6 +115,7 @@ import StaffPhoneChangeConfirmation from '@/components/StaffPhoneChangeConfirmat
 import { computed, onMounted, ref } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { authService } from '@/services/auth';
+import { extractApiErrorMessage } from '@/utils/apiError';
 
 const authStore = useAuthStore();
 const loadingProfile = ref(true);
@@ -166,32 +167,6 @@ function validateProfile(): string | null {
   return null;
 }
 
-interface ApiErrorItem {
-  message?: unknown;
-}
-interface ApiErrorLike {
-  response?: {
-    data?: {
-      message?: string;
-      errors?: ApiErrorItem[];
-    };
-  };
-}
-function asApiError(error: unknown): ApiErrorLike {
-  return typeof error === 'object' && error !== null ? (error as ApiErrorLike) : {};
-}
-
-function backendError(error: unknown, fallback: string): string {
-  const data = asApiError(error).response?.data;
-  if (Array.isArray(data?.errors)) {
-    const messages = data.errors
-      .map((item) => (typeof item?.message === 'string' ? item.message : ''))
-      .filter(Boolean);
-    if (messages.length) return messages.join(' ');
-  }
-  return data?.message || fallback;
-}
-
 async function handleUpdateProfile() {
   profileError.value = '';
   profileMessage.value = '';
@@ -216,7 +191,7 @@ async function handleUpdateProfile() {
     gender.value = normalizeGender(updated.gender);
     profileMessage.value = 'Cập nhật hồ sơ thành công.';
   } catch (error: unknown) {
-    profileError.value = backendError(error, 'Cập nhật hồ sơ thất bại. Vui lòng thử lại.');
+    profileError.value = extractApiErrorMessage(error, 'Cập nhật hồ sơ thất bại. Vui lòng thử lại.');
   } finally {
     profileSaving.value = false;
   }
@@ -247,7 +222,7 @@ async function handleChangePassword() {
     newPassword.value = '';
     confirmPassword.value = '';
   } catch (error: unknown) {
-    passwordError.value = backendError(error, 'Đổi mật khẩu thất bại. Vui lòng thử lại.');
+    passwordError.value = extractApiErrorMessage(error, 'Đổi mật khẩu thất bại. Vui lòng thử lại.');
   } finally {
     passwordSaving.value = false;
   }

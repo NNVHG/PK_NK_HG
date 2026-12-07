@@ -44,7 +44,8 @@
 
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue';
-import axios from 'axios';
+import { formatVndAmountInput, useVndAmountInput } from '@/composables/useVndAmountInput';
+import { extractApiErrorMessage, getApiErrorCode, getApiErrorResponse, getApiErrorStatus, isAxiosApiError } from '@/utils/apiError';
 import { bankTransfersApi, type BankTransferResponse } from '@/services/bankTransfers';
 import { useManualBankTransfersStore } from '@/stores/manualBankTransfers';
 import { useAuthStore } from '@/stores/auth';
@@ -55,8 +56,20 @@ const auth = useAuthStore(), store = useManualBankTransfersStore();
 const key = computed(() => `${auth.user?.userId}:${props.invoiceId}`);
 const pending = computed(() => store.pending[key.value]);
 const state = ref<Awaited<ReturnType<typeof bankTransfersApi.state>> | null>(null);
-const amount = ref<number | string>(''), amountDisplay = ref(''), reference = ref(''), confirmed = ref(false), busy = ref(false), error = ref('');
-let amountComposing = false;
+const formatAmountInput = formatVndAmountInput;
+const {
+  amount,
+  display: amountDisplay,
+  setValue: setAmountValue,
+  clear: clearAmount,
+  resetComposing: resetAmountComposing,
+  onCompositionStart: onAmountCompositionStart,
+  onCompositionEnd: onAmountCompositionEnd,
+  onInput: onAmountInput,
+  onKeydown: onAmountKeydown,
+  onBlur: onAmountBlur
+} = useVndAmountInput();
+const reference = ref(''), confirmed = ref(false), busy = ref(false), error = ref('');
 const amountInput = ref<HTMLInputElement | null>(null), referenceInput = ref<HTMLInputElement | null>(null);
 const canWrite = computed(() => ['ADMIN', 'RECEPTIONIST'].includes(auth.role));
 const payable = computed(() => !!state.value && [1, 2, 5].includes(state.value.status) && state.value.remainingAmount > 0);
@@ -64,85 +77,16 @@ const validAmount = computed(() => Number.isSafeInteger(Number(amount.value)) &&
 const validReference = computed(() => /^[A-Za-z0-9_-]{6,20}$/.test(reference.value));
 const excess = computed(() => Math.max(0, Number(amount.value) - (pending.value?.expectedRemainingAmount ?? state.value?.remainingAmount ?? 0)));
 const money = (v: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(v);
-function formatAmountInput(value: number | string): string {
-  if (value === '' || value === null || value === undefined) return '';
-  const digits = String(value).replace(/\D/g, '');
-  return digits ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : '';
-}
-function handleAmountInput(event: Event, restoreSelection = true) {
-  const el = event.target as HTMLInputElement | null;
-  if (!el) return;
-  const rawVal = el.value;
-  const caret = el.selectionStart ?? rawVal.length;
-  const digitsBeforeCaret = rawVal.slice(0, caret).replace(/\D/g, '').length;
-  const rawDigits = rawVal.replace(/\D/g, '');
-  const normalizedDigits = rawDigits.replace(/^0+/, '');
-  if (!normalizedDigits) {
-    amount.value = '';
-    amountDisplay.value = '';
-    if (el.value !== '') el.value = '';
-    return;
-  }
-  const parsed = Number(normalizedDigits);
-  amount.value = Number.isSafeInteger(parsed) ? parsed : normalizedDigits;
-  const formatted = normalizedDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  amountDisplay.value = formatted;
-  if (el.value !== formatted) {
-    el.value = formatted;
-    if (restoreSelection && typeof el.setSelectionRange === 'function') {
-      const leadingZerosRemoved = rawDigits.length - normalizedDigits.length;
-      const adjustedDigits = Math.max(0, digitsBeforeCaret - leadingZerosRemoved);
-      let nextPos = 0;
-      let counted = 0;
-      while (nextPos < formatted.length && counted < adjustedDigits) {
-        if (/\d/.test(formatted[nextPos])) counted++;
-        nextPos++;
-      }
-      el.setSelectionRange(nextPos, nextPos);
-    }
-  }
-}
-function onAmountCompositionStart() { amountComposing = true; }
-function onAmountCompositionEnd(event: Event) {
-  amountComposing = false;
-  handleAmountInput(event, true);
-}
-function onAmountInput(event: Event) {
-  if (amountComposing || (event as InputEvent)?.isComposing) return;
-  handleAmountInput(event, true);
-}
-function onAmountKeydown(event: KeyboardEvent) {
-  if (amountComposing || event.isComposing || event.keyCode === 229) return;
-  if (event.key !== 'Backspace') return;
-  const el = event.target as HTMLInputElement | null;
-  if (!el) return;
-  const pos = el.selectionStart;
-  const end = el.selectionEnd;
-  if (pos === null || end === null || pos !== end || pos <= 1 || el.value[pos - 1] !== ',') return;
-  event.preventDefault();
-  el.value = el.value.slice(0, pos - 2) + el.value.slice(pos);
-  if (typeof el.setSelectionRange === 'function') {
-    el.setSelectionRange(pos - 2, pos - 2);
-  } else {
-    el.selectionStart = pos - 2;
-    el.selectionEnd = pos - 2;
-  }
-  handleAmountInput({ target: el } as unknown as Event, true);
-}
-function onAmountBlur(event: Event) {
-  amountComposing = false;
-  handleAmountInput(event, false);
-}
 let version = 0;
 
 async function load() {
-  const ticket = ++version; state.value = null; confirmed.value = false; error.value = ''; amount.value = ''; amountDisplay.value = ''; amountComposing = false; reference.value = '';
+  const ticket = ++version; state.value = null; confirmed.value = false; error.value = ''; clearAmount(); resetAmountComposing(); reference.value = '';
   if (!canWrite.value) { busy.value = false; return; }
   busy.value = true;
   try {
     const data = await bankTransfersApi.state(props.invoiceId);
     if (ticket !== version) return;
-    state.value = data; amount.value = pending.value?.amount ?? data.remainingAmount; amountDisplay.value = formatAmountInput(amount.value); reference.value = pending.value?.transactionReference ?? '';
+    state.value = data; setAmountValue(pending.value?.amount ?? data.remainingAmount); reference.value = pending.value?.transactionReference ?? '';
   } catch { if (ticket === version) error.value = 'Không tải được số dư. Tải lại và đối chiếu trước khi xác nhận.'; }
   finally { if (ticket === version) busy.value = false; }
 }
@@ -161,17 +105,18 @@ async function receive() {
     store.clear(requestKey);
     if (ticket === version) { confirmed.value = false; reference.value = ''; emit('paid', payment); }
   } catch (cause) {
-    const response = axios.isAxiosError(cause) ? cause.response : undefined;
-    const code = response?.data?.code;
-    const definitive = [400, 401, 403, 404].includes(response?.status ?? 0) || ['BIL_064', 'BIL_065'].includes(code);
+    const response = isAxiosApiError(cause) ? getApiErrorResponse(cause) : undefined;
+    const status = getApiErrorStatus(cause) ?? 0;
+    const code = getApiErrorCode(cause);
+    const definitive = (response && [400, 401, 403, 404].includes(status)) || (response && ['BIL_064', 'BIL_065'].includes(code ?? ''));
     if (definitive) store.clear(requestKey);
     if (ticket !== version) return;
     confirmed.value = false;
-    if (code === 'BIL_064') {
+    if (response && code === 'BIL_064') {
       await load();
       if (ticket + 1 !== version) return;
-      error.value = response?.data?.message ?? 'Số dư thay đổi. Đối chiếu lại trước khi xác nhận.';
-    } else error.value = response?.data?.message || 'Chưa xác định kết quả. Đối chiếu hoặc thử lại cùng yêu cầu; không nhận thêm tiền khách.';
+      error.value = extractApiErrorMessage(cause, 'Số dư thay đổi. Đối chiếu lại trước khi xác nhận.');
+    } else error.value = response ? extractApiErrorMessage(cause, 'Chưa xác định kết quả. Đối chiếu hoặc thử lại cùng yêu cầu; không nhận thêm tiền khách.') : 'Chưa xác định kết quả. Đối chiếu hoặc thử lại cùng yêu cầu; không nhận thêm tiền khách.';
   } finally { if (ticket === version) busy.value = false; }
 }
 watch(() => `${key.value}:${auth.role}`, load, { immediate: true });

@@ -242,6 +242,7 @@ import StaffPhoneChangeRequest from '@/components/StaffPhoneChangeRequest.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { staffService, type StaffAccount, type StaffStatusAction as StatusAction } from '@/services/staff';
+import { extractApiErrorMessage } from '@/utils/apiError';
 import { useAuthStore } from '@/stores/auth';
 
 interface StaffForm {
@@ -308,32 +309,6 @@ function emptyForm(): StaffForm {
   };
 }
 
-interface ApiErrorItem {
-  message?: unknown;
-}
-interface ApiErrorLike {
-  response?: {
-    data?: {
-      message?: string;
-      errors?: ApiErrorItem[];
-    };
-  };
-}
-function asApiError(error: unknown): ApiErrorLike {
-  return typeof error === 'object' && error !== null ? (error as ApiErrorLike) : {};
-}
-
-function backendError(error: unknown, fallback: string): string {
-  const data = asApiError(error).response?.data;
-  if (Array.isArray(data?.errors)) {
-    const messages = data.errors
-      .map((item) => (typeof item?.message === 'string' ? item.message : ''))
-      .filter(Boolean);
-    if (messages.length) return messages.join(' ');
-  }
-  return data?.message || fallback;
-}
-
 async function loadStaff() {
   const requestId = ++listRequestId;
   loading.value = true;
@@ -356,7 +331,7 @@ async function loadStaff() {
     }
   } catch (error: unknown) {
     if (requestId === listRequestId) {
-      pageError.value = backendError(error, 'Không tải được danh sách nhân viên. Vui lòng thử lại.');
+      pageError.value = extractApiErrorMessage(error, 'Không tải được danh sách nhân viên. Vui lòng thử lại.');
     }
   } finally {
     if (requestId === listRequestId) loading.value = false;
@@ -460,7 +435,7 @@ async function saveStaff() {
     Object.assign(form, emptyForm());
     await loadStaff();
   } catch (error: unknown) {
-    formError.value = backendError(error, 'Không lưu được tài khoản. Vui lòng thử lại.');
+    formError.value = extractApiErrorMessage(error, 'Không lưu được tài khoản. Vui lòng thử lại.');
   } finally {
     saving.value = false;
   }
@@ -488,7 +463,7 @@ async function confirmStatusChange() {
     successMessage.value = action === 'lock' ? 'Đã khóa tài khoản nhân viên.' : 'Đã mở khóa tài khoản nhân viên.';
     await loadStaff();
   } catch (error: unknown) {
-    confirmationError.value = backendError(error, 'Không thể cập nhật trạng thái tài khoản. Vui lòng thử lại.');
+    confirmationError.value = extractApiErrorMessage(error, 'Không thể cập nhật trạng thái tài khoản. Vui lòng thử lại.');
   } finally {
     statusSaving.value = false;
   }

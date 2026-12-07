@@ -19,20 +19,10 @@ import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { authService } from '@/services/auth';
+import { extractApiErrorMessage, getApiErrorStatus } from '@/utils/apiError';
 const auth = useAuthStore(), router = useRouter();
 const pending = ref<{ challengeId: string; newPhone: string; expiresAtUtc: string } | null>(null);
 const code = ref(''), confirmed = ref(false), busy = ref(false), message = ref(''), error = ref('');
-interface ApiErrorLike {
-  response?: {
-    status?: number;
-    data?: {
-      message?: string;
-    };
-  };
-}
-function asApiError(error: unknown): ApiErrorLike {
-  return typeof error === 'object' && error !== null ? (error as ApiErrorLike) : {};
-}
 let active = true;
 function clear() { pending.value = null; code.value = ''; confirmed.value = false; message.value = ''; error.value = ''; }
 onUnmounted(() => { active = false; clear(); });
@@ -49,7 +39,7 @@ async function load() {
     if (item && (!item.challengeId || !/^0[0-9]{9}$/.test(item.newPhone) || !Number.isFinite(Date.parse(item.expiresAtUtc)))) throw new Error('Invalid response');
     pending.value = item ?? null;
     if (!item) message.value = 'Chưa có yêu cầu còn hiệu lực. Liên hệ Admin khi cần đổi số.';
-  } catch (e: unknown) { const apiErr = asApiError(e); if (active && apiErr.response?.status !== 403) error.value = apiErr.response?.data?.message || 'Không tải được yêu cầu. Hãy kiểm tra lại.'; }
+  } catch (e: unknown) { if (active && getApiErrorStatus(e) !== 403) error.value = extractApiErrorMessage(e, 'Không tải được yêu cầu. Hãy kiểm tra lại.'); }
   finally { if (active) busy.value = false; }
 }
 async function confirm() {
@@ -65,7 +55,7 @@ async function confirm() {
     clear();
     auth.clearSession();
     await router.replace('/login?phoneChanged=1');
-  } catch (e: unknown) { if (active) { code.value = ''; confirmed.value = false; error.value = asApiError(e).response?.data?.message || 'Chưa xác định kết quả. Kiểm tra đăng nhập/số hiện tại trước khi yêu cầu mới.'; } }
+  } catch (e: unknown) { if (active) { code.value = ''; confirmed.value = false; error.value = extractApiErrorMessage(e, 'Chưa xác định kết quả. Kiểm tra đăng nhập/số hiện tại trước khi yêu cầu mới.'); } }
   finally { if (active) busy.value = false; }
 }
 </script>

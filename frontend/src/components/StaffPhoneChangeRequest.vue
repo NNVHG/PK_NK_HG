@@ -16,22 +16,13 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { staffService } from '@/services/staff';
+import { extractApiErrorMessage } from '@/utils/apiError';
 import { useAuthStore } from '@/stores/auth';
 const props = defineProps<{ userId: number; staffName: string }>();
 defineEmits<{ close: [] }>();
 const auth = useAuthStore();
 const newPhone = ref(''), confirmed = ref(false), busy = ref(false), error = ref(''), message = ref('');
 const phoneInput = ref<HTMLInputElement | null>(null);
-interface ApiErrorLike {
-  response?: {
-    data?: {
-      message?: string;
-    };
-  };
-}
-function asApiError(error: unknown): ApiErrorLike {
-  return typeof error === 'object' && error !== null ? (error as ApiErrorLike) : {};
-}
 const returnFocus = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null;
 onMounted(() => phoneInput.value?.focus());
 let active = true;
@@ -50,7 +41,7 @@ async function submit() {
     if (!data?.challengeId || !data?.expiresAtUtc) throw new Error('Invalid response');
     message.value = 'Đã gửi OTP, có hạn 5 phút. Nhân viên mở Hồ sơ cá nhân để xác nhận. Số đăng nhập chưa đổi; mật khẩu được giữ nguyên.';
     confirmed.value = false;
-  } catch (e: unknown) { if (active) error.value = asApiError(e).response?.data?.message || 'Không gửi được yêu cầu. Kiểm tra lại trước khi gửi mới.'; }
+  } catch (e: unknown) { if (active) error.value = extractApiErrorMessage(e, 'Không gửi được yêu cầu. Kiểm tra lại trước khi gửi mới.'); }
   finally { if (active) busy.value = false; }
 }
 </script>

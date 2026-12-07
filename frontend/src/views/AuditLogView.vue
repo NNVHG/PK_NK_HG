@@ -142,6 +142,7 @@
 import DateFilterPicker from '@/components/DateFilterPicker.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { auditLogsService, type AuditLog } from '@/services/auditLogs';
+import { extractApiErrorMessage } from '@/utils/apiError';
 
 const filters = reactive({ performedBy: '', roleCode: '', action: '', entityType: '', fromDate: '', toDate: '' });
 const items = ref<AuditLog[]>([]);
@@ -157,32 +158,6 @@ const firstItem = computed(() => totalCount.value === 0 ? 0 : (page.value - 1) *
 const lastItem = computed(() => Math.min(page.value * pageSize.value, totalCount.value));
 
 onMounted(() => loadLogs());
-
-interface ApiErrorItem {
-  message?: unknown;
-}
-interface ApiErrorLike {
-  response?: {
-    data?: {
-      message?: string;
-      errors?: ApiErrorItem[];
-    };
-  };
-}
-function asApiError(error: unknown): ApiErrorLike {
-  return typeof error === 'object' && error !== null ? (error as ApiErrorLike) : {};
-}
-
-function backendError(error: unknown): string {
-  const data = asApiError(error).response?.data;
-  if (Array.isArray(data?.errors)) {
-    const messages = data.errors
-      .map((item) => (typeof item?.message === 'string' ? item.message : ''))
-      .filter(Boolean);
-    if (messages.length) return messages.join(' ');
-  }
-  return data?.message || 'Không tải được nhật ký thao tác. Vui lòng thử lại.';
-}
 
 async function loadLogs() {
   const currentRequest = ++requestNumber;
@@ -208,7 +183,9 @@ async function loadLogs() {
       await loadLogs();
     }
   } catch (error: unknown) {
-    if (currentRequest === requestNumber) pageError.value = backendError(error);
+    if (currentRequest === requestNumber) {
+      pageError.value = extractApiErrorMessage(error, 'Không tải được nhật ký thao tác. Vui lòng thử lại.');
+    }
   } finally {
     if (currentRequest === requestNumber) loading.value = false;
   }
