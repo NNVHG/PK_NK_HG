@@ -143,8 +143,6 @@ builder.Services.AddScoped<Dental.Application.Features.MOD_APP.IBookingRequestRe
 builder.Services.AddScoped<Dental.Application.Features.MOD_APP.BookingRequestService>();
 builder.Services.AddScoped<Dental.Application.Features.MOD_APP.IBookingApprovalRepository, BookingApprovalRepository>();
 builder.Services.AddScoped<Dental.Application.Features.MOD_APP.BookingApprovalService>();
-builder.Services.AddHttpClient<IBookingOtpDelivery, BookingOtpSms>(client => client.Timeout=TimeSpan.FromSeconds(10)).RemoveAllLoggers();
-builder.Services.AddSingleton<Dental.Application.Features.MOD_APP.IBookingOtp>(provider => new BookingOtp(provider.GetRequiredService<IBookingOtpDelivery>(),provider.GetRequiredService<TimeProvider>()));
 builder.Services.AddScoped<IQrPatientIntakeRepository, QrPatientIntakeRepository>();
 builder.Services.AddScoped<Dental.Application.Features.MOD_PAT.QrPatientIntakeService>();
 builder.Services.AddScoped<IClinicPrintSettingsRepository, ClinicPrintSettingsRepository>();
@@ -237,7 +235,6 @@ builder.Services.AddScoped<PatientQueryRequestValidator>();
 builder.Services.AddScoped<UpdatePatientRequestValidator>();
 builder.Services.AddScoped<PatientTimelineQueryRequestValidator>();
 builder.Services.AddScoped<LoginRequestValidator>();
-builder.Services.AddScoped<RegisterRequestValidator>();
 builder.Services.AddScoped<VisitQueryRequestValidator>();
 builder.Services.AddScoped<UpdateVisitDiagnosisRequestValidator>();
 builder.Services.AddScoped<CreatePostTreatmentNoteRequestValidator>();
@@ -358,20 +355,6 @@ app.Services.GetRequiredService<IKeyedIdentityHasher>();
 
 // ===== Middleware pipeline =====
 app.UseMiddleware<GlobalExceptionMiddleware>();
-
-if (!app.Environment.IsDevelopment())
-{
-    app.Use(async (context, next) =>
-    {
-        if (context.Request.Path.StartsWithSegments("/api/dev"))
-        {
-            context.Response.StatusCode = StatusCodes.Status404NotFound;
-            return;
-        }
-
-        await next();
-    });
-}
 
 if (app.Environment.IsDevelopment())
 {

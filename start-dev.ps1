@@ -19,7 +19,9 @@ function Get-LocalSecretGroup([string]$Name) {
         '^POSTGRES_PASSWORD$' { return 'Docker' }
         '^Vnpay(Sandbox|Payment)__(Enabled|TerminalCode|HashSecret|PaymentUrl|ReturnUrl)$' { return 'Backend' }
         '^(VIETTEL_TTS_(TOKEN|VOICE|SPEED)|ViettelTts__(Token|Voice|Speed))$' { return 'Backend' }
-        '^(ConnectionStrings__Default|Jwt__Secret|IdentitySecurity__(HmacKey|CurrentVersion|Keys__[1-9][0-9]*)|Seed__(AdminPhone|AdminPassword|DemoUsers|DemoPassword|PatientTestFixtures)|Payment__Webhook(SecretKey|ActorUserId)|(PasswordRecovery|PatientActivation|GuestBooking)__Sms__(Enabled|AccountSid|AuthToken|From))$' { return 'Backend' }
+        '^(ConnectionStrings__Default|Jwt__Secret|IdentitySecurity__(HmacKey|CurrentVersion|Keys__[1-9][0-9]*)|Seed__(AdminPhone|AdminPassword|DemoUsers|DemoPassword|PatientTestFixtures)|Payment__Webhook(SecretKey|ActorUserId)|(PasswordRecovery|PatientActivation)__Sms__(Enabled|AccountSid|AuthToken|From))$' { return 'Backend' }
+        # Giữ tương thích ngược cho secrets.json cũ còn khóa GuestBooking__Sms__* sau DEC-01a (bỏ qua, không nạp vào env).
+        '^GuestBooking__Sms__(Enabled|AccountSid|AuthToken|From)$' { return 'Legacy' }
     }
 }
 
@@ -53,6 +55,7 @@ function Read-LocalSecrets {
         if ($entry.Value -isnot [string] -and $entry.Value -isnot [bool] -and $entry.Value -isnot [ValueType]) {
             Stop-WithMessage 'secrets.json chỉ nhận chuỗi, số hoặc giá trị đúng/sai cho mỗi trường.'
         }
+        if ($group -eq 'Legacy') { continue }
         $value = [string]$entry.Value
         if (-not [string]::IsNullOrWhiteSpace($value)) {
             $name = $entry.Name

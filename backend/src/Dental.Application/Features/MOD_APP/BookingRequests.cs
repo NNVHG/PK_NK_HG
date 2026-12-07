@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using Dental.Application.Common;
 using Dental.Domain.Constants;
 using FluentValidation;
@@ -6,17 +5,7 @@ namespace Dental.Application.Features.MOD_APP;
 
 public sealed record BookingIntent(string FullName,string Phone,DateOnly DateOfBirth,string Gender,string? Email,
     DateOnly AppointmentDate,TimeOnly SlotTime,int? DentistId,string? Notes,string ScheduleRevision,int? PatientId=null);
-public sealed record BookingOtpRequest(BookingIntent Intent);
-public sealed record BookingOtpResponse(Guid ChallengeId,int ExpiresInSeconds=300,int ResendAfterSeconds=60);
-[method: JsonConstructor]
-public sealed record SubmitBookingRequest(BookingIntent Intent,Guid ClientRequestId,bool Confirmed)
-{
-    // Compatibility constructor for existing internal callers; appointment submission no longer uses OTP.
-    public SubmitBookingRequest(BookingIntent intent,Guid challengeId,string code,Guid clientRequestId,bool confirmed)
-        :this(intent,clientRequestId,confirmed){ChallengeId=challengeId;Code=code;}
-    public Guid ChallengeId { get; init; }
-    public string Code { get; init; } = string.Empty;
-}
+public sealed record SubmitBookingRequest(BookingIntent Intent,Guid ClientRequestId,bool Confirmed);
 public sealed record BookingReceipt(Guid RequestId,string Status);
 public sealed record PublicBookingCatalog(string Today,string[] Slots,int DurationMinutes,string Revision);
 public sealed record BookingRequestRow(int Id,string FullName,string Phone,DateOnly DateOfBirth,DateOnly AppointmentDate,
@@ -30,12 +19,6 @@ public interface IBookingRequestRepository
     Task<Result<BookingReceipt>> SubmitAsync(SubmitBookingRequest request,int? actor,string? role,string? ip,CancellationToken ct);
     Task<Result<PagedResult<BookingRequestRow>>> ListAsync(int actor,string role,int page,CancellationToken ct);
     Task<Result<bool>> RejectAsync(int id,int actor,string role,RejectBookingRequest request,string? ip,CancellationToken ct);
-}
-public interface IBookingOtp
-{
-    bool IsConfigured { get; }
-    Task<Result<BookingOtpResponse>> IssueAsync(BookingIntent intent,int? actor,CancellationToken ct);
-    bool Consume(SubmitBookingRequest request,int? actor);
 }
 public sealed class BookingIntentValidator:AbstractValidator<BookingIntent>
 {
@@ -66,18 +49,10 @@ public sealed class BookingIntentValidator:AbstractValidator<BookingIntent>
         return match.Success && !string.IsNullOrWhiteSpace(match.Groups[1].Value);
     }
 }
-public sealed class BookingRequestService(IBookingRequestRepository repository,IBookingOtp otp,VietnamClock clock)
+public sealed class BookingRequestService(IBookingRequestRepository repository,VietnamClock clock)
 {
-    public static readonly Error InvalidOtp=new("APP_REQUEST_OTP","Mã xác thực không đúng, hết hạn hoặc đã dùng. Yêu cầu mã mới khi cần.");
     private bool Valid(BookingIntent? intent)=>intent is not null&&new BookingIntentValidator(clock).Validate(intent).IsValid;
     public Task<PublicBookingCatalog> CatalogAsync(CancellationToken ct=default)=>repository.CatalogAsync(ct);
-    public async Task<Result<BookingOtpResponse>> RequestOtpAsync(BookingOtpRequest request,int? actor,string? role,CancellationToken ct=default)
-    {
-        if(!Valid(request.Intent))return Result<BookingOtpResponse>.Failure(Error.Validation);
-        if(!otp.IsConfigured)return Result<BookingOtpResponse>.Failure(new Error("APP_REQUEST_UNAVAILABLE","Kênh xác thực đặt lịch chưa sẵn sàng. Vui lòng liên hệ phòng khám."));
-        var valid=await repository.ValidateAsync(request.Intent,actor,role,ct);
-        return valid.IsFailure?Result<BookingOtpResponse>.Failure(valid.Error):await otp.IssueAsync(request.Intent,actor,ct);
-    }
     public async Task<Result<BookingReceipt>> SubmitAsync(SubmitBookingRequest request,int? actor,string? role,string? ip,CancellationToken ct=default)
     {
         if(!Valid(request.Intent)||!request.Confirmed||request.ClientRequestId==Guid.Empty)return Result<BookingReceipt>.Failure(Error.Validation);
