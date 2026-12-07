@@ -39,11 +39,11 @@ public sealed class InvoicePortalRepository(DentalDbContext db) : IInvoicePortal
         if (untilUtc is DateTime until) query = query.Where(i => i.CreatedAt < until);
         var count = await query.CountAsync(ct);
         var rows = await query.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id).Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(i => new { i.Id, i.InvoiceCode, Status = (int)i.Status, i.TotalAmount, i.PaidAmount, i.CreatedAt,
+            .Select(i => new { i.Id, i.InvoiceCode, Status = (int)i.Status, i.TotalAmount, i.DiscountAmount, i.PaidAmount, i.CreatedAt,
                 i.Visit.Patient.PatientNumber, PatientName = i.Visit.Patient.FullName }).ToListAsync(ct);
         return PagedResult<InvoiceLookupResponse>.Create(rows.Select(i => new InvoiceLookupResponse(i.Id, i.InvoiceCode, i.Status,
-            i.TotalAmount, i.PaidAmount, i.TotalAmount - i.PaidAmount, "BN" + i.PatientNumber.ToString("D6", CultureInfo.InvariantCulture),
-            i.PatientName, i.CreatedAt)).ToList(), count, page, pageSize);
+            i.TotalAmount, i.PaidAmount, i.TotalAmount - i.DiscountAmount - i.PaidAmount, "BN" + i.PatientNumber.ToString("D6", CultureInfo.InvariantCulture),
+            i.PatientName, i.CreatedAt) { DiscountAmount = i.DiscountAmount }).ToList(), count, page, pageSize);
     }
     public async Task<PagedResult<InvoicePortalPaymentResponse>?> GetPaymentsAsync(int invoiceId, int patientId, int userId, int page, int pageSize, CancellationToken ct = default)
     {
