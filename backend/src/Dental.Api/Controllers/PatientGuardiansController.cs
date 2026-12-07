@@ -1,3 +1,4 @@
+using Dental.Api.Extensions;
 using Dental.Application.Common;
 using Dental.Application.Features.Patients.DTOs;
 using Dental.Application.Features.Patients.Services;
@@ -128,16 +129,11 @@ public sealed class PatientGuardiansController(
         return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
     }
 
-    private IActionResult Failure(Error error)
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
     {
-        var statusCode = error.Code switch
-        {
-            "GEN_001" or "PAT_GUARDIAN_NOT_FOUND" or "PAT_WARD_NOT_FOUND" => StatusCodes.Status404NotFound,
-            "GEN_002" => StatusCodes.Status403Forbidden,
-            "PAT_GUARDIAN_CONFLICT" or "PAT_PROMOTE_CONFLICT" or "PAT_WARD_ALREADY_HAS_GUARDIAN" or "PAT_CITIZEN_ID_DUPLICATE" => StatusCodes.Status409Conflict,
-            _ => StatusCodes.Status400BadRequest
-        };
-
-        return StatusCode(statusCode, new { code = error.Code, message = error.Message });
-    }
+        "GEN_001" or "PAT_GUARDIAN_NOT_FOUND" or "PAT_WARD_NOT_FOUND" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "PAT_GUARDIAN_CONFLICT" or "PAT_PROMOTE_CONFLICT" or "PAT_WARD_ALREADY_HAS_GUARDIAN" or "PAT_CITIZEN_ID_DUPLICATE" => StatusCodes.Status409Conflict,
+        _ => StatusCodes.Status400BadRequest
+    });
 }

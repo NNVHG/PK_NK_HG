@@ -1,3 +1,5 @@
+using Dental.Api.Extensions;
+using Dental.Application.Common;
 using Dental.Application.Features.MOD_PAT;
 using Dental.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -17,7 +19,7 @@ public sealed class PatientCitizenIdController(PatientCitizenIdService service, 
     {
         if (actor.UserId is not int id) return Unauthorized();
         var result = await service.ReadAsync(patientId, id, actor.RoleCode, ct);
-        return result.IsSuccess ? Ok(result.Value) : Failure(result.Error.Code, result.Error.Message);
+        return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
     }
     [HttpPut]
     [Authorize(Policy = AppPolicies.PatientManage)]
@@ -25,8 +27,13 @@ public sealed class PatientCitizenIdController(PatientCitizenIdService service, 
     {
         if (actor.UserId is not int id) return Unauthorized();
         var result = await service.SaveAsync(patientId, id, actor.RoleCode, request, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
-        return result.IsSuccess ? Ok(result.Value) : Failure(result.Error.Code, result.Error.Message);
+        return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
     }
-    private IActionResult Failure(string code, string message) => StatusCode(code switch {
-        "GEN_001" => 404, "GEN_002" => 403, "PAT_ID_DUPLICATE" or "PAT_ID_CONFLICT" => 409, _ => 400 }, new { code, message });
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "PAT_ID_DUPLICATE" or "PAT_ID_CONFLICT" => StatusCodes.Status409Conflict,
+        _ => StatusCodes.Status400BadRequest
+    });
 }
