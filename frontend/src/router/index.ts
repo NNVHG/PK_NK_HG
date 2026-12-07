@@ -42,6 +42,8 @@ const sharedLegacyDestinations: Record<string, [string, string]> = {
   'fdi-condition': ['patient-portal-fdi-condition', 'management-fdi-condition']
 };
 
+const LegacyRedirectPlaceholder = { render: () => null };
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
@@ -75,9 +77,9 @@ const router = createRouter({
     { path: '/management/patients', name: 'management-patients', component: () => import('@/views/PatientsView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST', 'DENTIST', 'ASSISTANT'] } },
     { path: '/management/patients/:id(\\d+)', name: 'management-patient-detail', component: () => import('@/views/PatientDetailView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST', 'DENTIST', 'ASSISTANT'] } },
     { path: '/management/appointments', name: 'management-appointments', component: () => import('@/views/AppointmentsManagementView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST'] } },
-    { path: '/management/appointments/requests', redirect: '/management/queue/check-in' },
-    { path: '/management/appointments/counter', redirect: (to) => ({ path: '/management/appointments', query: { ...to.query, tab: 'counter' } }) },
-    { path: '/management/appointments/desk', redirect: (to) => ({ path: '/management/appointments', query: { ...to.query, tab: 'desk' } }) },
+    { path: '/management/appointments/requests', redirect: (to) => ({ name: 'management-queue-check-in', query: to.query, hash: to.hash }) },
+    { path: '/management/appointments/counter', redirect: (to) => ({ path: '/management/appointments', query: { ...to.query, tab: 'counter' }, hash: to.hash }) },
+    { path: '/management/appointments/desk', redirect: (to) => ({ path: '/management/appointments', query: { ...to.query, tab: 'desk' }, hash: to.hash }) },
     { path: '/management/invoices/vnpay-result', name: 'management-vnpay-result', component: () => import('@/views/VnpaySandboxResultView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST'] } },
     { path: '/management/invoices', name: 'management-invoices', component: () => import('@/views/InvoicesView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST'] } },
     { path: '/management/medicine-dispensing', name: 'management-medicine-dispensing', component: () => import('@/views/MedicineDispensingView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST'] } },
@@ -110,7 +112,7 @@ const router = createRouter({
 
     { path: '/my-record', name: 'my-patient-record', component: () => import('@/views/MyPatientRecordView.vue'), meta: { requiresAuth: true, roles: ['PATIENT'] } },
     {path:'/book-appointment',name:'guest-booking',component:()=>import('@/views/GuestBookingView.vue'),meta:{requiresAuth:false}},
-    {path:'/appointments/requests',name:'booking-request-review',component:()=>import('@/views/BookingRequestReviewView.vue'),meta:{requiresAuth:true,roles:['ADMIN','RECEPTIONIST']}},
+    {path:'/appointments/requests',name:'booking-request-review',component:LegacyRedirectPlaceholder,meta:{requiresAuth:true,roles:['ADMIN','RECEPTIONIST']}},
     { path: '/clinical/visits/:visitId/images', name: 'tooth-image-lookup', component: () => import('@/views/ToothImageLookupView.vue'), meta: { requiresAuth: true, roles: ['ADMIN', 'DENTIST', 'RECEPTIONIST', 'PATIENT'] } },
     { path: '/admin/medicine-stock', name: 'medicine-stock', redirect: { name: 'management-medicine-catalog', query: { tab: 'stock' } }, meta: { requiresAuth: true, roles: ['ADMIN'] } },
     { path: '/staff/chair-status', name: 'chair-status', redirect: '/management/admin/chairs' },
@@ -198,7 +200,7 @@ const router = createRouter({
     {
       path: '/appointments/desk',
       name: 'appointment-desk',
-      component: () => import('@/views/AppointmentDeskView.vue'),
+      component: LegacyRedirectPlaceholder,
       meta: { requiresAuth: true, roles: ['ADMIN', 'RECEPTIONIST'] }
     },
     {
@@ -246,7 +248,7 @@ const router = createRouter({
     {
       path: '/appointments',
       name: 'appointments',
-      component: () => import('@/views/AppointmentsView.vue'),
+      component: LegacyRedirectPlaceholder,
       meta: { requiresAuth: true, roles: ['PATIENT'] }
     },
     {
