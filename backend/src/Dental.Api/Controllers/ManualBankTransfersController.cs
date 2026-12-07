@@ -1,3 +1,5 @@
+using Dental.Api.Extensions;
+using Dental.Application.Common;
 using Dental.Application.Features.MOD_BIL.DTOs;
 using Dental.Application.Features.MOD_BIL.Services;
 using Dental.Application.Interfaces;
@@ -20,9 +22,14 @@ public sealed class ManualBankTransfersController(ManualBankTransferService serv
         if (user.UserId is not int actor) return Unauthorized();
         var result = await service.ConfirmAsync(invoiceId, request, actor, user.RoleCode,
             HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
-        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.Code switch
-        {
-            "GEN_001" => 404, "GEN_002" => 403, "GEN_003" or "BIL_032" => 400, _ => 409
-        }, new { code = result.Error.Code, message = result.Error.Message });
+        return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
     }
+
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "GEN_003" or "BIL_032" => StatusCodes.Status400BadRequest,
+        _ => StatusCodes.Status409Conflict,
+    });
 }

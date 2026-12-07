@@ -1,3 +1,4 @@
+using Dental.Api.Extensions;
 using Dental.Application.Common;
 using Dental.Application.Features.MOD_BIL.Services;
 using Dental.Application.Features.MOD_BIL.Validators;
@@ -81,8 +82,11 @@ public sealed class InvoiceDraftController(InvoiceDraftService service, IInvoice
         return Ok(rows.Select(x => new { x.Id, x.ActorUserId, x.CancelledInvoiceId, x.Reason, x.CreatedAt }));
     }
 
-    private IActionResult Failure(Error error) => StatusCode(error.Code switch
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
     {
-        "GEN_001" => 404, "GEN_002" => 403, "GEN_003" => 400, _ => 409
-    }, new { code = error.Code, message = error.Message });
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "GEN_003" => StatusCodes.Status400BadRequest,
+        _ => StatusCodes.Status409Conflict,
+    });
 }

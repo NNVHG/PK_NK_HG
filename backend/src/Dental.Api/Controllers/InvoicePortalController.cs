@@ -1,3 +1,5 @@
+using Dental.Api.Extensions;
+using Dental.Application.Common;
 using Dental.Application.Features.MOD_BIL.DTOs;
 using Dental.Application.Features.MOD_BIL.Services;
 using Dental.Application.Interfaces;
@@ -16,7 +18,7 @@ public sealed class InvoicePortalController(InvoicePortalService service, ICurre
     {
         if (user.UserId is not int userId) return Unauthorized();
         var result = await service.ProfilesAsync(userId, user.RoleCode, ct);
-        return result.IsSuccess ? Ok(result.Value) : StatusCode(403, new { code = result.Error.Code, message = result.Error.Message });
+        return result.IsSuccess ? Ok(result.Value) : result.Error.ToActionResult(StatusCodes.Status403Forbidden);
     }
     [HttpGet]
     [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
@@ -24,7 +26,7 @@ public sealed class InvoicePortalController(InvoicePortalService service, ICurre
     {
         if (user.UserId is not int userId) return Unauthorized();
         var result = await service.ListAsync(request, userId, user.RoleCode, ct);
-        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.Code == "GEN_003" ? 400 : 403, new { code = result.Error.Code, message = result.Error.Message });
+        return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
     }
     [HttpGet("{invoiceId:int}/payments")]
     [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
@@ -32,7 +34,7 @@ public sealed class InvoicePortalController(InvoicePortalService service, ICurre
     {
         if (user.UserId is not int userId) return Unauthorized();
         var result = await service.PaymentsAsync(invoiceId, request, userId, user.RoleCode, ct);
-        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.Code == "GEN_003" ? 400 : 403, new { code = result.Error.Code, message = result.Error.Message });
+        return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
     }
     [HttpGet("{invoiceId:int}/items")]
     [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
@@ -40,6 +42,9 @@ public sealed class InvoicePortalController(InvoicePortalService service, ICurre
     {
         if (user.UserId is not int userId) return Unauthorized();
         var result = await service.ItemsAsync(invoiceId, request, userId, user.RoleCode, ct);
-        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.Code == "GEN_003" ? 400 : 403, new { code = result.Error.Code, message = result.Error.Message });
+        return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
     }
+
+    private static IActionResult Failure(Error error) => error.ToActionResult(
+        error.Code == "GEN_003" ? StatusCodes.Status400BadRequest : StatusCodes.Status403Forbidden);
 }

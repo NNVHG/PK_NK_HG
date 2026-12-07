@@ -1,3 +1,4 @@
+using Dental.Api.Extensions;
 using Dental.Application.Common;
 using Dental.Application.Features.MOD_BIL.DTOs;
 using Dental.Application.Features.MOD_BIL.Services;
@@ -38,7 +39,13 @@ public sealed class InvoiceRefundProposalsController(InvoiceRefundProposalServic
     public async Task<IActionResult> Reject(int proposalId, InvoiceRefundProposalRejectRequest request, CancellationToken ct) =>
         user.UserId is int actor ? Respond(await service.RejectAsync(proposalId, actor, user.RoleCode, request, HttpContext.Connection.RemoteIpAddress?.ToString(), ct)) : Unauthorized();
 
-    private IActionResult Respond<T>(Result<T> result) => result.IsSuccess ? Ok(result.Value) :
-        StatusCode(result.Error.Code switch { "GEN_001" => 404, "GEN_002" => 403, "GEN_003" => 400, _ => 409 },
-            new { code = result.Error.Code, message = result.Error.Message });
+    private IActionResult Respond<T>(Result<T> result) => result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
+
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "GEN_003" => StatusCodes.Status400BadRequest,
+        _ => StatusCodes.Status409Conflict,
+    });
 }

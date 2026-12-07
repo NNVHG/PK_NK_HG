@@ -1,3 +1,5 @@
+using Dental.Api.Extensions;
+using Dental.Application.Common;
 using Dental.Application.Features.MOD_BIL.DTOs;
 using Dental.Application.Features.MOD_BIL.Services;
 using Dental.Application.Interfaces;
@@ -17,9 +19,7 @@ public sealed class CashPaymentsController(CashPaymentService service, ICashPaym
     {
         if (user.UserId is not int cashierId) return Unauthorized();
         var result = await service.ReceiveAsync(invoiceId, cashierId, user.RoleCode, request, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
-        if (result.IsSuccess) return Ok(result.Value);
-        return StatusCode(result.Error.Code switch { "GEN_001" => 404, "GEN_002" => 403,
-            "GEN_003" or "BIL_032" => 400, _ => 409 }, new { code = result.Error.Code, message = result.Error.Message });
+        return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
     }
 
     [HttpGet]
@@ -31,4 +31,12 @@ public sealed class CashPaymentsController(CashPaymentService service, ICashPaym
         if (!await repository.InvoiceExistsAsync(invoiceId, ct)) return NotFound();
         return Ok((await repository.GetAsync(invoiceId, ct)).Select(CashPaymentService.Map));
     }
+
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "GEN_003" or "BIL_032" => StatusCodes.Status400BadRequest,
+        _ => StatusCodes.Status409Conflict,
+    });
 }
