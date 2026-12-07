@@ -1,4 +1,6 @@
+using Dental.Api.Extensions;
 using Dental.Api.RateLimiting;
+using Dental.Application.Common;
 using Dental.Application.Features.MOD_RX;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -15,20 +17,25 @@ public sealed class PublicPrescriptionsController(PublicPrescriptionService serv
     public async Task<IActionResult> Summary(string code, CancellationToken ct)
     {
         var r = await service.SummaryAsync(code, ct);
-        return r.IsSuccess ? Ok(r.Value) : Failure(r.Error.Code, r.Error.Message);
+        return r.IsSuccess ? Ok(r.Value) : Failure(r.Error);
     }
     [HttpPost("verify")]
     public async Task<IActionResult> Verify(string code, PublicPrescriptionVerifyRequest request, CancellationToken ct)
     {
         var r = await service.VerifyAsync(code, request, ct);
-        return r.IsSuccess ? Ok(r.Value) : Failure(r.Error.Code, r.Error.Message);
+        return r.IsSuccess ? Ok(r.Value) : Failure(r.Error);
     }
     [HttpGet("details")]
     public async Task<IActionResult> Details(string code, CancellationToken ct)
     {
         var r = await service.DetailsAsync(code, Request.Headers["X-Prescription-View-Token"].ToString(), ct);
-        return r.IsSuccess ? Ok(r.Value) : Failure(r.Error.Code, r.Error.Message);
+        return r.IsSuccess ? Ok(r.Value) : Failure(r.Error);
     }
-    private IActionResult Failure(string code, string message) => StatusCode(code switch {
-        "GEN_001" => 404, "GEN_002" => 403, "RX_PUBLIC_LOCKED" => 429, _ => 400 }, new { code, message });
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "RX_PUBLIC_LOCKED" => StatusCodes.Status429TooManyRequests,
+        _ => StatusCodes.Status400BadRequest,
+    });
 }
