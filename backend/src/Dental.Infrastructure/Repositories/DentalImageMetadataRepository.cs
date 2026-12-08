@@ -47,19 +47,16 @@ public sealed class DentalImageMetadataRepository(DentalDbContext db, VietnamClo
         return Result<DentalImageMetadataContext>.Success(result);
     }
 
-    public async Task<Result<DentalImageMetadataContext>> UpdateAsync(int image, int actor, string role, UpdateDentalImageMetadataRequest request, string? ip, CancellationToken ct)
-    {
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        var committed = false;
-        try
+    public Task<Result<DentalImageMetadataContext>> UpdateAsync(int image, int actor, string role, UpdateDentalImageMetadataRequest request, string? ip, CancellationToken ct) =>
+        db.ExecuteSerializableResultAsync(async token =>
         {
-            var state = await Load(image, actor, role, true, ct);
+            var state = await Load(image, actor, role, true, token);
             if (state is null || !ImageClinicalRules.Owns(state, actor, role)) return Result<DentalImageMetadataContext>.Failure(Error.NotFound);
             var i = state.Image;
             if (i.Version != request.ExpectedVersion) return Result<DentalImageMetadataContext>.Failure(Conflict);
             if (!ImageClinicalRules.MayReplace(state)) return Result<DentalImageMetadataContext>.Failure(Locked);
             if (i.VisitId is int visit && request.ToothNumber is int tooth &&
-                await db.DentalImages.CountAsync(other => !other.IsDeleted && other.VisitId == visit && other.Id != i.Id && other.ToothNumber == tooth, ct) >= 3)
+                await db.DentalImages.CountAsync(other => !other.IsDeleted && other.VisitId == visit && other.Id != i.Id && other.ToothNumber == tooth, token) >= 3)
                 return Result<DentalImageMetadataContext>.Failure(Limit);
 
             var previousCategory = i.Category.ToString();
@@ -80,12 +77,7 @@ public sealed class DentalImageMetadataRepository(DentalDbContext db, VietnamClo
                 IpAddress = ip,
                 Detail = JsonSerializer.Serialize(new { i.VisitId, i.Version, previousCategory, category = i.Category.ToString(), previousTooth, i.ToothNumber, notesChanged })
             });
-            await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-            committed = true;
+            await db.SaveChangesAsync(token);
             return Result<DentalImageMetadataContext>.Success(Context(state, actor, role));
-        }
-        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e)) { return Result<DentalImageMetadataContext>.Failure(Conflict); }
-        finally { if (!committed) db.ChangeTracker.Clear(); }
-    }
+        }, Conflict, ct: ct);
 }
