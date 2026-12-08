@@ -1,3 +1,4 @@
+using Dental.Api.Extensions;
 using Dental.Application.Common;
 using Dental.Application.Features.MOD_MST.DTOs;
 using Dental.Application.Features.MOD_MST.Services;
@@ -38,10 +39,14 @@ public sealed class MedicalSuppliesController(MedicalSupplyCatalogService servic
         Map(await service.DeactivateAsync(id, expectedVersion, user.UserId, user.RoleCode, ct));
 
     private IActionResult Map<T>(Result<T> r, bool created = false) =>
-        r.IsSuccess ? (created ? StatusCode(201, r.Value) : Ok(r.Value))
-        : r.Error.Code == Error.Unauthorized.Code ? Unauthorized(new { code = r.Error.Code, message = r.Error.Message })
-        : r.Error.Code == Error.Forbidden.Code ? StatusCode(403, new { code = r.Error.Code, message = r.Error.Message })
-        : r.Error.Code == Error.NotFound.Code ? NotFound(new { code = r.Error.Code, message = r.Error.Message })
-        : r.Error.Code is "MST_091" or "MST_092" ? Conflict(new { code = r.Error.Code, message = r.Error.Message })
-        : BadRequest(new { code = r.Error.Code, message = r.Error.Message });
+        r.IsSuccess ? (created ? StatusCode(StatusCodes.Status201Created, r.Value) : Ok(r.Value)) : Failure(r.Error);
+
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        var c when c == Error.Unauthorized.Code => StatusCodes.Status401Unauthorized,
+        var c when c == Error.Forbidden.Code => StatusCodes.Status403Forbidden,
+        var c when c == Error.NotFound.Code => StatusCodes.Status404NotFound,
+        "MST_091" or "MST_092" => StatusCodes.Status409Conflict,
+        _ => StatusCodes.Status400BadRequest
+    });
 }

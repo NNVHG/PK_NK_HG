@@ -7,7 +7,6 @@ using Dental.Domain.Entities;
 using Dental.Domain.Enums;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Repositories;
 
@@ -53,19 +52,17 @@ public sealed class DentalImageDeletionRepository(DentalDbContext db, VietnamClo
         return Result<DentalImageDeletionPage>.Success(new(items.ToArray(), images.Length > 20));
     }
 
-    public async Task<Result<bool>> DeleteAsync(int imageId, int actor, string role, DeleteDentalImageRequest request, string? ip, CancellationToken ct)
+    public Task<Result<bool>> DeleteAsync(int imageId, int actor, string role, DeleteDentalImageRequest request, string? ip, CancellationToken ct)
     {
-        if (!DentalImageDeletionRules.RoleAllowed(role)) return Result<bool>.Failure(Error.Forbidden);
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        var committed = false;
-        try
+        if (!DentalImageDeletionRules.RoleAllowed(role)) return Task.FromResult(Result<bool>.Failure(Error.Forbidden));
+        return db.ExecuteSerializableResultAsync(async token =>
         {
-            if (!await Actor(actor, role, ct)) return Result<bool>.Failure(Error.NotFound);
+            if (!await Actor(actor, role, token)) return Result<bool>.Failure(Error.NotFound);
             var image = await db.DentalImages.SingleOrDefaultAsync(i => i.Id == imageId && !i.IsDeleted &&
-                db.Patients.Any(p => p.PatientId == i.PatientId && p.IsActive), ct);
+                db.Patients.Any(p => p.PatientId == i.PatientId && p.IsActive), token);
             if (image is null || !DentalImageDeletionRules.Owns(image, actor, role)) return Result<bool>.Failure(Error.NotFound);
             if (image.Version != request.ExpectedVersion) return Result<bool>.Failure(Conflict);
-            if (!await Open(image, ct)) return Result<bool>.Failure(Closed);
+            if (!await Open(image, token)) return Result<bool>.Failure(Closed);
 
             image.IsDeleted = true;
             image.DeletedAt = clock.UtcNow;
@@ -83,19 +80,8 @@ public sealed class DentalImageDeletionRepository(DentalDbContext db, VietnamClo
                 Detail = JsonSerializer.Serialize(new { image.VisitId, image.Version, image.DeletedByUserId, image.DeleteReason })
             });
             // Storage is intentionally not a dependency: deletion only hides metadata (DL097/Q285a).
-            await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-            committed = true;
+            await db.SaveChangesAsync(token);
             return Result<bool>.Success(true);
-        }
-        catch (Exception e) when (IsConflict(e)) { return Result<bool>.Failure(Conflict); }
-        finally { if (!committed) db.ChangeTracker.Clear(); }
-    }
-
-    private static bool IsConflict(Exception e)
-    {
-        for (Exception? current = e; current is not null; current = current.InnerException)
-            if (current is DbUpdateConcurrencyException || current is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true;
-        return false;
+        }, Conflict, ct: ct);
     }
 }

@@ -7,7 +7,6 @@ using Dental.Domain.Entities;
 using Dental.Domain.Enums;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Features.MOD_BIL;
 
@@ -69,7 +68,7 @@ public sealed class VnpayPaymentRepository(DentalDbContext db) : IVnpayPaymentRe
             await transaction.CommitAsync(ct);
             return Result<VnpayPaymentAttempt>.Ok(attempt);
         }
-        catch (Exception error) when (IsWriteConflict(error))
+        catch (Exception error) when (PostgresConflictDetector.IsPostgresWriteConflict(error))
         {
             await transaction.RollbackAsync(CancellationToken.None);
             db.ChangeTracker.Clear();
@@ -111,7 +110,7 @@ public sealed class VnpayPaymentRepository(DentalDbContext db) : IVnpayPaymentRe
             await transaction.CommitAsync(ct);
             return "00";
         }
-        catch (Exception error) when (IsWriteConflict(error))
+        catch (Exception error) when (PostgresConflictDetector.IsPostgresWriteConflict(error))
         {
             await transaction.RollbackAsync(CancellationToken.None);
             db.ChangeTracker.Clear();
@@ -126,12 +125,5 @@ public sealed class VnpayPaymentRepository(DentalDbContext db) : IVnpayPaymentRe
             Action = action, UserId = attempt.CashierId, EntityType = "Invoice", EntityId = attempt.InvoiceId, CreatedAt = now,
             Detail = JsonSerializer.Serialize(new { attempt.Reference, attempt.Amount, attempt.GatewayTransactionNo, Status = attempt.Status.ToString() })
         });
-    }
-
-    private static bool IsWriteConflict(Exception error)
-    {
-        for (Exception? current = error; current is not null; current = current.InnerException)
-            if (current is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true;
-        return false;
     }
 }

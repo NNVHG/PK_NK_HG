@@ -145,6 +145,7 @@ import CameraCccdScanner from '@/components/CameraCccdScanner.vue';
 import { invoiceLookupApi, type DispensingInvoiceRow, type InvoiceLookupResponse } from '@/services/invoiceLookup';
 import { prescriptionsService, type Prescription } from '@/services/prescriptions';
 import { useAuthStore } from '@/stores/auth';
+import { formatVnd } from '@/utils/formatters';
 
 const auth = useAuthStore();
 const allowed = computed(() => ['ADMIN', 'RECEPTIONIST'].includes(auth.role));
@@ -165,7 +166,7 @@ let listVersion = 0;
 const groups = reactive(['Đã thanh toán đủ', 'Thanh toán một phần'].map(title => ({
   title, rows: [] as DispensingInvoiceRow[], busy: false, error: '', page: 1, totalPages: 0
 })));
-const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
+const money = formatVnd;
 const medicineReady = computed(() => allowed.value && invoice.value?.remainingAmount === 0 &&
   [3, 5].includes(invoice.value.status));
 

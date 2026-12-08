@@ -267,12 +267,24 @@ async function submitUsbCode() {
   await handleDetectedCode(code);
 }
 
+type WindowWithWebkitAudio = Window & { webkitAudioContext?: typeof AudioContext };
+type TorchMediaTrackCapabilities = MediaTrackCapabilities & { torch?: boolean };
+type TorchConstraintSet = MediaTrackConstraintSet & { torch?: boolean };
+type TorchMediaTrackConstraints = MediaTrackConstraints & { advanced?: TorchConstraintSet[] };
+interface DetectedBarcodeLike {
+  rawValue?: string;
+}
+interface BarcodeDetectorLike {
+  detect(source: CanvasImageSource): Promise<DetectedBarcodeLike[]>;
+}
+type BarcodeDetectorConstructor = new (options?: { formats?: string[] }) => BarcodeDetectorLike;
+
 /**
  * Web Audio API audio confirmation beep (880Hz -> 1320Hz chirp, 90ms)
  */
 function playSuccessBeep() {
   try {
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+    const AudioContextClass = window.AudioContext || (window as WindowWithWebkitAudio).webkitAudioContext;
     if (!AudioContextClass) return;
     const ctx = new AudioContextClass();
     const osc = ctx.createOscillator();
@@ -365,7 +377,7 @@ async function startScanner() {
     // Check torch capability
     const track = stream.getVideoTracks()[0];
     if (track) {
-      const capabilities: any = track.getCapabilities?.() || {};
+      const capabilities = (track.getCapabilities?.() || {}) as TorchMediaTrackCapabilities;
       hasTorch.value = !!capabilities.torch;
     }
 
@@ -374,13 +386,18 @@ async function startScanner() {
 
     // Begin scanning loop
     startDecodingLoop(ticket);
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (ticket !== currentTicket) return;
     isLoading.value = false;
     isStreaming.value = false;
-    if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+    const errorName = err instanceof Error
+      ? err.name
+      : (typeof err === 'object' && err !== null && 'name' in err
+        ? String((err as { name?: unknown }).name ?? '')
+        : '');
+    if (errorName === 'NotAllowedError' || errorName === 'PermissionDeniedError') {
       cameraError.value = 'Quyền Camera bị từ chối. Bạn có thể cho phép quyền hoặc chuyển sang tab "Máy quét mã vạch USB".';
-    } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+    } else if (errorName === 'NotFoundError' || errorName === 'DevicesNotFoundError') {
       cameraError.value = 'Không tìm thấy thiết bị Camera. Vui lòng chuyển sang tab "Máy quét mã vạch USB".';
     } else {
       cameraError.value = 'Không thể mở Camera. Vui lòng kiểm tra thiết bị hoặc chuyển sang tab "Máy quét USB".';
@@ -394,8 +411,8 @@ async function startScanner() {
 function startDecodingLoop(ticket: number) {
   let isScanningFrame = false;
 
-  const DetectorClass = (globalThis as any).BarcodeDetector;
-  let nativeDetector: any = null;
+  const DetectorClass = (globalThis as { BarcodeDetector?: BarcodeDetectorConstructor }).BarcodeDetector;
+  let nativeDetector: BarcodeDetectorLike | null = null;
   if (DetectorClass) {
     try {
       nativeDetector = new DetectorClass({ formats: ['qr_code'] });
@@ -557,9 +574,9 @@ async function toggleTorch() {
   if (!track) return;
   try {
     torchOn.value = !torchOn.value;
-    await (track as any).applyConstraints({
+    await track.applyConstraints({
       advanced: [{ torch: torchOn.value }]
-    });
+    } as TorchMediaTrackConstraints);
   } catch {
     torchOn.value = false;
   }

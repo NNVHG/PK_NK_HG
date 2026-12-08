@@ -28,6 +28,9 @@ public sealed class InvoiceHistoryRepository(DentalDbContext db) : IInvoiceHisto
                 i.Visit.Patient.PatientNumber, PatientName = i.Visit.Patient.FullName }).ToListAsync(ct);
         return PagedResult<InvoiceLookupResponse>.Create(rows.Select(row => new InvoiceLookupResponse(row.Id, row.InvoiceCode,
             row.Status, row.TotalAmount, row.PaidAmount, row.TotalAmount - row.DiscountAmount - row.PaidAmount,
-            "BN" + row.PatientNumber.ToString("D6", CultureInfo.InvariantCulture), row.PatientName, row.CreatedAt)).ToList(), total, page, pageSize);
+            "BN" + row.PatientNumber.ToString("D6", CultureInfo.InvariantCulture), row.PatientName, row.CreatedAt)
+        {
+            DiscountAmount = row.DiscountAmount
+        }).ToList(), total, page, pageSize);
     }
 }

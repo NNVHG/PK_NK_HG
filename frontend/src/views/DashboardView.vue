@@ -81,7 +81,7 @@
             <div class="panel-header">
               <div>
                 <h3 class="panel-title">Cảnh Báo Vận Hành Phòng Khám</h3>
-                <p class="panel-subtitle">Tổng hợp trực tiếp từ kho vật tư, đặt lịch và hàng đợi</p>
+                <p class="panel-subtitle">Tổng hợp trực tiếp từ kho vật tư và hàng đợi</p>
               </div>
             </div>
             <div class="alerts-stack">
@@ -89,11 +89,6 @@
                 <div class="alert-tile-head"><strong>Vật tư dưới ngưỡng tồn tối thiểu</strong><span>{{ lowStockItems.length }} mã</span></div>
                 <p v-if="lowStockItems.length">{{ lowStockItems.slice(0, 3).map(x => `${x.name} (${x.onHand}/${x.minimumStockThreshold} ${x.unit})`).join(' · ') }}</p>
                 <p v-else>Tất cả vật tư đang ở mức tồn an toàn.</p>
-              </RouterLink>
-
-              <RouterLink class="alert-tile alert-tile--info" to="/management/appointments">
-                <div class="alert-tile-head"><strong>Yêu cầu đặt lịch trực tuyến chờ duyệt</strong><span>{{ pendingRequests.length }} yêu cầu</span></div>
-                <p>Lễ tân/Admin kiểm tra thông tin và duyệt lịch hẹn để chuẩn bị tiếp đón.</p>
               </RouterLink>
 
               <RouterLink class="alert-tile alert-tile--neutral" to="/management/queue/today">
@@ -160,31 +155,16 @@
           <section class="panel">
             <div class="panel-header">
               <div>
-                <h3 class="panel-title">Yêu Cầu Đặt Lịch &amp; Lịch Hẹn Hôm Nay</h3>
-                <p class="panel-subtitle">Duyệt yêu cầu trực tuyến và tiếp đón khách có lịch hẹn</p>
+                <h3 class="panel-title">Lịch Hẹn Hôm Nay</h3>
+                <p class="panel-subtitle">Theo dõi lịch trực tuyến và tại quầy để chuẩn bị tiếp đón</p>
               </div>
               <RouterLink class="panel-link" to="/management/appointments">Quản lý lịch hẹn →</RouterLink>
             </div>
-            <div class="sub-block">
-              <div class="sub-block-title">Yêu cầu trực tuyến chờ duyệt ({{ pendingRequests.length }})</div>
-              <p v-if="!pendingRequests.length" class="empty-box">Không có yêu cầu đặt lịch mới chờ duyệt.</p>
-              <ul v-else class="work-list">
-                <li v-for="req in pendingRequests.slice(0, 3)" :key="req.id" class="work-item">
-                  <div class="work-item-left">
-                    <span class="time-pill">{{ req.slotTime.slice(0, 5) }}</span>
-                    <div>
-                      <strong>{{ req.fullName }}</strong>
-                      <small>{{ formatDateOnly(req.appointmentDate) }} · {{ req.phone }}</small>
-                    </div>
-                  </div>
-                  <span class="status-chip chip-warn">Chờ duyệt</span>
-                </li>
-              </ul>
-            </div>
 
             <div class="sub-block">
-              <div class="sub-block-title">Lịch hẹn tại phòng khám hôm nay ({{ deskAppointments.length }})</div>
-              <p v-if="!deskAppointments.length" class="empty-box">Không có lịch hẹn nào trong ngày hôm nay.</p>
+              <div class="sub-block-title">Lịch hẹn tại phòng khám hôm nay ({{ deskAppointmentsError ? '—' : deskAppointments.length }})</div>
+              <p v-if="deskAppointmentsError" class="empty-box">Không tải được danh sách lịch hẹn hôm nay. Vui lòng thử làm mới.</p>
+              <p v-else-if="!deskAppointments.length" class="empty-box">Không có lịch hẹn nào trong ngày hôm nay.</p>
               <ul v-else class="work-list">
                 <li v-for="a in deskAppointments.slice(0, 4)" :key="a.appointmentId" class="work-item">
                   <div class="work-item-left">
@@ -333,12 +313,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useAuthStore } from '@/stores/auth';
-import { apiClient } from '@/services/api';
+import { auditLogsService } from '@/services/auditLogs';
 import { reportsService } from '@/services/reports';
 import WeeklyRevenueChart from '@/components/WeeklyRevenueChart.vue';
 import { formatRevenue, recentRevenueDates, type RevenueChartDay } from '@/utils/revenueChart';
 import { queueService, type QueueEntryResponse } from '@/services/queue';
-import { bookingRequestsService, type BookingRequestRow } from '@/services/bookingRequests';
 import { appointmentsService, type AppointmentResponse } from '@/services/appointments';
 import { chairStatusService, type ChairStatusRow } from '@/services/chairStatus';
 import { stockReceiptsService, type StockItem } from '@/services/stockReceipts';
@@ -365,8 +344,8 @@ interface SimpleAuditLog {
 
 const recentAuditLogs = ref<SimpleAuditLog[]>([]);
 const queueItems = ref<QueueEntryResponse[]>([]);
-const pendingRequests = ref<BookingRequestRow[]>([]);
 const deskAppointments = ref<AppointmentResponse[]>([]);
+const deskAppointmentsError = ref(false);
 const chairItems = ref<ChairStatusRow[]>([]);
 const lowStockItems = ref<StockItem[]>([]);
 const myWorkspace = ref<WorkspaceSnapshot | null>(null);
@@ -394,7 +373,7 @@ const actorMeta = computed(() => {
       return {
         badge: 'Lễ tân / Thu ngân',
         title: 'Bàn Làm Việc Tiếp Đón & Thu Ngân',
-        quickHint: 'Duyệt lịch hẹn, quét QR CCCD check-in hàng đợi và thu ngân'
+        quickHint: 'Quản lý lịch hẹn, quét QR CCCD check-in hàng đợi và thu ngân'
       };
     case 'DENTIST':
       return {
@@ -428,8 +407,24 @@ const roleKpis = computed(() => {
       ];
     case 'RECEPTIONIST':
       return [
-        { label: 'Yêu cầu đặt lịch mới', tag: 'Trực tuyến', value: `${pendingRequests.value.length}`, foot: 'Yêu cầu đang chờ duyệt', tone: 'amber' },
-        { label: 'Lịch hẹn hôm nay', tag: 'Tại quầy', value: `${deskAppointments.value.length}`, foot: `${deskAppointments.value.filter(a => a.status === 'Scheduled').length} lịch chưa check-in`, tone: 'blue' },
+        {
+          label: 'Lịch hẹn hôm nay',
+          tag: 'Trực tuyến & quầy',
+          value: deskAppointmentsError.value ? '—' : `${deskAppointments.value.length}`,
+          foot: deskAppointmentsError.value
+            ? 'Không tải được dữ liệu lịch hẹn'
+            : `${deskAppointments.value.filter(a => a.status === 'Scheduled').length} lịch chờ đến`,
+          tone: 'blue'
+        },
+        {
+          label: 'Đã tiếp đón / Hoàn tất',
+          tag: 'Lịch hẹn',
+          value: deskAppointmentsError.value ? '—' : `${deskAppointments.value.filter(a => a.status === 'CheckedIn' || a.status === 'Completed').length}`,
+          foot: deskAppointmentsError.value
+            ? 'Vui lòng làm mới lại dữ liệu'
+            : `${deskAppointments.value.filter(a => a.status === 'Cancelled').length} lịch đã hủy`,
+          tone: 'amber'
+        },
         { label: 'Hàng đợi đang chờ', tag: 'Tiếp đón', value: `${waitingQueueCount.value}`, foot: `${inConsultationCount.value} đang khám · ${pausedQueueCount.value} tạm dừng`, tone: 'teal' },
         { label: 'Tổng lượt hôm nay', tag: 'Trong ngày', value: `${queueItems.value.length}`, foot: `${completedQueueCount.value} ca đã hoàn tất khám`, tone: 'indigo' }
       ];
@@ -499,11 +494,6 @@ const currentDateFormatted = computed(() => {
     year: 'numeric'
   });
 });
-
-function formatDateOnly(val: string): string {
-  if (!val) return '';
-  return new Intl.DateTimeFormat('vi-VN').format(new Date(`${val.slice(0, 10)}T00:00:00`));
-}
 
 function formatLogTime(isoStr: string): string {
   if (!isoStr) return '—';
@@ -621,6 +611,20 @@ async function loadRevenueReport() {
   }
 }
 
+const DESK_PAGE_SIZE = 100;
+const DESK_MAX_PAGES = 20;
+
+async function loadAllDeskAppointments(date: string): Promise<AppointmentResponse[]> {
+  const items: AppointmentResponse[] = [];
+  for (let page = 1; page <= DESK_MAX_PAGES; page++) {
+    const res = await appointmentsService.getForDesk(date, page, undefined, DESK_PAGE_SIZE);
+    const batch = Array.isArray(res?.items) ? res.items : [];
+    items.push(...batch);
+    if (!res?.hasNextPage || batch.length === 0) break;
+  }
+  return items;
+}
+
 async function refreshAllData() {
   if (!isStaff.value) return;
   loadingData.value = true;
@@ -634,19 +638,26 @@ async function refreshAllData() {
   if (role === 'ADMIN') {
     tasks.push(
       loadRevenueReport(),
-      apiClient.get('/audit-logs', { params: { page: 1, pageSize: 6 } })
-        .then(res => { recentAuditLogs.value = Array.isArray(res.data?.items) ? res.data.items : []; })
+      auditLogsService.list({ page: 1, pageSize: 6 })
+        .then(res => { recentAuditLogs.value = Array.isArray(res?.items) ? res.items : []; })
         .catch(() => { recentAuditLogs.value = []; }),
-      bookingRequestsService.list(1).then(res => { pendingRequests.value = res.items || []; }).catch(() => { pendingRequests.value = []; }),
       chairStatusService.getPage({ page: 1, pageSize: 20 }).then(res => { chairItems.value = res.items || []; }).catch(() => { chairItems.value = []; }),
       stockReceiptsService.stock('', 1)
         .then(res => { lowStockItems.value = (res.items || []).filter(s => s.isActive && s.onHand <= s.minimumStockThreshold); })
         .catch(() => { lowStockItems.value = []; })
     );
   } else if (role === 'RECEPTIONIST') {
+    deskAppointmentsError.value = false;
     tasks.push(
-      bookingRequestsService.list(1).then(res => { pendingRequests.value = res.items || []; }).catch(() => { pendingRequests.value = []; }),
-      appointmentsService.getForDesk(todayStr, 1).then(res => { deskAppointments.value = res.items || []; }).catch(() => { deskAppointments.value = []; })
+      loadAllDeskAppointments(todayStr)
+        .then(items => {
+          deskAppointments.value = items;
+          deskAppointmentsError.value = false;
+        })
+        .catch(() => {
+          deskAppointments.value = [];
+          deskAppointmentsError.value = true;
+        })
     );
   } else if (role === 'DENTIST') {
     if (authStore.user?.userId) {
@@ -784,7 +795,6 @@ onBeforeUnmount(() => {
 }
 .alert-tile:hover { border-color: #93c5fd; transform: translateY(-1px); }
 .alert-tile--warn { border-left-color: #d97706; background: #fffbeb; }
-.alert-tile--info { border-left-color: #2563eb; background: #eff6ff; }
 .alert-tile--neutral { border-left-color: #0d9488; background: #f0fdfa; }
 .alert-tile-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.3rem; color: #0f2d59; }
 .alert-tile-head span { font-size: 0.75rem; font-weight: 800; padding: 0.12rem 0.5rem; border-radius: 999px; background: rgba(255, 255, 255, 0.85); }

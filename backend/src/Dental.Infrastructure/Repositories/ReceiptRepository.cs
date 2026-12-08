@@ -6,7 +6,6 @@ using Dental.Application.Interfaces;
 using Dental.Domain.Entities;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Repositories;
 public sealed class ReceiptRepository(DentalDbContext db) : IReceiptRepository
@@ -60,17 +59,11 @@ public sealed class ReceiptRepository(DentalDbContext db) : IReceiptRepository
             await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); committed = true;
             return Result<ReceiptPrintDto>.Success(receipt);
         }
-        catch (Exception error) when (IsConflict(error))
+        catch (Exception error) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(error))
         {
             await transaction.RollbackAsync(CancellationToken.None);
             return Result<ReceiptPrintDto>.Failure(new Error("BIL_061", "Có yêu cầu in đồng thời; tải lại biên lai để đối chiếu lượt in."));
         }
         finally { if (!committed) db.ChangeTracker.Clear(); }
-    }
-    private static bool IsConflict(Exception error)
-    {
-        for (Exception? current = error; current is not null; current = current.InnerException)
-            if (current is DbUpdateConcurrencyException || current is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true;
-        return false;
     }
 }

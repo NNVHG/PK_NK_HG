@@ -8,7 +8,6 @@ using Dental.Domain.Entities;
 using Dental.Domain.Enums;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 namespace Dental.Infrastructure.Repositories;
 
 public sealed class DentalImageClinicalRepository(DentalDbContext db, VietnamClock clock) : IDentalImageClinicalRepository
@@ -74,7 +73,7 @@ public sealed class DentalImageClinicalRepository(DentalDbContext db, VietnamClo
             var context = await ContextAsync(state, actor, role, ct); await tx.CommitAsync(ct); committed = true;
             return Result<ImageClinicalContext>.Success(context);
         }
-        catch (Exception e) when (IsConflict(e)) { return Result<ImageClinicalContext>.Failure(Conflict); }
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e)) { return Result<ImageClinicalContext>.Failure(Conflict); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
     }
     public async Task<Result<ImageClinicalAddendumDto>> AppendAsync(int image, int actor, string role, ImageClinicalAppendRequest request, string? ip, CancellationToken ct)
@@ -131,7 +130,7 @@ public sealed class DentalImageClinicalRepository(DentalDbContext db, VietnamClo
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); committed = true;
             return Result<ImageClinicalAddendumDto>.Success(Dto(entry));
         }
-        catch (Exception e) when (IsConflict(e)) { return Result<ImageClinicalAddendumDto>.Failure(Conflict); }
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e)) { return Result<ImageClinicalAddendumDto>.Failure(Conflict); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
     }
     private static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
@@ -146,6 +145,4 @@ public sealed class DentalImageClinicalRepository(DentalDbContext db, VietnamClo
         IpAddress = ip,
         Detail = JsonSerializer.Serialize(new { image.VisitId, image.Version, requestId })
     });
-    private static bool IsConflict(Exception e)
-    { for (Exception? current = e; current is not null; current = current.InnerException) if (current is DbUpdateConcurrencyException || current is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true; return false; }
 }

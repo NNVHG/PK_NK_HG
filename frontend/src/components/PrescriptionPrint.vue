@@ -52,7 +52,7 @@
    <p v-if="error" class="mod-rx-print-alert" role="alert">{{ error }}</p>
   </div>
   <article ref="sheet" class="mod-rx-print-sheet">
-   <header><div class="mod-rx-brand-block"><svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 128 128" class="mod-rx-brand-logo" role="img" aria-label="Logo Nha khoa Hoàng Gia"><g transform="translate(4 0) scale(1.2)"><path fill="#1857B6" d="M20 34 C27 27 36 27 49 31 C62 27 72 26 80 34 C93 46 82 69 77 81 C71 98 66 104 59 96 C55 91 57 73 50 73 C43 73 45 91 41 96 C34 104 29 96 23 81 C18 67 7 47 20 34 Z"/><path fill="#E5B95E" d="M24 24 L21 9 L39 16 L50 5 L61 16 L79 9 L76 24 Z"/><path d="M30 28 H70" stroke="#E5B95E" stroke-width="4" stroke-linecap="round"/><path d="M37 49 Q50 60 63 49" fill="none" stroke="#FFFFFF" stroke-width="5.6" stroke-linecap="round"/></g></svg><div><h1>{{ printDoc.clinicName }}</h1><p>Địa chỉ: {{ printDoc.clinicAddress }}</p><p>Hotline: {{ printDoc.clinicPhone }}</p></div></div><figure><img :src="qrImage" alt="QR tra cứu đơn" /><figcaption>{{ printDoc.prescriptionCode }}</figcaption></figure></header>
+   <header><div class="mod-rx-brand-block"><ClinicLogoMark :size="40" class="mod-rx-brand-logo" /><div><h1>{{ printDoc.clinicName }}</h1><p>Địa chỉ: {{ printDoc.clinicAddress }}</p><p>Hotline: {{ printDoc.clinicPhone }}</p></div></div><figure><img :src="qrImage" alt="QR tra cứu đơn" /><figcaption>{{ printDoc.prescriptionCode }}</figcaption></figure></header>
    <h2>ĐƠN THUỐC</h2>
    <section><p><strong>Họ tên: {{ printDoc.patientName.toLocaleUpperCase('vi-VN') }}</strong></p><p>Năm sinh: {{ printDoc.dateOfBirth.slice(0,4) }} · Giới tính: {{ gender(printDoc.gender) }}</p><p>Địa chỉ: {{ printDoc.patientAddress || 'Chưa ghi nhận' }}</p><p>Số điện thoại: {{ printDoc.patientPhone || 'Chưa ghi nhận' }}</p><p v-if="printDoc.receiverName || printDoc.receiverPhone">Người nhận thuốc thay: {{ printDoc.receiverName || 'Chưa ghi nhận' }} · SĐT: {{ printDoc.receiverPhone || 'Chưa ghi nhận' }}</p><p><strong>Chẩn đoán:</strong> {{ printDoc.diagnosis }}</p></section>
    <table><thead><tr><th>STT</th><th>Thuốc / hàm lượng / cách dùng</th><th>ĐVT</th><th>SL</th></tr></thead><tbody><tr v-for="(line,index) in printDoc.items" :key="index"><td>{{ index + 1 }}</td><td><strong>{{ line.medicineName }} {{ line.strength || '' }}</strong><p>{{ line.usageInstructions }}</p><p v-if="line.treatmentDays">Số ngày dùng: {{ line.treatmentDays }}</p></td><td>{{ line.unit }}</td><td>{{ line.quantity }}</td></tr></tbody></table>
@@ -66,6 +66,8 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { prescriptionPrintService, MOD_RX_validPrint, type PrescriptionPrintDocument } from '@/services/prescriptionPrint';
 import { MOD_RX_lookupQr } from '@/services/prescriptionQr';
+import { formatIsoDateDdMmYyyy } from '@/utils/formatters';
+import ClinicLogoMark from '@/components/ClinicLogoMark.vue';
 const props = defineProps<{ visitId: number; prescriptionId: number; prescriptionVersion: number; blocked: boolean; inlinePreview?: boolean }>(), auth = useAuthStore();
 const printDoc = ref<PrescriptionPrintDocument | null>(null), qrImage = ref(''), busy = ref(false), printing = ref(false), error = ref('');
 const sheet = ref<HTMLElement | null>(null), trigger = ref<HTMLButtonElement | null>(null), closer = ref<HTMLButtonElement | null>(null), printTrigger = ref<HTMLButtonElement | null>(null);
@@ -80,7 +82,7 @@ function clear() {
 }
 function close() { generation++; busy.value = false; clear(); trigger.value?.focus(); }
 function alive(n: number, id: string) { return !disposed && generation === n && id === identity() && !props.blocked; }
-function date(s: string) { return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.slice(8,10) + '/' + s.slice(5,7) + '/' + s.slice(0,4) : '—'; }
+function date(s: string) { return formatIsoDateDdMmYyyy(s, '—', { strictDateOnly: true }); }
 function gender(s: string | null) { return s === 'Male' ? 'Nam' : s === 'Female' ? 'Nữ' : s === 'Other' ? 'Khác' : 'Chưa ghi nhận'; }
 async function prepare(toPrinter = false) {
  if (disposed || busy.value || printing.value || props.blocked || !mayRead.value || [props.visitId,props.prescriptionId,props.prescriptionVersion].some(n => !Number.isInteger(n) || n < 1 || n > 2147483647)) return;

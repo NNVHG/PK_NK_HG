@@ -4,6 +4,7 @@ using Dental.Application.Features.Auth.Services;
 using Dental.Application.Features.Auth.Validators;
 using Dental.Application.Features.MOD_MST.Services;
 using Dental.Application.Interfaces;
+using Dental.Api.Extensions;
 using Dental.Api.RateLimiting;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
@@ -56,12 +57,7 @@ public sealed class AuthController : ControllerBase
         var validationResult = await _validator.ValidateAsync(request, ct);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new
-            {
-                code = "GEN_003",
-                message = "Dữ liệu đầu vào không hợp lệ.",
-                errors = validationResult.Errors.Select(e => new { field = e.PropertyName, message = e.ErrorMessage }),
-            });
+            return validationResult.ToBadRequestObjectResult();
         }
 
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
@@ -79,7 +75,7 @@ public sealed class AuthController : ControllerBase
                 _ => StatusCodes.Status401Unauthorized
             };
 
-            return StatusCode(statusCode, new { code = result.Error.Code, message = result.Error.Message });
+            return result.Error.ToActionResult(statusCode);
         }
 
         return Ok(result.Value);
@@ -98,7 +94,7 @@ public sealed class AuthController : ControllerBase
         var result = await _authService.GetMeAsync(userId.Value, ct);
 
         if (result.IsFailure)
-            return NotFound(new { code = result.Error.Code, message = result.Error.Message });
+            return result.Error.ToActionResult(StatusCodes.Status404NotFound);
 
         return Ok(result.Value);
     }
@@ -120,24 +116,16 @@ public sealed class AuthController : ControllerBase
         var validationResult = await profileValidator.ValidateAsync(request, ct);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new
-            {
-                code = "GEN_003",
-                message = "Dữ liệu đầu vào không hợp lệ.",
-                errors = validationResult.Errors.Select(e => new { field = e.PropertyName, message = e.ErrorMessage }),
-            });
+            return validationResult.ToBadRequestObjectResult();
         }
 
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
         var result = await _authService.UpdateProfileAsync(userId.Value, request, ipAddress, ct);
 
         if (result.IsFailure)
-        {
-            if (result.Error.Code == Error.NotFound.Code)
-                return NotFound(new { code = result.Error.Code, message = result.Error.Message });
-
-            return BadRequest(new { code = result.Error.Code, message = result.Error.Message });
-        }
+            return result.Error.ToActionResult(result.Error.Code == Error.NotFound.Code
+                ? StatusCodes.Status404NotFound
+                : StatusCodes.Status400BadRequest);
 
         return Ok(result.Value);
     }
@@ -162,12 +150,7 @@ public sealed class AuthController : ControllerBase
         var validationResult = await changePasswordValidator.ValidateAsync(request, ct);
         if (!validationResult.IsValid)
         {
-            return BadRequest(new
-            {
-                code = "GEN_003",
-                message = "Dữ liệu đầu vào không hợp lệ.",
-                errors = validationResult.Errors.Select(e => new { field = e.PropertyName, message = e.ErrorMessage }),
-            });
+            return validationResult.ToBadRequestObjectResult();
         }
 
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
@@ -177,7 +160,7 @@ public sealed class AuthController : ControllerBase
         {
             if (result.Error.Code == "GEN_004")
                 return Conflict(new { code = result.Error.Code, message = "Tài khoản vừa thay đổi đồng thời. Kiểm tra lại trước khi đổi mật khẩu tiếp." });
-            return BadRequest(new { code = result.Error.Code, message = result.Error.Message });
+            return result.Error.ToActionResult(StatusCodes.Status400BadRequest);
         }
 
         return Ok(new { message = "Đổi mật khẩu thành công. Các phiên đang đăng nhập giữ nguyên thời hạn cũ, không được gia hạn. Dùng mật khẩu mới cho lần đăng nhập sau.", sessionPolicy = "KeepUntilExpiry" });
@@ -204,7 +187,7 @@ public sealed class AuthController : ControllerBase
             }
             catch (ConcurrentOperationException)
             {
-                return Conflict(new { code = Error.QueueConcurrent.Code, message = Error.QueueConcurrent.Message });
+                return Error.QueueConcurrent.ToActionResult(StatusCodes.Status409Conflict);
             }
         }
 

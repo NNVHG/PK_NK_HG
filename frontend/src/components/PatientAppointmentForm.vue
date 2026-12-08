@@ -161,11 +161,12 @@ import axios from 'axios';
 import { appointmentsService, type AppointmentResponse } from '@/services/appointments';
 import { patientsService, type PatientSummary } from '@/services/patients';
 import { patientGuardiansService, type WardSummary } from '@/services/patientGuardians';
-import { isUnderFourteen } from '@/services/patientAge';
+import { isUnderFourteen } from '@/utils/patientAge';
 import { useBookingSchedule } from '@/composables/useBookingSchedule';
 import { AFTER_HOURS_BOOKING_NOTICE, getVietnamNow, resolveBookingDateWindow } from '@/utils/bookingWindow';
 import BookingTimeInput from '@/components/BookingTimeInput.vue';
 import BookingDatePicker from '@/components/BookingDatePicker.vue';
+import { formatViDateFromIso } from '@/utils/formatters';
 
 const route = useRoute();
 
@@ -329,8 +330,7 @@ async function submit() {
 }
 
 function formatDate(value: string): string {
-  if (!value) return '';
-  return new Intl.DateTimeFormat('vi-VN').format(new Date(`${value}T00:00:00`));
+  return formatViDateFromIso(value, '');
 }
 
 function formatSessionLabel(slot?: string | null): string {

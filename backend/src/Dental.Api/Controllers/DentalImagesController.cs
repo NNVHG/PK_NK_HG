@@ -1,3 +1,4 @@
+using Dental.Api.Extensions;
 using Dental.Application.Common;
 using Dental.Application.Features.MOD_IMG;
 using Dental.Application.Interfaces;
@@ -88,5 +89,12 @@ public sealed class DentalImagesController(DentalImageService service, ICurrentU
         var r = await service.AttachAsync(id, request, user, actor.RoleCode!, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
         return r.IsSuccess ? Ok(r.Value) : Failure(r.Error);
     }
-    private IActionResult Failure(Error error) => StatusCode(error.Code switch { "GEN_001" => 404, "GEN_002" => 403, "GEN_004" => 409, "GEN_500" => 500, _ => 400 }, new { code = error.Code, message = error.Message });
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "GEN_004" => StatusCodes.Status409Conflict,
+        "GEN_500" => StatusCodes.Status500InternalServerError,
+        _ => StatusCodes.Status400BadRequest,
+    });
 }

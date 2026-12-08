@@ -20,6 +20,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import axios from 'axios';
 import { vnpay, type VnpayMode } from '@/services/vnpayPayment';
+import { formatVnd } from '@/utils/formatters';
 
 const props = defineProps<{ invoiceId: number; amount: number; disabled: boolean }>();
 const mode = ref<VnpayMode | null>(null);
@@ -30,7 +31,7 @@ const canLeave = computed(() => !busy.value);
 defineExpose({ canLeave });
 const error = ref('');
 let disposed = false;
-const money = computed(() => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(props.amount));
+const money = computed(() => formatVnd(props.amount));
 
 async function checkAvailability() {
   checkingAvailability.value = true;

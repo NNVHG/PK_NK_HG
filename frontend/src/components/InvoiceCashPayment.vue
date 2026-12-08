@@ -69,12 +69,14 @@
 
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue';
-import axios from 'axios';
+import { formatVndAmountInput, useVndAmountInput } from '@/composables/useVndAmountInput';
+import { extractApiErrorMessage, getApiErrorCode, getApiErrorStatus, isAxiosApiError } from '@/utils/apiError';
 import { cashPaymentsApi } from '@/services/cashPayments';
 import type { CashPaymentResponse } from '@/services/cashPayments';
 import { useCashPaymentsStore } from '@/stores/cashPayments';
 import { useAuthStore } from '@/stores/auth';
 import PaymentReceiptModal from '@/components/PaymentReceiptModal.vue';
+import { formatVnd } from '@/utils/formatters';
 
 const props = defineProps<{ invoiceId: number; remainingAmount: number; status: number }>();
 const emit = defineEmits<{ paid: [payment: CashPaymentResponse] }>();
@@ -82,12 +84,32 @@ const auth = useAuthStore();
 const store = useCashPaymentsStore();
 const key = computed(() => `${auth.user?.userId}:${props.invoiceId}`);
 const pending = computed(() => store.pending[key.value]);
-const amount = ref<number | string>('');
-const tendered = ref<number | string>('');
-const amountDisplay = ref('');
-const tenderedDisplay = ref('');
-let amountComposing = false;
-let tenderedComposing = false;
+const formatAmountInput = formatVndAmountInput;
+const {
+  amount,
+  display: amountDisplay,
+  composing: amountComposing,
+  setValue: setAmountValue,
+  clear: clearAmount,
+  resetComposing: resetAmountComposing,
+  onCompositionStart: onAmountCompositionStart,
+  onCompositionEnd: onAmountCompositionEnd,
+  onInput: onAmountInput,
+  onKeydown: onAmountKeydown,
+  onBlur: onAmountBlur
+} = useVndAmountInput();
+const {
+  amount: tendered,
+  display: tenderedDisplay,
+  setValue: setTenderedValue,
+  clear: clearTendered,
+  resetComposing: resetTenderedComposing,
+  onCompositionStart: onTenderedCompositionStart,
+  onCompositionEnd: onTenderedCompositionEnd,
+  onInput: onTenderedInput,
+  onKeydown: onTenderedKeydown,
+  onBlur: onTenderedBlur
+} = useVndAmountInput();
 const confirmed = ref(false);
 const busy = ref(false);
 const error = ref('');
@@ -100,105 +122,7 @@ const canPay = computed(() => [1, 2, 5].includes(props.status) && props.remainin
 const valid = computed(() => canPay.value && Number.isSafeInteger(Number(amount.value)) && Number(amount.value) > 0 &&
   Number(amount.value) <= props.remainingAmount && Number.isSafeInteger(Number(tendered.value)) && Number(tendered.value) >= Number(amount.value));
 const change = computed(() => Math.max(0, Number(tendered.value) - Number(amount.value)));
-const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
-function formatAmountInput(value: number | string): string {
-  if (value === '' || value === null || value === undefined) return '';
-  const digits = String(value).replace(/\D/g, '');
-  return digits ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : '';
-}
-function handleAmountInput(
-  event: Event,
-  target: { value: number | string },
-  display: { value: string },
-  restoreSelection = true
-) {
-  const el = event.target as HTMLInputElement | null;
-  if (!el) return;
-  const rawVal = el.value;
-  const caret = el.selectionStart ?? rawVal.length;
-  const digitsBeforeCaret = rawVal.slice(0, caret).replace(/\D/g, '').length;
-  const rawDigits = rawVal.replace(/\D/g, '');
-  const normalizedDigits = rawDigits.replace(/^0+/, '');
-  if (!normalizedDigits) {
-    target.value = '';
-    display.value = '';
-    if (el.value !== '') el.value = '';
-    return;
-  }
-  const parsed = Number(normalizedDigits);
-  target.value = Number.isSafeInteger(parsed) ? parsed : normalizedDigits;
-  const formatted = normalizedDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  display.value = formatted;
-  if (el.value !== formatted) {
-    el.value = formatted;
-    if (restoreSelection && typeof el.setSelectionRange === 'function') {
-      const leadingZerosRemoved = rawDigits.length - normalizedDigits.length;
-      const adjustedDigits = Math.max(0, digitsBeforeCaret - leadingZerosRemoved);
-      let nextPos = 0;
-      let counted = 0;
-      while (nextPos < formatted.length && counted < adjustedDigits) {
-        if (/\d/.test(formatted[nextPos])) counted++;
-        nextPos++;
-      }
-      el.setSelectionRange(nextPos, nextPos);
-    }
-  }
-}
-function handleAmountKeydown(
-  event: KeyboardEvent,
-  target: { value: number | string },
-  display: { value: string },
-  isComposingFlag: boolean
-) {
-  if (isComposingFlag || event.isComposing || event.keyCode === 229) return;
-  if (event.key !== 'Backspace') return;
-  const el = event.target as HTMLInputElement | null;
-  if (!el) return;
-  const pos = el.selectionStart;
-  const end = el.selectionEnd;
-  if (pos === null || end === null || pos !== end || pos <= 1 || el.value[pos - 1] !== ',') return;
-  event.preventDefault();
-  el.value = el.value.slice(0, pos - 2) + el.value.slice(pos);
-  if (typeof el.setSelectionRange === 'function') {
-    el.setSelectionRange(pos - 2, pos - 2);
-  } else {
-    el.selectionStart = pos - 2;
-    el.selectionEnd = pos - 2;
-  }
-  handleAmountInput({ target: el } as unknown as Event, target, display, true);
-}
-function onAmountCompositionStart() { amountComposing = true; }
-function onAmountCompositionEnd(event: Event) {
-  amountComposing = false;
-  handleAmountInput(event, amount, amountDisplay, true);
-}
-function onAmountInput(event: Event) {
-  if (amountComposing || (event as InputEvent)?.isComposing) return;
-  handleAmountInput(event, amount, amountDisplay, true);
-}
-function onAmountKeydown(event: KeyboardEvent) {
-  handleAmountKeydown(event, amount, amountDisplay, amountComposing);
-}
-function onAmountBlur(event: Event) {
-  amountComposing = false;
-  handleAmountInput(event, amount, amountDisplay, false);
-}
-function onTenderedCompositionStart() { tenderedComposing = true; }
-function onTenderedCompositionEnd(event: Event) {
-  tenderedComposing = false;
-  handleAmountInput(event, tendered, tenderedDisplay, true);
-}
-function onTenderedInput(event: Event) {
-  if (tenderedComposing || (event as InputEvent)?.isComposing) return;
-  handleAmountInput(event, tendered, tenderedDisplay, true);
-}
-function onTenderedKeydown(event: KeyboardEvent) {
-  handleAmountKeydown(event, tendered, tenderedDisplay, tenderedComposing);
-}
-function onTenderedBlur(event: Event) {
-  tenderedComposing = false;
-  handleAmountInput(event, tendered, tenderedDisplay, false);
-}
+const money = formatVnd;
 let version = 0;
 function defaultAmount() {
   const due = props.remainingAmount;
@@ -206,9 +130,9 @@ function defaultAmount() {
 }
 async function loadHistory() {
   const ticket = ++version; busy.value = true; historyReady.value = false; confirmed.value = false; error.value = ''; history.value = [];
-  amount.value = pending.value?.amount ?? defaultAmount(); tendered.value = pending.value?.amountTendered ?? '';
-  amountDisplay.value = formatAmountInput(amount.value); tenderedDisplay.value = formatAmountInput(tendered.value);
-  amountComposing = false; tenderedComposing = false;
+  setAmountValue(pending.value?.amount ?? defaultAmount());
+  setTenderedValue(pending.value?.amountTendered ?? '');
+  resetAmountComposing(); resetTenderedComposing();
   try {
     const rows = await cashPaymentsApi.history(props.invoiceId);
     if (ticket !== version) return;
@@ -216,18 +140,16 @@ async function loadHistory() {
     historyReady.value = true;
     if (pending.value && rows.some(x => x.requestId === pending.value?.requestId)) {
       store.clear(key.value);
-      amount.value = defaultAmount();
-      amountDisplay.value = formatAmountInput(amount.value);
-      tendered.value = tenderedDisplay.value = '';
+      setAmountValue(defaultAmount());
+      clearTendered();
     }
   } catch { if (ticket === version) error.value = 'Không thể tải các lần thu. Tải lại hóa đơn để đối chiếu trước khi thu tiếp.'; }
   finally { if (ticket === version) busy.value = false; }
 }
 watch(() => props.invoiceId, loadHistory, { immediate: true });
 watch(() => props.remainingAmount, (_due, previousDue) => {
-  if (pending.value || amountComposing || (amount.value !== '' && amount.value !== previousDue)) return;
-  amount.value = defaultAmount();
-  amountDisplay.value = formatAmountInput(amount.value);
+  if (pending.value || amountComposing.value || (amount.value !== '' && amount.value !== previousDue)) return;
+  setAmountValue(defaultAmount());
 });
 async function receive() {
   if (busy.value || !historyReady.value || !confirmed.value || (!pending.value && !valid.value)) return;
@@ -239,18 +161,21 @@ async function receive() {
     store.clear(requestKey);
     if (ticket === version) {
       confirmed.value = false;
-      amount.value = amountDisplay.value = tendered.value = tenderedDisplay.value = '';
+      clearAmount();
+      clearTendered();
       emit('paid', payment);
     }
   } catch (cause) {
-    if (axios.isAxiosError(cause) && ([400, 403, 404].includes(cause.response?.status ?? 0) ||
-      cause.response?.data?.code === 'BIL_VNPAY_PENDING')) store.clear(requestKey);
+    const axiosErr = isAxiosApiError(cause);
+    const status = getApiErrorStatus(cause) ?? 0;
+    const code = getApiErrorCode(cause);
+    if (axiosErr && ([400, 403, 404].includes(status) || code === 'BIL_VNPAY_PENDING')) store.clear(requestKey);
     if (ticket === version) {
-      const conflict = axios.isAxiosError(cause) && cause.response?.data?.code === 'BIL_006';
+      const conflict = axiosErr && code === 'BIL_006';
       if (conflict) confirmed.value = false;
       error.value = conflict
         ? 'Có thao tác thu tiền đồng thời. Đối chiếu hóa đơn và xác nhận lại để kiểm tra / thử lại cùng yêu cầu; không nhận thêm tiền khách.'
-        : axios.isAxiosError(cause) ? cause.response?.data?.message || 'Chưa xác định kết quả lần thu. Kiểm tra hoặc thử lại cùng yêu cầu.' : 'Chưa xác định kết quả lần thu.';
+        : axiosErr ? extractApiErrorMessage(cause, 'Chưa xác định kết quả lần thu. Kiểm tra hoặc thử lại cùng yêu cầu.') : 'Chưa xác định kết quả lần thu.';
     }
   } finally { if (ticket === version) busy.value = false; }
 }

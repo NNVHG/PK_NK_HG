@@ -1,14 +1,20 @@
 using Dental.Application.Interfaces;
-using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Dental.Application.Common;
 using System.Data;
-using Npgsql;
 
 namespace Dental.Infrastructure.Data;
 
 public sealed class UnitOfWork : IUnitOfWork
 {
+    private static readonly string[] ConcurrentUniqueConstraints =
+    [
+        "IX_Users_Phone",
+        "IX_QueueEntries_QueueDate_QueueNumber",
+        "IX_Users_WorkspaceRoomId",
+        "IX_DentalDiagnoses_Code",
+        "IX_Medicines_Code",
+    ];
     private readonly DentalDbContext _db;
 
     public UnitOfWork(DentalDbContext db) => _db = db;
@@ -27,11 +33,7 @@ public sealed class UnitOfWork : IUnitOfWork
         }
         catch (Exception error)
         {
-            var concurrent = false;
-            for (Exception? current = error; current is not null; current = current.InnerException)
-                if (current is DbUpdateConcurrencyException or PostgresException { SqlState: "40001" or "40P01" } or
-                    PostgresException { SqlState: "23505", ConstraintName: "IX_Users_Phone" } or
-                    PostgresException { SqlState: "23505", ConstraintName: "IX_QueueEntries_QueueDate_QueueNumber" or "IX_Users_WorkspaceRoomId" or "IX_DentalDiagnoses_Code" or "IX_Medicines_Code" }) { concurrent = true; break; }
+            var concurrent = PostgresConflictDetector.IsConcurrencyOrConstraintConflict(error, ConcurrentUniqueConstraints);
             try { await transaction.RollbackAsync(CancellationToken.None); }
             catch (InvalidOperationException) when (concurrent)
             {

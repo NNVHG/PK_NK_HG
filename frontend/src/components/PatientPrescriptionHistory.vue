@@ -180,6 +180,7 @@ import PrescriptionPrint from '@/components/PrescriptionPrint.vue';
 import { patientPrescriptionHistoryService, MOD_RX_validHistoryRow, MOD_RX_validHistoryDetail,
  type PatientPrescriptionSummary, type PatientPrescriptionDetail } from '@/services/patientPrescriptionHistory';
 import type { PagedResult } from '@/services/patients';
+import { formatVietnamDateTime } from '@/utils/formatters';
 const props = defineProps<{patientId:number}>(), auth = useAuthStore();
 const history = ref<PagedResult<PatientPrescriptionSummary> | null>(null), detail = ref<PatientPrescriptionDetail | null>(null);
 const busy = ref(false), loadingDetailId = ref<number | null>(null), error = ref(''), heading = ref<HTMLElement | null>(null), detailHeading = ref<HTMLElement | null>(null);
@@ -187,7 +188,7 @@ let generation = 0, disposed = false;
 const identity = () => [props.patientId,auth.user?.userId,auth.role].join('/');
 const mayRead = computed(() => Number.isInteger(props.patientId) && props.patientId > 0 && props.patientId <= 2147483647 && ['ADMIN','RECEPTIONIST','ASSISTANT','DENTIST','PATIENT'].includes(auth.role));
 const alive = (n:number, id:string) => !disposed && generation === n && identity() === id;
-function date(s:string) { return new Date(s).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}); }
+function date(s:string) { return formatVietnamDateTime(s); }
 function clear() { history.value = null; detail.value = null; loadingDetailId.value = null; error.value = ''; }
 async function load(page = 1) {
  if (disposed || busy.value || !mayRead.value || !Number.isInteger(page) || page < 1 || page > 1000000) return;

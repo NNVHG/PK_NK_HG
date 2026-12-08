@@ -1,6 +1,6 @@
 import { apiClient } from '@/services/api';
 import { patientsService, type VisitDetails } from '@/services/patients';
-import { isUnderFourteen } from '@/services/patientAge';
+import { isUnderFourteen } from '@/utils/patientAge';
 import type { DentitionType } from '@/types/fdi';
 
 export interface DiagnosisPayload {

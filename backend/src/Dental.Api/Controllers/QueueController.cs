@@ -1,5 +1,6 @@
 using System.Globalization;
 using AppPolicies = Dental.Api.Policies.Policies;
+using Dental.Api.Extensions;
 using Dental.Api.RateLimiting;
 using Dental.Application.Common;
 using Dental.Application.Features.MOD_CHK;
@@ -8,7 +9,6 @@ using Dental.Application.Features.Queue.Services;
 using Dental.Application.Features.Queue.Validators;
 using Dental.Application.Interfaces;
 using Dental.Domain.Constants;
-using FluentValidation.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -94,7 +94,7 @@ public sealed class QueueController : ControllerBase
     {
         var validation = await _checkInValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         if (_currentUser.UserId is not int actorUserId)
             return Unauthorized(new { code = Error.Unauthorized.Code, message = Error.Unauthorized.Message });
@@ -122,7 +122,7 @@ public sealed class QueueController : ControllerBase
         var request = new CheckInDebtRequest(patientId);
         var validation = await _checkInDebtValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         var result = await _queueService.GetOutstandingDebtAsync(patientId, ct);
         return result.IsFailure ? Failure(result.Error) : Ok(result.Value);
@@ -148,7 +148,7 @@ public sealed class QueueController : ControllerBase
     {
         var validation = await _queryValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         var result = await _queueService.GetTodayQueueAsync(request, ct);
         return Ok(result.Value);
@@ -173,7 +173,7 @@ public sealed class QueueController : ControllerBase
     {
         if (id <= 0) return Failure(Error.Validation);
         var validation = await _cancelWaitingValidator.ValidateAsync(request, ct);
-        if (!validation.IsValid) return ToValidationProblem(validation);
+        if (!validation.IsValid) return validation.ToBadRequestObjectResult();
         if (_currentUser.UserId is not int actorUserId) return Unauthorized();
         var result = await _queueService.CancelWaitingAsync(id, actorUserId, _currentUser.RoleCode ?? string.Empty,
             request, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
@@ -190,7 +190,7 @@ public sealed class QueueController : ControllerBase
     {
         var validation = await _statusValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         if (_currentUser.UserId is not int actorUserId)
             return Unauthorized(new { code = Error.Unauthorized.Code, message = Error.Unauthorized.Message });
@@ -225,7 +225,7 @@ public sealed class QueueController : ControllerBase
     {
         if (id <= 0) return Failure(Error.Validation);
         var validation = await validator.ValidateAsync(request, ct);
-        if (!validation.IsValid) return ToValidationProblem(validation);
+        if (!validation.IsValid) return validation.ToBadRequestObjectResult();
         if (_currentUser.UserId is not int actorId) return Unauthorized();
         var result = await _queueService.ChangeAbsenceAsync(id, actorId, _currentUser.RoleCode ?? string.Empty,
             recall, request, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
@@ -244,7 +244,7 @@ public sealed class QueueController : ControllerBase
         request ??= new CallNextRequest(null);
         var validation = await _callNextValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         if (_currentUser.UserId is not int actorUserId)
             return Unauthorized(new { code = Error.Unauthorized.Code, message = Error.Unauthorized.Message });
@@ -301,7 +301,7 @@ public sealed class QueueController : ControllerBase
     {
         if (id <= 0) return Failure(Error.Validation);
         var validation = await validator.ValidateAsync(request, ct);
-        if (!validation.IsValid) return ToValidationProblem(validation);
+        if (!validation.IsValid) return validation.ToBadRequestObjectResult();
         if (_currentUser.UserId is not int actorId) return Unauthorized();
 
         var result = await _queueService.TransferDentistAsync(id, actorId, _currentUser.RoleCode ?? string.Empty,
@@ -321,7 +321,7 @@ public sealed class QueueController : ControllerBase
     {
         if (id <= 0) return Failure(Error.Validation);
         var validation = await validator.ValidateAsync(request, ct);
-        if (!validation.IsValid) return ToValidationProblem(validation);
+        if (!validation.IsValid) return validation.ToBadRequestObjectResult();
         if (_currentUser.UserId is not int actorId) return Unauthorized();
 
         var result = await _queueService.PauseVisitAsync(id, actorId, _currentUser.RoleCode ?? string.Empty,
@@ -341,7 +341,7 @@ public sealed class QueueController : ControllerBase
     {
         if (id <= 0) return Failure(Error.Validation);
         var validation = await validator.ValidateAsync(request, ct);
-        if (!validation.IsValid) return ToValidationProblem(validation);
+        if (!validation.IsValid) return validation.ToBadRequestObjectResult();
         if (_currentUser.UserId is not int actorId) return Unauthorized();
 
         var result = await _queueService.ResumeVisitAsync(id, actorId, _currentUser.RoleCode ?? string.Empty,
@@ -400,15 +400,7 @@ public sealed class QueueController : ControllerBase
         => (await _queueService.GetPublicQueueDisplayAsync(ct)).Value!.InConsultation
             .FirstOrDefault(call => call.QueueNumberDisplay == queueNumber && call.ExpiresAtUtc == expiry);
 
-    private IActionResult ToValidationProblem(ValidationResult validation)
-        => BadRequest(new
-        {
-            code = Error.Validation.Code,
-            message = "Dữ liệu đầu vào không hợp lệ.",
-            errors = validation.Errors.Select(error => new { field = error.PropertyName, message = error.ErrorMessage }),
-        });
-
-    private IActionResult Failure(Error error)
+    private static IActionResult Failure(Error error)
     {
         var statusCode = error.Code switch
         {
@@ -418,6 +410,6 @@ public sealed class QueueController : ControllerBase
             _ => StatusCodes.Status400BadRequest,
         };
 
-        return StatusCode(statusCode, new { code = error.Code, message = error.Message });
+        return error.ToActionResult(statusCode);
     }
 }

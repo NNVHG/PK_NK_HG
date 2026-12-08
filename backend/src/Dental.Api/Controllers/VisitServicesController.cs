@@ -1,3 +1,4 @@
+using Dental.Api.Extensions;
 using Dental.Application.Common;
 using Dental.Application.Features.MOD_FDI.DTOs;
 using Dental.Application.Features.MOD_FDI.Services;
@@ -32,8 +33,11 @@ public sealed class VisitServicesController(FdiServiceAssignmentService service,
         return result.IsFailure ? Failure(result.Error) : StatusCode(201, result.Value);
     }
 
-    private IActionResult Failure(Error error) => StatusCode(error.Code switch
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
     {
-        "GEN_001" => 404, "GEN_002" => 403, "FDI_041" or "FDI_042" or "FDI_045" => 409, _ => 400
-    }, new { code = error.Code, message = error.Message });
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "FDI_041" or "FDI_042" or "FDI_045" => StatusCodes.Status409Conflict,
+        _ => StatusCodes.Status400BadRequest,
+    });
 }

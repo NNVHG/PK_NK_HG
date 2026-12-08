@@ -345,9 +345,11 @@ import {
   type VisitDetails
 } from '@/services/patients';
 import { useAuthStore } from '@/stores/auth';
-import { isUnderFourteen } from '@/services/patientAge';
+import { isUnderFourteen } from '@/utils/patientAge';
 import { formatPatientGender, isDemoPatient, patientDisplayAddress, patientDisplayName, patientGenderValue } from '@/utils/patientDisplay';
 import { visitsService, type PostTreatmentNote } from '@/services/visits';
+import { formatIsoDateDdMmYyyy } from '@/utils/formatters';
+import { formatVisitStatus } from '@/utils/statusLabels';
 
 type TabId = 'info' | 'timeline' | 'history' | 'vitals' | 'prescriptions' | 'images';
 interface EditForm { fullName: string; dateOfBirth: string; gender: string; phone: string; email: string; address: string }
@@ -942,19 +944,12 @@ function calculateAge(dateOfBirth: string): number | string {
 }
 
 function formatDate(value: string): string {
-  const [year, month, day] = value.slice(0, 10).split('-');
-  return year && month && day ? `${day}/${month}/${year}` : '—';
+  return formatIsoDateDdMmYyyy(value, '—');
 }
 
 function formatDateTime(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' }).format(date);
-}
-
-
-function formatVisitStatus(status: string): string {
-  const labels: Record<string, string> = { Created: 'Đã tạo', InProgress: 'Đang khám', Completed: 'Hoàn thành', Cancelled: 'Đã hủy', Correcting: 'Đang đính chính' };
-  return labels[status] ?? status;
 }
 </script>
 

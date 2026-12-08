@@ -130,6 +130,16 @@ function identityArguments(): [string, 1 | 2 | undefined, string | undefined] {
 function changeDocument() {
   citizenId.value = ''; nationalityCode.value = ''; error.value = ''; invalidField.value = '';
 }
+interface ApiErrorLike {
+  response?: {
+    data?: {
+      message?: string;
+    };
+  };
+}
+function asApiError(error: unknown): ApiErrorLike {
+  return typeof error === 'object' && error !== null ? (error as ApiErrorLike) : {};
+}
 function clearSecrets() { code.value = ''; password.value = ''; confirmPassword.value = ''; }
 function fillDevelopmentCode() {
   if (developmentCode.value) code.value = developmentCode.value;
@@ -160,8 +170,8 @@ async function requestCode() {
       ? 'Nếu thông tin khớp tài khoản đang hoạt động, mã OTP tạm thời đã hiển thị do chưa kết nối API SMS.'
       : 'Nếu thông tin khớp tài khoản đang hoạt động, bạn sẽ nhận được mã SMS. Nếu chưa nhận được, kiểm tra giấy tờ và số điện thoại đăng ký hoặc liên hệ phòng khám.';
     await nextTick(); if (active) codeInput.value?.focus();
-  } catch (err: any) {
-    if (active && version === requestVersion) { clearSecrets(); developmentCode.value = null; showOtpPopup.value = false; error.value = err.response?.data?.message || 'Chưa thể yêu cầu mã. Vui lòng thử lại hoặc liên hệ phòng khám.'; }
+  } catch (err: unknown) {
+    if (active && version === requestVersion) { clearSecrets(); developmentCode.value = null; showOtpPopup.value = false; error.value = asApiError(err).response?.data?.message || 'Chưa thể yêu cầu mã. Vui lòng thử lại hoặc liên hệ phòng khám.'; }
   } finally { if (active && version === requestVersion) busy.value = false; }
 }
 async function submit() {
@@ -180,8 +190,8 @@ async function submit() {
     if (!active || version !== requestVersion) return;
     store.clear(); phone.value = ''; citizenId.value = ''; nationalityCode.value = ''; clearSecrets(); developmentCode.value = null; showOtpPopup.value = false; done.value = true;
     message.value = 'Đã đặt mật khẩu mới. Vui lòng đăng nhập lại bằng mật khẩu mới.';
-  } catch (err: any) {
-    if (active && version === requestVersion) { clearSecrets(); error.value = err.response?.data?.message || 'Chưa xác định được kết quả. Hãy thử đăng nhập bằng mật khẩu mới hoặc yêu cầu mã khác.'; }
+  } catch (err: unknown) {
+    if (active && version === requestVersion) { clearSecrets(); error.value = asApiError(err).response?.data?.message || 'Chưa xác định được kết quả. Hãy thử đăng nhập bằng mật khẩu mới hoặc yêu cầu mã khác.'; }
   } finally { if (active && version === requestVersion) busy.value = false; }
 }
 function changeIdentity() {

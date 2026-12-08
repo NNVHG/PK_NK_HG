@@ -333,6 +333,7 @@ import axios from 'axios';
 import { useAuthStore } from '@/stores/auth';
 import { useServiceCatalogStore } from '@/stores/serviceCatalog';
 import { serviceCatalogApi, clinicDateTimeInput, clinicInputToIso, validCatalogPrice, validCatalogEffective } from '@/services/serviceCatalog';
+import { formatVietnamDateTime, formatVnd } from '@/utils/formatters';
 import type { CatalogDetail } from '@/services/serviceCatalog';
 
 const auth = useAuthStore(), store = useServiceCatalogStore();
@@ -353,8 +354,8 @@ const validService = computed(() => form.value.code.trim().length > 0 && form.va
   /^\d+$/.test(form.value.durationMinutes) && Number(form.value.durationMinutes) > 0 && Number(form.value.durationMinutes) <= 2147483647 &&
   (mode.value !== 'create' || validCatalogPrice(form.value.initialPrice) && validCatalogEffective(form.value.effectiveFrom)));
 const validPrice = computed(() => validCatalogPrice(priceForm.value.amount) && validCatalogEffective(priceForm.value.effectiveFrom, latestPriceDate.value));
-const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
-const date = (value: string) => new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+const money = formatVnd;
+const date = (value: string) => formatVietnamDateTime(value);
 
 function failure(cause: unknown): string {
   if (!axios.isAxiosError(cause)) return 'Không thể xử lý danh mục.';

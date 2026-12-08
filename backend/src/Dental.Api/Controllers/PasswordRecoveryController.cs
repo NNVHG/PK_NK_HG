@@ -1,4 +1,6 @@
+using Dental.Api.Extensions;
 using Dental.Api.RateLimiting;
+using Dental.Application.Common;
 using Dental.Application.Features.MOD_AUTH;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -29,6 +31,10 @@ public sealed class PasswordRecoveryController(PasswordRecoveryService service) 
         var result = await service.ResetAsync(request, ct);
         return result.IsSuccess ? Ok(new { message = "Đã đặt mật khẩu mới. Vui lòng đăng nhập lại." }) : Failure(result.Error);
     }
-    private IActionResult Failure(Dental.Application.Common.Error error) => StatusCode(error.Code switch
-    { "AUTH_060" => 503, "AUTH_062" => 429, _ => 400 }, new { code = error.Code, message = error.Message });
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        "AUTH_060" => StatusCodes.Status503ServiceUnavailable,
+        "AUTH_062" => StatusCodes.Status429TooManyRequests,
+        _ => StatusCodes.Status400BadRequest
+    });
 }

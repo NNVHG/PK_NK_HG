@@ -1,4 +1,5 @@
 import { apiClient } from '@/services/api';
+import { formatVndBigInt } from '@/utils/formatters';
 export interface RefundSelection { invoiceItemId: number; quantity: number }
 export interface RefundLine { id: number; itemType: string; code: string; name: string; originalQuantity: number; refundedQuantity: number; remainingQuantity: number; unitPrice: string }
 export interface RefundRecord { id: number; revision: number; requestId: string; paymentId: number | null; voucherCode: string | null; refundAmount: string; debtReduction: string; totalAfter: string; discountAfter: string; paidAfter: string; remainingAfter: string; reasonCode: string; reasonNotes: string; paymentMethod: string; createdAt: string; actorName: string }
@@ -25,4 +26,4 @@ export const invoiceRefundsApi = {
  async refund(id: number,request: RefundRequest) { return (await apiClient.post<RefundRecord>(`/invoices/${id}/refund`,request)).data; },
  async print(id: number,refund: number) { return (await apiClient.post<RefundVoucher>(`/invoices/${id}/refund/${refund}/print`)).data; }
 };
-export function MOD_BIL_refundMoney(s: string) { return /^(0|[1-9][0-9]{0,17})$/.test(s) ? new Intl.NumberFormat('vi-VN').format(BigInt(s))+' ₫' : '—'; }
+export function MOD_BIL_refundMoney(s: string) { return formatVndBigInt(s, '—', { strictUnsigned18: true }); }

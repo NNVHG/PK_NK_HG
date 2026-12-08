@@ -1,4 +1,4 @@
-export const MOD_BIL_QR_TTL_SECONDS = 900;
+const MOD_BIL_QR_TTL_SECONDS = 900;
 
 type SessionClock = {
   now: () => number;

@@ -101,7 +101,7 @@ public sealed partial class PrescriptionRepository(DentalDbContext db, IInvoiceR
         for (var attempt = 0; ; attempt++)
         {
             try { return await SaveOnceAsync(visitId, actorId, creating, request, ip, today, ct); }
-            catch (Exception error) when (IsConflict(error))
+            catch (Exception error) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(error))
             {
                 var cause = SaveConflictCause(error);
                 // Vào giao dịch mới và kiểm lại toàn bộ bản xem trước trước khi ghi lần nữa.
@@ -223,11 +223,5 @@ public sealed partial class PrescriptionRepository(DentalDbContext db, IInvoiceR
             };
         }
         return "write_conflict";
-    }
-    private static bool IsConflict(Exception error)
-    {
-        for (Exception? e = error; e is not null; e = e.InnerException)
-            if (e is DbUpdateConcurrencyException || e is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true;
-        return false;
     }
 }

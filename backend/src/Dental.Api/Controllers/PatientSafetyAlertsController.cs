@@ -1,5 +1,5 @@
 using AppPolicies = Dental.Api.Policies.Policies;
-using Dental.Application.Common;
+using Dental.Api.Extensions;
 using Dental.Application.Features.Patients.DTOs;
 using Dental.Application.Features.Patients.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -24,7 +24,7 @@ public sealed class PatientSafetyAlertsController : ControllerBase
     {
         var result = await _service.GetAsync(patientId, ct);
         return result.IsFailure
-            ? StatusCode(StatusCodes.Status404NotFound, new { code = result.Error.Code, message = result.Error.Message })
+            ? result.Error.ToActionResult(StatusCodes.Status404NotFound)
             : Ok(result.Value);
     }
 }

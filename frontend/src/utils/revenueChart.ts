@@ -1,4 +1,5 @@
-const currency = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
+import { formatVnd } from '@/utils/formatters';
+
 const compact = new Intl.NumberFormat('vi-VN', { notation: 'compact', maximumFractionDigits: 1 });
 const dateDisplay = { timeZone: 'UTC' } as const;
 const shortDate = new Intl.DateTimeFormat('vi-VN', { ...dateDisplay, day: '2-digit', month: '2-digit' });
@@ -22,7 +23,7 @@ export function recentRevenueDates(now = new Date()): string[] {
   });
 }
 
-export const formatRevenue = (value: number) => currency.format(value);
+export const formatRevenue = formatVnd;
 export const formatRevenueTick = (value: number) => compact.format(value);
 
 export function revenueDateLabels(date: string) {

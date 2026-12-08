@@ -1,3 +1,5 @@
+using Dental.Api.Extensions;
+using Dental.Application.Common;
 using Dental.Application.Features.MOD_MST.DTOs;
 using Dental.Application.Features.MOD_RX.DTOs;
 using Dental.Application.Features.MOD_RX.Services;
@@ -56,7 +58,11 @@ public sealed class PrescriptionsController(PrescriptionService service, ICurren
         var r = await service.SaveAsync(visitId, id, actor.RoleCode, creating, request, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
         return r.IsSuccess ? StatusCode(creating ? 201 : 200, r.Value) : Failure(r.Error);
     }
-    private IActionResult Failure(Dental.Application.Common.Error error) => StatusCode(error.Code switch {
-        "GEN_001" => 404, "GEN_002" => 403, "RX_PRINT_SETUP" or "RX_002" or "RX_003" or "RX_004" or "RX_006" or "RX_007" or "RX_008" or "BIL_006" or "BIL_007" => 409, _ => 400 },
-        new { code = error.Code, message = error.Message });
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "RX_PRINT_SETUP" or "RX_002" or "RX_003" or "RX_004" or "RX_006" or "RX_007" or "RX_008" or "BIL_006" or "BIL_007" => StatusCodes.Status409Conflict,
+        _ => StatusCodes.Status400BadRequest,
+    });
 }

@@ -7,7 +7,6 @@ using Dental.Domain.Constants;
 using Dental.Domain.Entities;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Repositories;
 
@@ -61,14 +60,7 @@ public sealed class StaffPhoneChangeRepository(DentalDbContext db, VietnamClock 
             await tx.CommitAsync(ct); committed = true;
             return Result<bool>.Success(true);
         }
-        catch (Exception e) when (IsConflict(e)) { return Result<bool>.Failure(Error.Conflict); }
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrConstraintConflict(e, "IX_Users_Phone")) { return Result<bool>.Failure(Error.Conflict); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
-    }
-    private static bool IsConflict(Exception e)
-    {
-        for (Exception? x = e; x is not null; x = x.InnerException)
-            if (x is DbUpdateConcurrencyException || x is PostgresException { SqlState: "40001" or "40P01" } ||
-                x is PostgresException { SqlState: "23505", ConstraintName: "IX_Users_Phone" }) return true;
-        return false;
     }
 }

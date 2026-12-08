@@ -1,8 +1,8 @@
 using AppPolicies = Dental.Api.Policies.Policies;
+using Dental.Api.Extensions;
 using Dental.Application.Features.Auth.DTOs;
 using Dental.Application.Features.Auth.Services;
 using Dental.Application.Features.Auth.Validators;
-using FluentValidation.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -27,17 +27,9 @@ public sealed class AuditLogsController : ControllerBase
     {
         var validation = await _validator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult("VALIDATION_ERROR", "Dữ liệu lọc không hợp lệ.");
 
         var result = await _auditLogService.GetPageAsync(request, ct);
         return Ok(result);
     }
-
-    private IActionResult ToValidationProblem(ValidationResult validation)
-        => BadRequest(new
-        {
-            code = "VALIDATION_ERROR",
-            message = "Dữ liệu lọc không hợp lệ.",
-            errors = validation.Errors.Select(error => new { field = error.PropertyName, message = error.ErrorMessage }),
-        });
 }

@@ -7,7 +7,6 @@ using Dental.Domain.Entities;
 using Dental.Domain.Enums;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 namespace Dental.Infrastructure.Repositories;
 
 public sealed class DentalImageRepository(DentalDbContext db, IDentalImageStorage storage) : IDentalImageRepository
@@ -87,7 +86,7 @@ public sealed class DentalImageRepository(DentalDbContext db, IDentalImageStorag
             Audit(image, actor, "MOD_IMG_UPLOADED", ip); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); committed = true;
             return Result<DentalImageDto>.Success(Dto(image));
         }
-        catch (Exception e) when (Conflict(e)) { return Result<DentalImageDto>.Failure(Error.Conflict); }
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e)) { return Result<DentalImageDto>.Failure(Error.Conflict); }
         finally
         {
             if (!committed)
@@ -112,15 +111,9 @@ public sealed class DentalImageRepository(DentalDbContext db, IDentalImageStorag
             Audit(image, actor, "MOD_IMG_VISIT_ATTACHED", ip); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); committed = true;
             return Result<DentalImageDto>.Success(Dto(image));
         }
-        catch (Exception e) when (Conflict(e)) { return Result<DentalImageDto>.Failure(Error.Conflict); }
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e)) { return Result<DentalImageDto>.Failure(Error.Conflict); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
     }
     private void Audit(DentalImage image, int actor, string action, string? ip) => db.AuditLogs.Add(new AuditLog { UserId = actor, Action = action, EntityType = "DentalImage", EntityId = image.Id,
         CreatedAt = DateTime.UtcNow, IpAddress = ip, Detail = JsonSerializer.Serialize(new { image.VisitId, image.ToothNumber, image.Category, image.Version, image.SizeBytes }) });
-    private static bool Conflict(Exception error)
-    {
-        for (Exception? e = error; e is not null; e = e.InnerException)
-            if (e is DbUpdateConcurrencyException || e is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true;
-        return false;
-    }
 }

@@ -575,7 +575,7 @@
 
             <p v-if="checkInError" class="error-banner" role="alert">{{ checkInError }}</p>
             <RouterLink v-if="existingEntry" class="app-btn app-btn--primary" :to="openQueueLocation(existingEntry.queueEntryId)">
-              Mở lượt A-{{ String(existingEntry.queueNumber).padStart(3, '0') }}
+              Mở lượt {{ formatQueueNumber(existingEntry.queueNumber) }}
             </RouterLink>
 
             <button
@@ -808,12 +808,14 @@ import { useAuthStore } from '@/stores/auth';
 import CameraCccdScanner from '@/components/CameraCccdScanner.vue';
 import VietnameseDateOfBirthInput from '@/components/VietnameseDateOfBirthInput.vue';
 import { decodeCitizenQr, qrPatientIntakeService, type ScannedIdentity } from '@/services/qrPatientIntake';
-import { validateCheckIn, checkInProblem, type CheckInErrors } from '@/services/checkInForm';
+import { validateCheckIn, checkInProblem, type CheckInErrors } from '@/utils/checkInForm';
 import { appointmentsService, type AppointmentResponse } from '@/services/appointments';
 import { patientsService, type PatientSummary } from '@/services/patients';
 import { patientGuardiansService, type PatientGuardianSummary } from '@/services/patientGuardians';
 import { queueService, type OpenCheckInEntry, type OutstandingDebtResponse, type QueueEntryResponse } from '@/services/queue';
-import { isUnderFourteen } from '@/services/patientAge';
+import { formatIsoDateDdMmYyyy, formatVnd } from '@/utils/formatters';
+import { formatQueueNumber } from '@/utils/statusLabels';
+import { isUnderFourteen } from '@/utils/patientAge';
 
 const GUARDIAN_RELATIONSHIP_OPTIONS = ['Bố/Mẹ', 'Cha', 'Mẹ', 'Ông/Bà', 'Người giám hộ hợp pháp', 'Khác'];
 const auth = useAuthStore();
@@ -918,9 +920,7 @@ function formatSessionLabel(slot?: string | null): string {
 }
 
 function formatDate(iso?: string | null): string {
-  if (!iso) return '—';
-  const parts = iso.slice(0, 10).split('-');
-  return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : iso;
+  return formatIsoDateDdMmYyyy(iso, '—', { preserveUnparsed: true });
 }
 
 function formatGender(gender?: string | null): string {
@@ -1349,7 +1349,7 @@ async function loadOutstandingDebt(patient: PatientSummary) {
 }
 
 function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(amount);
+  return formatVnd(amount);
 }
 
 async function loadAppointments(patient: PatientSummary) {

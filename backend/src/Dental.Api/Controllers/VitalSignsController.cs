@@ -3,8 +3,8 @@ using Dental.Application.Common;
 using Dental.Application.Features.VitalSigns.DTOs;
 using Dental.Application.Features.VitalSigns.Services;
 using Dental.Application.Features.VitalSigns.Validators;
+using Dental.Api.Extensions;
 using Dental.Application.Interfaces;
-using FluentValidation.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -47,7 +47,7 @@ public sealed class VitalSignsController : ControllerBase
 
         var validation = await _recordValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         var result = await _vitalSignService.RecordAsync(
             visitId,
@@ -77,22 +77,14 @@ public sealed class VitalSignsController : ControllerBase
 
         var validation = await _queryValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         var result = await _vitalSignService.GetPatientRecordsAsync(
             patientId, currentUserId, _currentUser.RoleCode, request, ct);
         return result.IsFailure ? Failure(result.Error) : Ok(result.Value);
     }
 
-    private IActionResult ToValidationProblem(ValidationResult validation)
-        => BadRequest(new
-        {
-            code = Error.Validation.Code,
-            message = "Dữ liệu đầu vào không hợp lệ.",
-            errors = validation.Errors.Select(error => new { field = error.PropertyName, message = error.ErrorMessage }),
-        });
-
-    private IActionResult Failure(Error error)
+    private static IActionResult Failure(Error error)
     {
         var statusCode = error.Code switch
         {
@@ -101,6 +93,6 @@ public sealed class VitalSignsController : ControllerBase
             _ => StatusCodes.Status400BadRequest,
         };
 
-        return StatusCode(statusCode, new { code = error.Code, message = error.Message });
+        return error.ToActionResult(statusCode);
     }
 }

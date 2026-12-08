@@ -1,6 +1,7 @@
 using Dental.Application.Common;
 using Dental.Application.Features.MOD_APP;
 using Dental.Application.Interfaces;
+using Dental.Api.Extensions;
 using Dental.Api.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -32,5 +33,13 @@ public sealed class BookingRequestsController(BookingRequestService service,ICur
     {
         if(actor.UserId is not int user)return Unauthorized();var r=await service.RejectAsync(id,user,actor.RoleCode,request,HttpContext.Connection.RemoteIpAddress?.ToString(),ct);return r.IsSuccess?NoContent():Failure(r.Error);
     }
-    private IActionResult Failure(Error e)=>StatusCode(e.Code switch{"GEN_001"=>404,"GEN_002"=>403,"APP_REQUEST_CONFLICT" or "APP_REQUEST_HELD"=>409,"APP_REQUEST_RATE"=>429,"APP_REQUEST_UNAVAILABLE"=>503,_=>400},new{code=e.Code,message=e.Message});
+    private static IActionResult Failure(Error e) => e.ToActionResult(e.Code switch
+    {
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "APP_REQUEST_CONFLICT" or "APP_REQUEST_HELD" => StatusCodes.Status409Conflict,
+        "APP_REQUEST_RATE" => StatusCodes.Status429TooManyRequests,
+        "APP_REQUEST_UNAVAILABLE" => StatusCodes.Status503ServiceUnavailable,
+        _ => StatusCodes.Status400BadRequest
+    });
 }

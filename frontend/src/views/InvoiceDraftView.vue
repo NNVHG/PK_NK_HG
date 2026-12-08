@@ -301,6 +301,8 @@ import type { CashPaymentResponse } from '@/services/cashPayments';
 import { useInvoiceDraftStore } from '@/stores/invoiceDraft';
 import { useAuthStore } from '@/stores/auth';
 import type { VisitDetails } from '@/services/patients';
+import { formatVnd } from '@/utils/formatters';
+import { formatVisitStatus } from '@/utils/statusLabels';
 
 const route = useRoute();
 const auth = useAuthStore();
@@ -395,8 +397,6 @@ const canUnlock = computed(() => ready.value && auth.role === 'ADMIN' && visit.v
   (!invoice.value || invoice.value.paidAmount === 0 && [0, 1].includes(invoice.value.status)));
 const canCancelDraft = computed(() => auth.role === 'ADMIN' && invoice.value?.status === 0 && invoice.value.paidAmount === 0);
 const statuses: Record<number, string> = { 0: 'Nháp', 1: 'Chờ thanh toán', 2: 'Thanh toán một phần', 3: 'Đã thanh toán', 4: 'Đã hủy', 5: 'Đã hoàn một phần', 6: 'Đã hoàn toàn bộ' };
-const visitStatuses: Record<string, string> = { Created: 'Đã tạo', InProgress: 'Đang khám', Completed: 'Hoàn thành', Cancelled: 'Đã hủy', Correcting: 'Đang đính chính' };
-function formatVisitStatus(status: string): string { return visitStatuses[status] ?? status; }
 function visitStatusClass(status: string): string {
   if (status === 'Correcting') return 'status-correcting';
   if (status === 'Completed') return 'status-completed';
@@ -405,7 +405,7 @@ function visitStatusClass(status: string): string {
 }
 const canComplete = computed(() => ['InProgress', 'Correcting'].includes(visit.value?.status ?? '') && !visit.value?.isLocked && !correctionDirty.value && !correctionNeedsReview.value &&
   (auth.role === 'ADMIN' || auth.role === 'DENTIST' && visit.value?.dentistId === auth.user?.userId));
-const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
+const money = formatVnd;
 let version = 0;
 function message(cause: unknown) {
   return axios.isAxiosError(cause) ? cause.response?.data?.message || 'Không thể tải hoặc tạo hóa đơn nháp.' : 'Không thể xử lý yêu cầu.';

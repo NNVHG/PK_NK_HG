@@ -1,3 +1,4 @@
+using Dental.Api.Extensions;
 using Dental.Application.Common;
 using Dental.Application.Features.MOD_BIL.DTOs;
 using Dental.Application.Features.MOD_BIL.Services;
@@ -44,9 +45,11 @@ public sealed class InvoiceDiscountsController(InvoiceDiscountService service, I
         return result.IsFailure ? Failure(result.Error) : Ok(result.Value);
     }
 
-    private IActionResult Failure(Error error) => StatusCode(error.Code switch
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
     {
-        "GEN_001" => 404, "GEN_002" or "BIL_023" => 403,
-        "GEN_003" or "BIL_025" => 400, _ => 409
-    }, new { code = error.Code, message = error.Message });
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" or "BIL_023" => StatusCodes.Status403Forbidden,
+        "GEN_003" or "BIL_025" => StatusCodes.Status400BadRequest,
+        _ => StatusCodes.Status409Conflict,
+    });
 }

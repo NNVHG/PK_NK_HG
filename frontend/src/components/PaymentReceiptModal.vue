@@ -19,7 +19,7 @@
     <Teleport to="body" :disabled="!printing">
     <article v-if="receipt" class="payment-receipt" :class="{ 'payment-receipt--printing': printing }" aria-label="Biên lai K80">
       <header>
-        <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 128 128" class="receipt-logo" role="img" aria-label="Logo Nha khoa Hoàng Gia"><g transform="translate(4 0) scale(1.2)"><path fill="#1857B6" d="M20 34 C27 27 36 27 49 31 C62 27 72 26 80 34 C93 46 82 69 77 81 C71 98 66 104 59 96 C55 91 57 73 50 73 C43 73 45 91 41 96 C34 104 29 96 23 81 C18 67 7 47 20 34 Z"/><path fill="#E5B95E" d="M24 24 L21 9 L39 16 L50 5 L61 16 L79 9 L76 24 Z"/><path d="M30 28 H70" stroke="#E5B95E" stroke-width="4" stroke-linecap="round"/><path d="M37 49 Q50 60 63 49" fill="none" stroke="#FFFFFF" stroke-width="5.6" stroke-linecap="round"/></g></svg>
+        <ClinicLogoMark :size="36" class="receipt-logo" />
         <h2>{{ receipt.clinicName }}</h2><p v-if="receipt.clinicAddress">{{ receipt.clinicAddress }}</p><p v-if="receipt.clinicPhone">Hotline: {{ receipt.clinicPhone }}</p>
       </header>
       <h3>BIÊN LAI THU TIỀN</h3>
@@ -59,15 +59,17 @@ import { groupInvoiceItems } from '@/utils/invoiceItemGroups';
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { paymentReceiptsApi } from '@/services/paymentReceipts';
 import type { ReceiptPrintDto } from '@/services/paymentReceipts';
-import { MOD_BIL_receiptBarcode } from '@/services/receiptBarcode';
+import { MOD_BIL_receiptBarcode } from '@/utils/receiptBarcode';
+import { formatVietnamDateTime, formatVndText } from '@/utils/formatters';
+import ClinicLogoMark from '@/components/ClinicLogoMark.vue';
 const props = defineProps<{ invoiceId: number; paymentId: number }>();
 const dialog = ref<HTMLDialogElement | null>(null); const receipt = ref<ReceiptPrintDto | null>(null);
 const printButton = ref<HTMLButtonElement | null>(null);
 const busy = ref(false); const printing = ref(false); const error = ref(''); let version = 0;
 const barcode = computed(() => receipt.value ? MOD_BIL_receiptBarcode(receipt.value.invoiceCode) : null);
 const itemGroups = computed(() => groupInvoiceItems(receipt.value?.items ?? []).filter(group => group.items.length));
-const money = (value: number | null) => value === null ? '—' : new Intl.NumberFormat('vi-VN').format(value) + ' VND';
-const date = (value: string | null) => value ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Sẽ ghi nhận khi yêu cầu in';
+const money = (value: number | null) => formatVndText(value);
+const date = (value: string | null) => formatVietnamDateTime(value, 'Sẽ ghi nhận khi yêu cầu in');
 function finishPrint() {
   if (!printing.value) return;
   printing.value = false;

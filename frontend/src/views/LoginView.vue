@@ -122,6 +122,19 @@ const registrationNotice = computed(() => route.query.registered === '1'
   ? 'Đăng ký thành công. Vui lòng đăng nhập bằng tài khoản vừa tạo.'
   : '');
 
+interface ApiErrorLike {
+  response?: {
+    status?: number;
+    data?: {
+      code?: string;
+      message?: string;
+    };
+  };
+}
+function asApiError(error: unknown): ApiErrorLike {
+  return typeof error === 'object' && error !== null ? (error as ApiErrorLike) : {};
+}
+
 async function handleSubmit() {
   errorMessage.value = '';
   if (loginMode.value === 'passport' && !/^[A-Za-z]{2,3}$/.test(nationalityCode.value.trim())) {
@@ -135,8 +148,9 @@ async function handleSubmit() {
 
     await authStore.login(phone.value, password.value, docType, country);
     router.push(authStore.role === 'PATIENT' ? '/patient/dashboard' : '/management/dashboard');
-  } catch (err: any) {
-    if (err.response?.status === 401 && err.response?.data?.code === 'AUTH_ACTIVATION_REQUIRED') {
+  } catch (err: unknown) {
+    const apiErr = asApiError(err);
+    if (apiErr.response?.status === 401 && apiErr.response?.data?.code === 'AUTH_ACTIVATION_REQUIRED') {
       stageActivationPrefill({
         identifier: phone.value,
         documentType: loginMode.value,
@@ -146,10 +160,10 @@ async function handleSubmit() {
       return;
     }
 
-    if (err.response?.status === 423) {
-      errorMessage.value = err.response?.data?.message || 'Tài khoản tạm thời bị khóa 15 phút do nhập sai nhiều lần.';
+    if (apiErr.response?.status === 423) {
+      errorMessage.value = apiErr.response?.data?.message || 'Tài khoản tạm thời bị khóa 15 phút do nhập sai nhiều lần.';
     } else {
-      errorMessage.value = err.response?.data?.message || 'Đăng nhập thất bại. Vui lòng kiểm tra lại.';
+      errorMessage.value = apiErr.response?.data?.message || 'Đăng nhập thất bại. Vui lòng kiểm tra lại.';
     }
   } finally {
     loading.value = false;

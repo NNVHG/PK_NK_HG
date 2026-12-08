@@ -318,6 +318,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { invoicePortalApi, type PortalPayment, type PortalInvoiceItem, type PortalInvoiceProfile, type PortalInvoiceFilters } from '@/services/invoicePortal';
 import type { InvoiceLookupResponse } from '@/services/invoiceLookup';
+import { formatVietnamDateTimeMedium, formatVnd } from '@/utils/formatters';
 const auth = useAuthStore();
 const allowed = computed(() => auth.role === 'PATIENT');
 const profiles = ref<PortalInvoiceProfile[]>([]);
@@ -334,9 +335,9 @@ const items = ref<PortalInvoiceItem[]>([]), itemPage = ref(1), itemPages = ref(0
 const itemsBusy = ref(false), itemsLoaded = ref(false), itemError = ref('');
 const statuses = ['Nháp', 'Chờ thanh toán', 'Thanh toán một phần', 'Đã thanh toán', 'Đã hủy'];
 const itemGroups = computed(() => groupInvoiceItems(items.value).filter(group => group.items.length));
-const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
+const money = formatVnd;
 const birth = (value: string) => value.split('-').reverse().join('/');
-const date = (value: string) => new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'medium' }).format(new Date(value));
+const date = (value: string) => formatVietnamDateTimeMedium(value);
 let profileVersion = 0, invoiceVersion = 0, paymentVersion = 0, itemVersion = 0;
 function clearItems() { itemVersion++; items.value = []; itemsBusy.value = false; itemsLoaded.value = false; itemPage.value = 1; itemPages.value = 0; itemTotal.value = 0; itemError.value = ''; }
 function clearPayments() { clearItems(); paymentVersion++; selected.value = null; payments.value = []; paymentsBusy.value = false; paymentsLoaded.value = false; paymentTotal.value = 0; paymentPages.value = 0; paymentPage.value = 1; paymentError.value = ''; }

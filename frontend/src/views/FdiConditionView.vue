@@ -272,6 +272,8 @@ import type { VisitDetails } from '@/services/patients';
 import { SURFACE_METADATA, ALL_SURFACES, type SelectedToothSurface, type DentitionType } from '@/types/fdi';
 import { useAuthStore } from '@/stores/auth';
 import { visitServicesApi, type AssignedService, type CatalogOption } from '@/services/visitServices';
+import { formatVnd } from '@/utils/formatters';
+import { formatVisitStatus } from '@/utils/statusLabels';
 
 const route = useRoute();
 const auth = useAuthStore();
@@ -338,8 +340,6 @@ const clinicalBackLabel = computed(() => {
   return '← Hàng đợi hôm nay';
 });
 const visit = ref<VisitDetails | null>(null);
-const visitStatuses: Record<string, string> = { Created: 'Đã tạo', InProgress: 'Đang khám', Completed: 'Hoàn thành', Cancelled: 'Đã hủy', Correcting: 'Đang đính chính' };
-function formatVisitStatus(status: string): string { return visitStatuses[status] ?? status; }
 const fdiStore = useFdiStore();
 const { rows } = storeToRefs(fdiStore);
 const activeTab = ref<'conditions' | 'services'>(route.query?.tab === 'services' ? 'services' : 'conditions');
@@ -378,7 +378,7 @@ const deleteServiceReason = ref('');
 
 const selectedTeeth = computed(() => [...new Set(selection.value.map(x => x.toothNumber))].sort((a, b) => a - b));
 const totalAssignedAmount = computed(() => serviceRows.value.reduce((sum, item) => sum + (item.totalAmount || 0), 0));
-const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
+const money = formatVnd;
 
 function getServicesApi() {
   try {

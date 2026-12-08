@@ -7,7 +7,6 @@ using Dental.Application.Interfaces;
 using Dental.Domain.Entities;
 using Dental.Domain.Constants;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using Dental.Infrastructure.Data;
 using Dental.Infrastructure.Features.MOD_BIL;
 
@@ -76,7 +75,7 @@ public sealed class BankTransferRepository(DentalDbContext db) : IBankTransferRe
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); committed = true;
             return Result<PaymentTransaction>.Success(payment);
         }
-        catch (Exception ex) when (IsWriteConflict(ex))
+        catch (Exception ex) when (PostgresConflictDetector.IsPostgresWriteConflict(ex))
         {
             await tx.RollbackAsync(CancellationToken.None);
             return Result<PaymentTransaction>.Failure(new Error("BIL_006", "Có thao tác đồng thời; đối chiếu và thử lại cùng yêu cầu, không nhận thêm tiền."));
@@ -136,18 +135,11 @@ public sealed class BankTransferRepository(DentalDbContext db) : IBankTransferRe
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); committed = true;
             return Result<PaymentTransaction>.Success(payment);
         }
-        catch (Exception ex) when (IsWriteConflict(ex))
+        catch (Exception ex) when (PostgresConflictDetector.IsPostgresWriteConflict(ex))
         {
             await tx.RollbackAsync(CancellationToken.None);
             return Result<PaymentTransaction>.Failure(new Error("BIL_006", "Có thao tác đồng thời; thử lại cùng mã giao dịch."));
         }
         finally { if (!committed) db.ChangeTracker.Clear(); }
-    }
-    private static bool IsWriteConflict(Exception error)
-    {
-        // Npgsql execution strategy can wrap a transient PG error in InvalidOperationException.
-        for (Exception? current = error; current is not null; current = current.InnerException)
-            if (current is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true;
-        return false;
     }
 }

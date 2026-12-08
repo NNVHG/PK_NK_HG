@@ -9,7 +9,6 @@ using Dental.Domain.Enums;
 using Dental.Infrastructure.Data;
 using Dental.Infrastructure.Features.MOD_BIL;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Repositories;
 
@@ -64,7 +63,7 @@ public sealed class VisitReopenRepository(DentalDbContext db) : IVisitReopenRepo
             await transaction.CommitAsync(ct); committed = true;
             return Result<VisitUnlockRecord>.Success(record);
         }
-        catch (Exception error) when (error.GetBaseException() is PostgresException { SqlState: "40001" or "40P01" or "23505" })
+        catch (Exception error) when (PostgresConflictDetector.IsBasePostgresWriteConflict(error))
         {
             await transaction.RollbackAsync(CancellationToken.None);
             return Fail(new Error("BIL_006", "Có thao tác đồng thời; tải lại hồ sơ trước khi thử lại."));

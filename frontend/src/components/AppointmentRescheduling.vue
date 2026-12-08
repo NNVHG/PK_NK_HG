@@ -111,6 +111,7 @@ import { useBookingSchedule } from '@/composables/useBookingSchedule';
 import { AFTER_HOURS_BOOKING_NOTICE, getVietnamNow, resolveBookingDateWindow } from '@/utils/bookingWindow';
 import BookingTimeInput from '@/components/BookingTimeInput.vue';
 import BookingDatePicker from '@/components/BookingDatePicker.vue';
+import { formatViDateFromIso } from '@/utils/formatters';
 const props = defineProps<{ appointmentId: number; patientName: string; selfService?: boolean }>();
 const emit = defineEmits<{ rescheduled: [] }>();
 const dialog = ref<HTMLDialogElement | null>(null), current = ref<AppointmentResponse | null>(null);
@@ -188,7 +189,7 @@ async function save() {
   } finally { if (ticket === version) busy.value = false; }
 }
 function formatDate(value: string): string {
-  return new Intl.DateTimeFormat('vi-VN').format(new Date(`${value}T00:00:00`));
+  return formatViDateFromIso(value);
 }
 
 function formatSessionLabel(slot?: string | null): string {

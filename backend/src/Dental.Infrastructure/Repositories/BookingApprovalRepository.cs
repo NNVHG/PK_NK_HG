@@ -11,7 +11,6 @@ using Dental.Domain.Services;
 using Dental.Infrastructure.Data;
 using Dental.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Repositories;
 
@@ -243,17 +242,10 @@ public sealed class BookingApprovalRepository(DentalDbContext db, VietnamClock c
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); committed = true;
             return Result<BookingApprovalResult>.Success(new(row.AppointmentId, patient.PatientId, false, false, targetDate, chosenSlot));
         }
-        catch (Exception e) when (IsConflict(e)) { return Conflict(); }
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e)) { return Conflict(); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
     }
 
     private static Result<BookingApprovalResult> Conflict()
         => Result<BookingApprovalResult>.Failure(new Error("APP_APPROVAL_CONFLICT", "Yêu cầu hoặc hồ sơ vừa thay đổi. Tải lại để đối soát trước khi xác nhận."));
-
-    private static bool IsConflict(Exception e)
-    {
-        for (Exception? x = e; x is not null; x = x.InnerException)
-            if (x is DbUpdateConcurrencyException || x is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true;
-        return false;
-    }
 }

@@ -41,10 +41,6 @@ public sealed class AuthService
         _clock = clock ?? new VietnamClock(TimeProvider.System);
     }
 
-    /// <summary>DL326: tài khoản chỉ được tạo sau duyệt lịch; giữ lỗi rõ ràng cho caller cũ.</summary>
-    public Task<Result<RegisterResponse>> RegisterAsync(RegisterRequest request, string? ipAddress, CancellationToken ct = default)
-        => Task.FromResult(Result<RegisterResponse>.Failure(Dental.Application.Features.MOD_AUTH.PatientActivationService.RegistrationDisabled));
-
     /// <summary>
     /// Đăng nhập bằng SĐT nhân viên, CCCD hoặc Hộ chiếu bệnh nhân + mật khẩu (DL-360, DL-364, DL-365).
     /// Quy tắc bảo mật (UAT AUTH-09, DL-365):

@@ -3,8 +3,8 @@ using Dental.Application.Common;
 using Dental.Application.Features.Patients.DTOs;
 using Dental.Application.Features.Patients.Services;
 using Dental.Application.Features.Patients.Validators;
+using Dental.Api.Extensions;
 using Dental.Application.Interfaces;
-using FluentValidation.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -43,17 +43,12 @@ public sealed class PatientTimelineController : ControllerBase
 
         var validation = await _validator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return BadRequest(new
-            {
-                code = Error.Validation.Code,
-                message = "Dữ liệu đầu vào không hợp lệ.",
-                errors = validation.Errors.Select(error => new { field = error.PropertyName, message = error.ErrorMessage }),
-            });
+            return validation.ToBadRequestObjectResult();
 
         var result = await _service.GetAsync(
             patientId, currentUserId, _currentUser.RoleCode, request, ct);
         return result.IsFailure
-            ? StatusCode(StatusCodes.Status404NotFound, new { code = result.Error.Code, message = result.Error.Message })
+            ? result.Error.ToActionResult(StatusCodes.Status404NotFound)
             : Ok(result.Value);
     }
 }

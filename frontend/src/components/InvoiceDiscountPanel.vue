@@ -69,6 +69,7 @@ import type { InvoiceDraft } from '@/services/invoiceDraft';
 import { invoiceDiscountApi } from '@/services/invoiceDiscounts';
 import type { DiscountPreset, DiscountType } from '@/services/invoiceDiscounts';
 import { calculateInvoiceDiscount, validDiscountValue } from '@/utils/invoiceDiscount';
+import { formatVnd } from '@/utils/formatters';
 
 const props = defineProps<{ invoice: InvoiceDraft; role: string | null }>();
 const emit = defineEmits<{ applied: []; refresh: []; busy: [value: boolean] }>();
@@ -79,7 +80,7 @@ const editingId = ref<number | null>(null);
 const emptyEditor = () => ({ code: '', name: '', discountType: 'Percentage' as DiscountType, value: '', isActive: true });
 const editor = ref(emptyEditor());
 let version = 0;
-const money = (amount: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
+const money = formatVnd;
 const canEdit = computed(() => ['ADMIN', 'RECEPTIONIST'].includes(props.role ?? '') && props.invoice.status === 1 && props.invoice.paidAmount === 0);
 const activePresets = computed(() => presets.value.filter(x => x.isActive));
 const selected = computed(() => activePresets.value.find(x => String(x.id) === presetId.value));

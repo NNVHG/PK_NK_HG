@@ -13,7 +13,6 @@ using Dental.Domain.Enums;
 using Dental.Infrastructure.Data;
 using Dental.Infrastructure.Features.MOD_BIL;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Repositories;
 
@@ -201,7 +200,7 @@ public sealed class InvoiceRefundRepository(DentalDbContext db, VietnamClock clo
                 record.Reviewer = await db.Users.SingleAsync(u => u.UserId == revId, ct);
             await tx.CommitAsync(ct); committed = true; return Result<RefundRecordDto>.Success(Map(record));
         }
-        catch (Exception error) when (IsConflict(error)) { return Result<RefundRecordDto>.Failure(Changed); }
+        catch (Exception error) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(error)) { return Result<RefundRecordDto>.Failure(Changed); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
     }
 
@@ -227,14 +226,7 @@ public sealed class InvoiceRefundRepository(DentalDbContext db, VietnamClock clo
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); committed = true;
             return Result<InvoiceRefundVoucher>.Success(new(Map(r), r.Invoice.InvoiceCode, "Nha khoa H&G", settings.GetValueOrDefault("Clinic:Address"), settings.GetValueOrDefault("Clinic:Phone"), r.Invoice.Visit.Patient.FullName, payment.PrintCount));
         }
-        catch (Exception error) when (IsConflict(error)) { return Result<InvoiceRefundVoucher>.Failure(Changed); }
+        catch (Exception error) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(error)) { return Result<InvoiceRefundVoucher>.Failure(Changed); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
-    }
-
-    private static bool IsConflict(Exception error)
-    {
-        for (Exception? e = error; e is not null; e = e.InnerException)
-            if (e is DbUpdateConcurrencyException || e is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true;
-        return false;
     }
 }

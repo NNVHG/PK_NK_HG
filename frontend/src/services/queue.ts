@@ -1,6 +1,13 @@
 import { apiClient } from '@/services/api';
 import type { PagedResult } from '@/services/patients';
 
+export interface OvernightVisit {
+  queueEntryId: number;
+  visitId: number;
+  patientName: string;
+  queueDate: string;
+}
+
 export interface CheckInPayload {
   patientId: number;
   appointmentId: number | null;
@@ -192,5 +199,14 @@ export const queueService = {
   async getOutstandingDebt(patientId: number): Promise<OutstandingDebtResponse> {
     const response = await apiClient.get<OutstandingDebtResponse>(`/queue/check-in/${patientId}/outstanding-debt`);
     return response.data;
+  },
+
+  async getOvernightInProgress(): Promise<OvernightVisit[]> {
+    const { data } = await apiClient.get<OvernightVisit[]>('/queue/overnight-in-progress');
+    return data;
+  },
+
+  async resolveOvernightVisit(queueEntryId: number, cancel: boolean): Promise<void> {
+    await apiClient.post('/queue/' + queueEntryId + (cancel ? '/overnight-cancel' : '/overnight-continue'));
   }
 };

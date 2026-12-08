@@ -179,29 +179,30 @@
 import { ref, reactive, onMounted, onUnmounted, watch } from 'vue';
 import { medicalSuppliesService, type MedicalSupply } from '@/services/medicalSupplies';
 import { useAuthStore } from '@/stores/auth';
+import { buildActorKey, useLatestRequest } from '@/composables/useLatestRequest';
 const auth = useAuthStore();
 const items = ref<MedicalSupply[]>([]), keyword = ref(''), includeInactive = ref(false), page = ref(1), hasNext = ref(false), total = ref(0);
 const loading = ref(false), saving = ref(false), error = ref(''), message = ref(''), editor = ref(false), editId = ref<number | null>(null), needsReview = ref(false), originalActive = ref(false);
 const empty = () => ({ code: '', name: '', unit: 'Cái', minimumStockThreshold: 0, description: '', isActive: true, expectedVersion: 0 });
 const form = reactive(empty());
 const units = ['Cái', 'Hộp', 'Gói', 'Chai', 'Cuộn', 'Ống', 'Tuýp', 'Bộ'];
-let generation = 0, disposed = false;
-const actorKey = () => `${auth.user?.userId}/${auth.role}`;
+const actorKey = () => buildActorKey(auth.user?.userId, auth.role);
+const requestGuard = useLatestRequest(actorKey);
 function close() { if (saving.value) return; editor.value = false; editId.value = null; Object.assign(form, empty()); }
 async function load(target = 1) {
-  if (disposed || auth.role !== 'ADMIN' || saving.value || keyword.value.length > 200 || !Number.isInteger(target) || target <= 0 || target > 1000000) return;
-  const ticket = ++generation, actor = actorKey(), term = keyword.value, inactive = includeInactive.value;
+  if (requestGuard.isDisposed() || auth.role !== 'ADMIN' || saving.value || keyword.value.length > 200 || !Number.isInteger(target) || target <= 0 || target > 1000000) return;
+  const ticket = requestGuard.next(), term = keyword.value, inactive = includeInactive.value;
   loading.value = true; error.value = ''; close(); items.value = []; hasNext.value = false; total.value = 0;
   try {
     const data = await medicalSuppliesService.list(term.trim(), target, inactive);
-    if (disposed || ticket !== generation || actor !== actorKey() || auth.role !== 'ADMIN' || term !== keyword.value || inactive !== includeInactive.value) return;
+    if (!requestGuard.isCurrent(ticket) || auth.role !== 'ADMIN' || term !== keyword.value || inactive !== includeInactive.value) return;
     if (!Array.isArray(data.items) || data.page !== target || !Number.isInteger(data.totalCount)) throw new Error('Invalid catalog');
     items.value = data.items; page.value = data.page; total.value = data.totalCount; hasNext.value = data.hasNextPage; needsReview.value = false;
-  } catch { if (!disposed && ticket === generation && actor === actorKey()) { error.value = 'Không tải được danh mục vật tư. Tải lại để đối chiếu.'; needsReview.value = true; } }
-  finally { if (!disposed && ticket === generation) loading.value = false; }
+  } catch { if (requestGuard.isCurrent(ticket)) { error.value = 'Không tải được danh mục vật tư. Tải lại để đối chiếu.'; needsReview.value = true; } }
+  finally { if (requestGuard.isSameGeneration(ticket)) loading.value = false; }
 }
 function open(item?: MedicalSupply) {
-  if (disposed || auth.role !== 'ADMIN' || saving.value || loading.value || needsReview.value) return;
+  if (requestGuard.isDisposed() || auth.role !== 'ADMIN' || saving.value || loading.value || needsReview.value) return;
   const stored = item ? items.value.find(i => i.id === item.id) : undefined;
   if (item && !stored) return;
   editId.value = stored?.id ?? null; originalActive.value = stored?.isActive ?? false;
@@ -215,30 +216,30 @@ function valid() {
   return true;
 }
 async function write(operation: () => Promise<MedicalSupply>, deactivating = false) {
-  const ticket = generation, actor = actorKey(), id = editId.value, expected = form.expectedVersion;
+  const ticket = requestGuard.snapshot(), id = editId.value, expected = form.expectedVersion;
   saving.value = true; error.value = '';
   try {
     const data = await operation();
-    if (disposed || ticket !== generation || actor !== actorKey() || auth.role !== 'ADMIN') return;
+    if (!requestGuard.isCurrent(ticket) || auth.role !== 'ADMIN') return;
     if (!Number.isInteger(data.id) || data.id <= 0 || id !== null && data.id !== id || data.version !== (id === null ? 1 : expected + 1) || deactivating && data.isActive) throw new Error('Invalid write response');
     message.value = deactivating ? 'Đã ngừng dùng vật tư; danh mục vẫn được giữ nguyên.' : 'Đã lưu danh mục vật tư.';
     saving.value = false; close(); await load(page.value);
-  } catch { if (!disposed && ticket === generation && actor === actorKey()) { error.value = 'Chưa xác minh kết quả lưu. Tải lại để đối chiếu trước khi gửi tiếp.'; needsReview.value = true; } }
-  finally { if (!disposed && ticket === generation) saving.value = false; }
+  } catch { if (requestGuard.isCurrent(ticket)) { error.value = 'Chưa xác minh kết quả lưu. Tải lại để đối chiếu trước khi gửi tiếp.'; needsReview.value = true; } }
+  finally { if (requestGuard.isSameGeneration(ticket)) saving.value = false; }
 }
 async function save() {
-  if (disposed || auth.role !== 'ADMIN' || !editor.value || saving.value || loading.value || needsReview.value || !valid()) return;
+  if (requestGuard.isDisposed() || auth.role !== 'ADMIN' || !editor.value || saving.value || loading.value || needsReview.value || !valid()) return;
   const payload = { ...form, code: form.code.trim(), name: form.name.trim(), unit: form.unit.trim(), description: form.description.trim() || null };
   await write(() => medicalSuppliesService.save(editId.value, payload));
 }
 async function deactivate() {
-  if (disposed || auth.role !== 'ADMIN' || !editor.value || editId.value === null || !originalActive.value || saving.value || loading.value || needsReview.value) return;
+  if (requestGuard.isDisposed() || auth.role !== 'ADMIN' || !editor.value || editId.value === null || !originalActive.value || saving.value || loading.value || needsReview.value) return;
   const id = editId.value, version = form.expectedVersion;
   await write(() => medicalSuppliesService.deactivate(id, version), true);
 }
-watch(actorKey, () => { generation++; items.value = []; total.value = 0; hasNext.value = false; saving.value = false; loading.value = false; needsReview.value = true; message.value = ''; error.value = ''; close(); });
+watch(actorKey, () => { requestGuard.invalidate(); items.value = []; total.value = 0; hasNext.value = false; saving.value = false; loading.value = false; needsReview.value = true; message.value = ''; error.value = ''; close(); });
 onMounted(() => load());
-onUnmounted(() => { disposed = true; generation++; items.value = []; Object.assign(form, empty()); message.value = ''; error.value = ''; });
+onUnmounted(() => { requestGuard.dispose(); items.value = []; Object.assign(form, empty()); message.value = ''; error.value = ''; });
 </script>
 <style scoped>
 .page-container {

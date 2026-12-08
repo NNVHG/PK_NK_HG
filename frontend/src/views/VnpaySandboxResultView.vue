@@ -9,7 +9,7 @@
       </p>
       <dl>
         <div><dt>Mã hóa đơn</dt><dd>{{ result.invoiceCode }}</dd></div>
-        <div><dt>{{ mode === 'sandbox' ? 'Số tiền thử' : 'Số tiền giao dịch' }}</dt><dd>{{ money.format(result.amount) }}</dd></div>
+        <div><dt>{{ mode === 'sandbox' ? 'Số tiền thử' : 'Số tiền giao dịch' }}</dt><dd>{{ formatVnd(result.amount) }}</dd></div>
         <div><dt>Thông báo máy chủ VNPAY (IPN)</dt><dd>{{ ipnText[result.ipnStatus] }}</dd></div>
       </dl>
       <p v-if="mode === 'sandbox'">Giao dịch thử không thay đổi công nợ hoặc doanh thu.</p>
@@ -29,6 +29,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { vnpay, type VnpayMode, type VnpayResult } from '@/services/vnpayPayment';
+import { formatVnd } from '@/utils/formatters';
 import axios from 'axios';
 
 const query = window.location.search;
@@ -52,7 +53,6 @@ const paymentMessage = computed(() => {
       : 'Đang chờ xác nhận trạng thái từ VNPAY.';
   }
 });
-const money = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
 const ipnText = { Pending: 'Chưa nhận xác nhận', Succeeded: 'Đã xác nhận thành công', Failed: 'Đã xác nhận thất bại', NeedsReview: 'Cần đối soát' };
 let disposed = false;
 

@@ -9,7 +9,6 @@ using Dental.Domain.Constants;
 using Dental.Domain.Entities;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Repositories;
 
@@ -112,7 +111,7 @@ public sealed class InvoiceRefundProposalRepository(DentalDbContext db, VietnamC
             committed = true;
             return Result<InvoiceRefundProposalDto>.Success(Map(proposal));
         }
-        catch (Exception error) when (IsConflict(error)) { return Result<InvoiceRefundProposalDto>.Failure(Changed); }
+        catch (Exception error) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(error)) { return Result<InvoiceRefundProposalDto>.Failure(Changed); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
     }
 
@@ -201,7 +200,7 @@ public sealed class InvoiceRefundProposalRepository(DentalDbContext db, VietnamC
             await tx.CommitAsync(ct); committed = true;
             return Result<bool>.Success(true);
         }
-        catch (Exception error) when (IsConflict(error)) { return Result<bool>.Failure(Conflict); }
+        catch (Exception error) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(error)) { return Result<bool>.Failure(Conflict); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
     }
 
@@ -222,10 +221,4 @@ public sealed class InvoiceRefundProposalRepository(DentalDbContext db, VietnamC
         })
     };
 
-    private static bool IsConflict(Exception error)
-    {
-        for (Exception? current = error; current is not null; current = current.InnerException)
-            if (current is DbUpdateConcurrencyException || current is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true;
-        return false;
-    }
 }

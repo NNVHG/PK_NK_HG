@@ -1,3 +1,5 @@
+using Dental.Api.Extensions;
+using Dental.Application.Common;
 using Dental.Application.Features.MOD_BIL.DTOs;
 using Dental.Application.Features.MOD_BIL.Services;
 using Dental.Application.Interfaces;
@@ -39,7 +41,13 @@ public sealed class InvoiceLookupController(InvoiceLookupService service, ICurre
     {
         if (user.UserId is null) return Unauthorized();
         var result = await service.GetAsync(request, user.RoleCode, ct);
-        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.Code switch
-        { "GEN_001" => 404, "GEN_002" => 403, _ => 400 }, new { code = result.Error.Code, message = result.Error.Message });
+        return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
     }
+
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        _ => StatusCodes.Status400BadRequest,
+    });
 }

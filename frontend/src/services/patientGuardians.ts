@@ -1,4 +1,5 @@
 import { apiClient } from '@/services/api';
+import type { PatientDetails } from '@/services/patients';
 
 export interface PatientGuardianSummary {
   patientGuardianId: number;
@@ -57,8 +58,8 @@ export const patientGuardiansService = {
     })).data;
   },
 
-  async promoteIndependent(wardPatientId: number, payload: PromoteWardPayload): Promise<any> {
-    return (await apiClient.post(`/patient-guardians/wards/${wardPatientId}/promote-independent`, payload)).data;
+  async promoteIndependent(wardPatientId: number, payload: PromoteWardPayload): Promise<PatientDetails> {
+    return (await apiClient.post<PatientDetails>(`/patient-guardians/wards/${wardPatientId}/promote-independent`, payload)).data;
   },
 
   async getActiveGuardian(wardPatientId: number): Promise<PatientGuardianSummary> {

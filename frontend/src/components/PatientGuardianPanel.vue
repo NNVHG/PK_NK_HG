@@ -213,7 +213,7 @@ import { ref, onMounted, computed, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { patientGuardiansService, type PatientGuardianSummary } from '@/services/patientGuardians';
 import { patientsService, type PatientSummary } from '@/services/patients';
-import { isUnderFourteen } from '@/services/patientAge';
+import { isUnderFourteen } from '@/utils/patientAge';
 
 const props = defineProps<{
   patientId: number;
@@ -311,6 +311,24 @@ async function loadData() {
   }
 }
 
+interface ApiErrorLike {
+  response?: {
+    data?: {
+      message?: string;
+    };
+  };
+}
+
+function readApiErrorMessage(error: unknown, fallback: string): string {
+  if (typeof error === 'object' && error !== null) {
+    const apiError = error as ApiErrorLike;
+    if (apiError.response?.data?.message) {
+      return apiError.response.data.message;
+    }
+  }
+  return fallback;
+}
+
 async function submitAssign() {
   if (!assignForm.value.verifiedAtCounter) {
     errorMessage.value = 'Chỉ gán người giám hộ sau khi đã xác minh trực tiếp tại quầy.';
@@ -331,8 +349,8 @@ async function submitAssign() {
     closeAssignModal();
     assignForm.value = { guardianPatientId: 0, relationship: 'Cha', notes: '', verifiedAtCounter: false };
     await loadData();
-  } catch (e: any) {
-    errorMessage.value = e.response?.data?.message || 'Không thể gán người giám hộ.';
+  } catch (e: unknown) {
+    errorMessage.value = readApiErrorMessage(e, 'Không thể gán người giám hộ.');
   } finally {
     actionLoading.value = false;
   }
@@ -353,8 +371,8 @@ async function submitRevoke() {
     showRevokeModal.value = false;
     revokeForm.value = { notes: '' };
     await loadData();
-  } catch (e: any) {
-    errorMessage.value = e.response?.data?.message || 'Không thể thu hồi quyền giám hộ.';
+  } catch (e: unknown) {
+    errorMessage.value = readApiErrorMessage(e, 'Không thể thu hồi quyền giám hộ.');
   } finally {
     actionLoading.value = false;
   }
@@ -376,8 +394,8 @@ async function submitPromote() {
     promoteForm.value = { rawCitizenId: '', phone: '', notes: '' };
     emit('promoted');
     await loadData();
-  } catch (e: any) {
-    errorMessage.value = e.response?.data?.message || 'Không thể tách tài khoản độc lập.';
+  } catch (e: unknown) {
+    errorMessage.value = readApiErrorMessage(e, 'Không thể tách tài khoản độc lập.');
   } finally {
     actionLoading.value = false;
   }

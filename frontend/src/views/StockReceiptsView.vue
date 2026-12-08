@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { useStockReceiptsStore } from '@/stores/stockReceipts';
 import { stockReceiptsService, type StockItem, type StockReceipt } from '@/services/stockReceipts';
+import { formatVietnamDateTime } from '@/utils/formatters';
 
 const auth = useAuthStore(), store = useStockReceiptsStore();
 const canWrite = computed(() => ['ADMIN', 'ASSISTANT'].includes(auth.role));
@@ -97,7 +98,7 @@ async function submit() {
 }
 
 function date(value: string) {
-  return new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
+  return formatVietnamDateTime(value);
 }
 
 onMounted(() => { void loadStock(); void loadHistory(); });

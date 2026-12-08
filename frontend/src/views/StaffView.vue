@@ -241,22 +241,9 @@
 import StaffPhoneChangeRequest from '@/components/StaffPhoneChangeRequest.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { apiClient } from '@/services/api';
+import { staffService, type StaffAccount, type StaffStatusAction as StatusAction } from '@/services/staff';
+import { extractApiErrorMessage } from '@/utils/apiError';
 import { useAuthStore } from '@/stores/auth';
-
-interface StaffAccount {
-  userId: number;
-  phone: string;
-  academicTitle?: string | null;
-  fullName: string;
-  email: string | null;
-  dateOfBirth: string | null;
-  gender: string | null;
-  roleCode: string;
-  roleName: string;
-  isActive: boolean;
-  requiresPhoneActivation?: boolean;
-}
 
 interface StaffForm {
   academicTitle: string;
@@ -267,8 +254,6 @@ interface StaffForm {
   dateOfBirth: string;
   gender: string;
 }
-
-type StatusAction = 'lock' | 'unlock';
 
 const roleOptions = [
   { code: 'RECEPTIONIST', label: 'Lễ tân/Thu ngân' },
@@ -324,40 +309,29 @@ function emptyForm(): StaffForm {
   };
 }
 
-function backendError(error: any, fallback: string): string {
-  const data = error.response?.data;
-  if (Array.isArray(data?.errors)) {
-    const messages = data.errors.map((item: any) => item?.message).filter(Boolean);
-    if (messages.length) return messages.join(' ');
-  }
-  return data?.message || fallback;
-}
-
 async function loadStaff() {
   const requestId = ++listRequestId;
   loading.value = true;
   pageError.value = '';
   try {
-    const response = await apiClient.get('/staff', {
-      params: {
-        page: page.value,
-        pageSize: pageSize.value,
-        search: searchText.value.trim() || undefined,
-        roleCode: roleFilter.value || undefined,
-        isActive: statusFilter.value === '' ? undefined : statusFilter.value === 'true'
-      }
+    const data = await staffService.list({
+      page: page.value,
+      pageSize: pageSize.value,
+      search: searchText.value.trim() || undefined,
+      roleCode: roleFilter.value || undefined,
+      isActive: statusFilter.value === '' ? undefined : statusFilter.value === 'true'
     });
     if (requestId !== listRequestId) return;
-    staffItems.value = response.data.items ?? [];
-    totalCount.value = response.data.totalCount ?? 0;
-    totalPages.value = Math.max(response.data.totalPages ?? 0, 1);
+    staffItems.value = data.items ?? [];
+    totalCount.value = data.totalCount ?? 0;
+    totalPages.value = Math.max(data.totalPages ?? 0, 1);
     if (page.value > totalPages.value) {
       page.value = totalPages.value;
       await loadStaff();
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (requestId === listRequestId) {
-      pageError.value = backendError(error, 'Không tải được danh sách nhân viên. Vui lòng thử lại.');
+      pageError.value = extractApiErrorMessage(error, 'Không tải được danh sách nhân viên. Vui lòng thử lại.');
     }
   } finally {
     if (requestId === listRequestId) loading.value = false;
@@ -439,12 +413,12 @@ async function saveStaff() {
     };
 
     if (editingStaffId.value === null) {
-      await apiClient.post('/staff', commonPayload);
+      await staffService.create(commonPayload);
       successMessage.value = 'Đã tạo tài khoản. Nhân viên dùng SĐT làm mật khẩu mặc định và xác minh OTP ở lần đăng nhập đầu.';
     } else {
       const staffId = editingStaffId.value;
       const phoneChanged = commonPayload.phone !== originalPhone.value;
-      await apiClient.put(`/staff/${staffId}`, commonPayload);
+      await staffService.update(staffId, commonPayload);
       if (phoneChanged && staffId === authStore.user?.userId) {
         authStore.clearSession();
         formVisible.value = false;
@@ -460,8 +434,8 @@ async function saveStaff() {
     formVisible.value = false;
     Object.assign(form, emptyForm());
     await loadStaff();
-  } catch (error: any) {
-    formError.value = backendError(error, 'Không lưu được tài khoản. Vui lòng thử lại.');
+  } catch (error: unknown) {
+    formError.value = extractApiErrorMessage(error, 'Không lưu được tài khoản. Vui lòng thử lại.');
   } finally {
     saving.value = false;
   }
@@ -484,12 +458,12 @@ async function confirmStatusChange() {
   confirmationError.value = '';
   try {
     const { staff, action } = confirmation.value;
-    await apiClient.post(`/staff/${staff.userId}/${action}`);
+    await staffService.updateStatus(staff.userId, action);
     confirmation.value = null;
     successMessage.value = action === 'lock' ? 'Đã khóa tài khoản nhân viên.' : 'Đã mở khóa tài khoản nhân viên.';
     await loadStaff();
-  } catch (error: any) {
-    confirmationError.value = backendError(error, 'Không thể cập nhật trạng thái tài khoản. Vui lòng thử lại.');
+  } catch (error: unknown) {
+    confirmationError.value = extractApiErrorMessage(error, 'Không thể cập nhật trạng thái tài khoản. Vui lòng thử lại.');
   } finally {
     statusSaving.value = false;
   }

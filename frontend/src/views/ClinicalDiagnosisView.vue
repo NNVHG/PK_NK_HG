@@ -245,6 +245,7 @@ import { queueService, type QueueEntryResponse } from '@/services/queue';
 import { visitsService } from '@/services/visits';
 import { appointmentsService, type BookingDentist } from '@/services/appointments';
 import { patientsService, type VisitDetails, type VitalSignRecord } from '@/services/patients';
+import { formatClinicalVisitStatus } from '@/utils/statusLabels';
 
 const auth = useAuthStore();
 const route = useRoute();
@@ -285,7 +286,7 @@ const canStart = computed(() => !needsReview.value && !visit.value?.isLocked && 
   && (auth.role !== 'ADMIN' || (!dentistsLoading.value && dentists.value.some(d => d.dentistId === targetDentistId.value))));
 const dirty = computed(() => canEdit.value && Boolean(visit.value)
   && (diagnosis.value !== (visit.value?.diagnosis ?? '') || clinicalNotes.value !== (visit.value?.clinicalNotes ?? '')));
-const visitStatusLabel = computed(() => ({ Created: 'Chưa bắt đầu', InProgress: 'Đang khám', Completed: 'Đã kết thúc', Cancelled: 'Đã hủy', Correcting: 'Đang đính chính' }[visit.value?.status ?? ''] ?? visit.value?.status));
+const visitStatusLabel = computed(() => formatClinicalVisitStatus(visit.value?.status));
 
 function errorMessage(error: unknown, fallback: string): string {
   if (axios.isAxiosError(error)) {

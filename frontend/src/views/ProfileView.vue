@@ -114,7 +114,8 @@ import PatientPhoneChange from '@/components/PatientPhoneChange.vue';
 import StaffPhoneChangeConfirmation from '@/components/StaffPhoneChangeConfirmation.vue';
 import { computed, onMounted, ref } from 'vue';
 import { useAuthStore } from '@/stores/auth';
-import { apiClient } from '@/services/api';
+import { authService } from '@/services/auth';
+import { extractApiErrorMessage } from '@/utils/apiError';
 
 const authStore = useAuthStore();
 const loadingProfile = ref(true);
@@ -166,15 +167,6 @@ function validateProfile(): string | null {
   return null;
 }
 
-function backendError(error: any, fallback: string): string {
-  const data = error.response?.data;
-  if (Array.isArray(data?.errors)) {
-    const messages = data.errors.map((item: any) => item?.message).filter(Boolean);
-    if (messages.length) return messages.join(' ');
-  }
-  return data?.message || fallback;
-}
-
 async function handleUpdateProfile() {
   profileError.value = '';
   profileMessage.value = '';
@@ -198,8 +190,8 @@ async function handleUpdateProfile() {
     dateOfBirth.value = updated.dateOfBirth ?? '';
     gender.value = normalizeGender(updated.gender);
     profileMessage.value = 'Cập nhật hồ sơ thành công.';
-  } catch (error: any) {
-    profileError.value = backendError(error, 'Cập nhật hồ sơ thất bại. Vui lòng thử lại.');
+  } catch (error: unknown) {
+    profileError.value = extractApiErrorMessage(error, 'Cập nhật hồ sơ thất bại. Vui lòng thử lại.');
   } finally {
     profileSaving.value = false;
   }
@@ -221,16 +213,16 @@ async function handleChangePassword() {
 
   passwordSaving.value = true;
   try {
-    const response = await apiClient.post('/auth/change-password', {
+    const data = await authService.changePassword({
       oldPassword: oldPassword.value,
       newPassword: newPassword.value
     });
-    passwordMessage.value = response.data?.message || 'Đổi mật khẩu thành công. Các phiên đang đăng nhập giữ nguyên thời hạn cũ, không được gia hạn. Dùng mật khẩu mới cho lần đăng nhập sau.';
+    passwordMessage.value = data?.message || 'Đổi mật khẩu thành công. Các phiên đang đăng nhập giữ nguyên thời hạn cũ, không được gia hạn. Dùng mật khẩu mới cho lần đăng nhập sau.';
     oldPassword.value = '';
     newPassword.value = '';
     confirmPassword.value = '';
-  } catch (error: any) {
-    passwordError.value = backendError(error, 'Đổi mật khẩu thất bại. Vui lòng thử lại.');
+  } catch (error: unknown) {
+    passwordError.value = extractApiErrorMessage(error, 'Đổi mật khẩu thất bại. Vui lòng thử lại.');
   } finally {
     passwordSaving.value = false;
   }

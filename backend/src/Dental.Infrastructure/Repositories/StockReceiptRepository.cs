@@ -7,7 +7,6 @@ using Dental.Application.Features.MOD_MST.Services;
 using Dental.Domain.Entities;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Repositories;
 
@@ -138,14 +137,7 @@ public sealed class StockReceiptRepository(DentalDbContext db) : IStockReceiptRe
             committed = true;
             return Result<StockReceiptSaved>.Success(new(dto, false));
         }
-        catch (Exception e) when (Conflict(e)) { return Result<StockReceiptSaved>.Failure(Changed); }
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e)) { return Result<StockReceiptSaved>.Failure(Changed); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
-    }
-
-    private static bool Conflict(Exception error)
-    {
-        for (Exception? e = error; e is not null; e = e.InnerException)
-            if (e is DbUpdateConcurrencyException || e is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true;
-        return false;
     }
 }

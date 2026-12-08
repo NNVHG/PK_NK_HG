@@ -8,7 +8,6 @@ using Dental.Domain.Entities;
 using Dental.Infrastructure.Data;
 using Dental.Infrastructure.Features.MOD_BIL;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Repositories;
 
@@ -70,7 +69,7 @@ public sealed class InvoiceDiscountRepository(DentalDbContext db) : IInvoiceDisc
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); committed = true;
             return Result<DiscountPreset>.Success(preset);
         }
-        catch (Exception error) when (IsConflict(error))
+        catch (Exception error) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(error))
         {
             await tx.RollbackAsync(CancellationToken.None);
             return Result<DiscountPreset>.Failure(new Error("BIL_006", "Mẫu giảm giá đã thay đổi hoặc trùng mã; tải lại trước khi thử lại."));
@@ -128,18 +127,11 @@ public sealed class InvoiceDiscountRepository(DentalDbContext db) : IInvoiceDisc
             return Result<InvoiceDiscountResponse>.Success(new(invoice.Id, invoice.TotalAmount, invoice.DiscountAmount,
                 invoice.FinalAmount, invoice.FinalAmount - invoice.PaidAmount));
         }
-        catch (Exception error) when (IsConflict(error))
+        catch (Exception error) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(error))
         {
             await tx.RollbackAsync(CancellationToken.None);
             return Result<InvoiceDiscountResponse>.Failure(new Error("BIL_006", "Có thao tác tài chính đồng thời; tải lại hóa đơn và xác nhận lại."));
         }
         finally { if (!committed) db.ChangeTracker.Clear(); }
-    }
-
-    private static bool IsConflict(Exception error)
-    {
-        for (Exception? current = error; current is not null; current = current.InnerException)
-            if (current is DbUpdateConcurrencyException || current is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true;
-        return false;
     }
 }

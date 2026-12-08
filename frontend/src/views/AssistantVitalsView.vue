@@ -300,8 +300,10 @@ import {
   type VitalSignRecord
 } from '@/services/patients';
 import { workspacesService } from '@/services/workspaces';
-import { isUnderFourteen } from '@/services/patientAge';
+import { isUnderFourteen } from '@/utils/patientAge';
 import { formatPatientGender, patientDisplayName } from '@/utils/patientDisplay';
+import { formatVietnamDateTimeShort } from '@/utils/formatters';
+import { formatClinicalVisitStatus, formatQueueNumber } from '@/utils/statusLabels';
 
 interface VitalFormState {
   systolicBp: string;
@@ -386,15 +388,9 @@ const patientAge = computed(() => {
   if (tm < bm || (tm === bm && td < bd)) age -= 1;
   return age >= 0 && age <= 130 ? age : null;
 });
-const visitStatusLabel = computed(() => (
-  { Created: 'Chưa bắt đầu', InProgress: 'Đang khám', Completed: 'Đã kết thúc', Cancelled: 'Đã hủy', Correcting: 'Đang đính chính' }[visit.value?.status ?? '']
-  ?? visit.value?.status
-  ?? ''
-));
+const visitStatusLabel = computed(() => formatClinicalVisitStatus(visit.value?.status));
 
-function numberLabel(value: number) {
-  return `A-${String(value).padStart(3, '0')}`;
-}
+const numberLabel = formatQueueNumber;
 
 function queryId(value: unknown): number | null {
   if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
@@ -403,13 +399,7 @@ function queryId(value: unknown): number | null {
 }
 
 function formatDateTime(value: string): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return '—';
-  return new Intl.DateTimeFormat('vi-VN', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-    timeZone: 'Asia/Ho_Chi_Minh'
-  }).format(parsed);
+  return formatVietnamDateTimeShort(value);
 }
 
 function errorMessage(error: unknown, fallback: string): string {

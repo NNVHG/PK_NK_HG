@@ -3,8 +3,8 @@ using Dental.Application.Common;
 using Dental.Application.Features.ServiceCatalog.DTOs;
 using Dental.Application.Features.ServiceCatalog.Services;
 using Dental.Application.Features.ServiceCatalog.Validators;
+using Dental.Api.Extensions;
 using Dental.Application.Interfaces;
-using FluentValidation.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -50,7 +50,7 @@ public sealed class ServiceCatalogController : ControllerBase
     {
         var validation = await _queryValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
 
         return Ok(await _serviceCatalog.GetPageAsync(request, ct));
     }
@@ -83,7 +83,7 @@ public sealed class ServiceCatalogController : ControllerBase
     {
         var validation = await _createValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
         if (_currentUser.UserId is not int actorUserId)
             return Unauthorized(new { code = Error.Unauthorized.Code, message = Error.Unauthorized.Message });
 
@@ -108,7 +108,7 @@ public sealed class ServiceCatalogController : ControllerBase
             return invalidId;
         var validation = await _updateValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
         if (_currentUser.UserId is not int actorUserId)
             return Unauthorized(new { code = Error.Unauthorized.Code, message = Error.Unauthorized.Message });
 
@@ -131,7 +131,7 @@ public sealed class ServiceCatalogController : ControllerBase
             return invalidId;
         var validation = await _priceValidator.ValidateAsync(request, ct);
         if (!validation.IsValid)
-            return ToValidationProblem(validation);
+            return validation.ToBadRequestObjectResult();
         if (_currentUser.UserId is not int actorUserId)
             return Unauthorized(new { code = Error.Unauthorized.Code, message = Error.Unauthorized.Message });
 
@@ -169,21 +169,13 @@ public sealed class ServiceCatalogController : ControllerBase
         return result.IsFailure ? Failure(result.Error) : Ok(result.Value);
     }
 
-    private IActionResult ToValidationProblem(ValidationResult validation)
-        => BadRequest(new
-        {
-            code = Error.Validation.Code,
-            message = Error.Validation.Message,
-            errors = validation.Errors.Select(error => new { field = error.PropertyName, message = error.ErrorMessage }),
-        });
-
     private IActionResult? ValidateId(int id)
     {
         var validation = _idValidator.Validate(new ServiceIdRequest(id));
-        return validation.IsValid ? null : ToValidationProblem(validation);
+        return validation.IsValid ? null : validation.ToBadRequestObjectResult();
     }
 
-    private IActionResult Failure(Error error)
+    private static IActionResult Failure(Error error)
     {
         var statusCode = error.Code switch
         {
@@ -192,6 +184,7 @@ public sealed class ServiceCatalogController : ControllerBase
                           code == Error.ServicePriceEffectiveDateInvalid.Code => StatusCodes.Status409Conflict,
             _ => StatusCodes.Status400BadRequest,
         };
-        return StatusCode(statusCode, new { code = error.Code, message = error.Message });
+
+        return error.ToActionResult(statusCode);
     }
 }

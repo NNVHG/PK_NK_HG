@@ -55,7 +55,7 @@ export function normalizeVietnameseSearch(value?: string | null): string {
 }
 
 /** Chuẩn hóa chuỗi tiếng Việt giữ dấu để so khớp chính xác tên đầy đủ. */
-export function normalizeVietnameseExact(value?: string | null): string {
+function normalizeVietnameseExact(value?: string | null): string {
   return String(value ?? '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi');
 }
 

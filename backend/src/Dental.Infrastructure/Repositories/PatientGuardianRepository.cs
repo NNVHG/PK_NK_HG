@@ -9,7 +9,6 @@ using Dental.Domain.Entities;
 using Dental.Domain.Enums;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Repositories;
 
@@ -163,7 +162,7 @@ public sealed class PatientGuardianRepository(DentalDbContext db, IPasswordHashe
                 record.Notes
             ));
         }
-        catch (Exception e) when (IsConflict(e))
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e))
         {
             return Result<PatientGuardianResponse>.Failure(new Error("PAT_GUARDIAN_CONFLICT", "Thao tác gán giám hộ xung đột đồng thời. Vui lòng thử lại."));
         }
@@ -243,7 +242,7 @@ public sealed class PatientGuardianRepository(DentalDbContext db, IPasswordHashe
                 active.Notes
             ));
         }
-        catch (Exception e) when (IsConflict(e))
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e))
         {
             return Result<PatientGuardianResponse>.Failure(new Error("PAT_GUARDIAN_CONFLICT", "Thao tác thu hồi giám hộ xung đột đồng thời. Vui lòng thử lại."));
         }
@@ -361,20 +360,10 @@ public sealed class PatientGuardianRepository(DentalDbContext db, IPasswordHashe
                 MissingGuardianAccount: false
             ));
         }
-        catch (Exception e) when (IsConflict(e))
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e))
         {
             return Result<PatientResponse>.Failure(new Error("PAT_PROMOTE_CONFLICT", "Thao tác chuyển đổi tài khoản độc lập xung đột đồng thời. Vui lòng thử lại."));
         }
-    }
-
-    private static bool IsConflict(Exception e)
-    {
-        for (Exception? x = e; x is not null; x = x.InnerException)
-        {
-            if (x is DbUpdateConcurrencyException || x is PostgresException { SqlState: "40001" or "40P01" or "23505" })
-                return true;
-        }
-        return false;
     }
 }
 

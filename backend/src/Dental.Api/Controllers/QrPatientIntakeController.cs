@@ -1,3 +1,4 @@
+using Dental.Api.Extensions;
 using Dental.Application.Common;
 using Dental.Application.Features.MOD_PAT;
 using Dental.Application.Features.Patients.Errors;
@@ -28,7 +29,18 @@ public sealed class QrPatientIntakeController(QrPatientIntakeService service, IC
         var result = await service.CreateAsync(id, actor.RoleCode, request, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
         return result.IsSuccess ? StatusCode(201, result.Value) : Failure(result.Error);
     }
-    private IActionResult Failure(Error error) => error is PatientPossibleDuplicateError duplicate
-        ? Conflict(new { code = error.Code, message = error.Message, duplicates = duplicate.Duplicates })
-        : StatusCode(error.Code switch { "GEN_002" => 403, "PAT_QR_EXISTS" or "PAT_QR_CONFLICT" => 409, _ => 400 }, new { code = error.Code, message = error.Message });
+    private static IActionResult Failure(Error error)
+    {
+        if (error is PatientPossibleDuplicateError duplicate)
+            return duplicate.ToConflictObjectResult();
+
+        var statusCode = error.Code switch
+        {
+            "GEN_002" => StatusCodes.Status403Forbidden,
+            "PAT_QR_EXISTS" or "PAT_QR_CONFLICT" => StatusCodes.Status409Conflict,
+            _ => StatusCodes.Status400BadRequest,
+        };
+
+        return error.ToActionResult(statusCode);
+    }
 }

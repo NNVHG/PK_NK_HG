@@ -141,21 +141,9 @@
 <script setup lang="ts">
 import DateFilterPicker from '@/components/DateFilterPicker.vue';
 import { computed, onMounted, reactive, ref } from 'vue';
-import { apiClient } from '@/services/api';
-
-interface AuditLog {
-  logId: number;
-  userId: number | null;
-  userName: string | null;
-  roleCode?: string | null;
-  roleName?: string | null;
-  action: string;
-  entityType: string;
-  entityId: number | null;
-  detail: string | null;
-  ipAddress: string | null;
-  createdAt: string;
-}
+import { auditLogsService, type AuditLog } from '@/services/auditLogs';
+import { extractApiErrorMessage } from '@/utils/apiError';
+import { formatVietnamDateTimeShort } from '@/utils/formatters';
 
 const filters = reactive({ performedBy: '', roleCode: '', action: '', entityType: '', fromDate: '', toDate: '' });
 const items = ref<AuditLog[]>([]);
@@ -172,42 +160,33 @@ const lastItem = computed(() => Math.min(page.value * pageSize.value, totalCount
 
 onMounted(() => loadLogs());
 
-function backendError(error: any): string {
-  const data = error.response?.data;
-  if (Array.isArray(data?.errors)) {
-    const messages = data.errors.map((item: any) => item?.message).filter(Boolean);
-    if (messages.length) return messages.join(' ');
-  }
-  return data?.message || 'Không tải được nhật ký thao tác. Vui lòng thử lại.';
-}
-
 async function loadLogs() {
   const currentRequest = ++requestNumber;
   loading.value = true;
   pageError.value = '';
   try {
-    const response = await apiClient.get('/audit-logs', {
-      params: {
-        page: page.value,
-        pageSize: pageSize.value,
-        performedBy: filters.performedBy.trim() || undefined,
-        roleCode: filters.roleCode || undefined,
-        action: filters.action || undefined,
-        entityType: filters.entityType.trim() || undefined,
-        fromDate: filters.fromDate || undefined,
-        toDate: filters.toDate || undefined
-      }
+    const data = await auditLogsService.list({
+      page: page.value,
+      pageSize: pageSize.value,
+      performedBy: filters.performedBy.trim() || undefined,
+      roleCode: filters.roleCode || undefined,
+      action: filters.action || undefined,
+      entityType: filters.entityType.trim() || undefined,
+      fromDate: filters.fromDate || undefined,
+      toDate: filters.toDate || undefined
     });
     if (currentRequest !== requestNumber) return;
-    items.value = response.data.items ?? [];
-    totalCount.value = response.data.totalCount ?? 0;
-    totalPages.value = Math.max(response.data.totalPages ?? 0, 1);
+    items.value = data.items ?? [];
+    totalCount.value = data.totalCount ?? 0;
+    totalPages.value = Math.max(data.totalPages ?? 0, 1);
     if (page.value > totalPages.value) {
       page.value = totalPages.value;
       await loadLogs();
     }
-  } catch (error: any) {
-    if (currentRequest === requestNumber) pageError.value = backendError(error);
+  } catch (error: unknown) {
+    if (currentRequest === requestNumber) {
+      pageError.value = extractApiErrorMessage(error, 'Không tải được nhật ký thao tác. Vui lòng thử lại.');
+    }
   } finally {
     if (currentRequest === requestNumber) loading.value = false;
   }
@@ -240,13 +219,7 @@ function changePage(nextPage: number) {
 }
 
 function formatDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat('vi-VN', {
-    dateStyle: 'short',
-    timeStyle: 'short',
-    timeZone: 'Asia/Ho_Chi_Minh'
-  }).format(date);
+  return formatVietnamDateTimeShort(value);
 }
 
 function roleLabel(log: AuditLog): string {

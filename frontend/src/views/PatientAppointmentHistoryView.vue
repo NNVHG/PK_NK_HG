@@ -201,6 +201,7 @@ import PatientAppointmentCancellation from '@/components/PatientAppointmentCance
 import AppointmentRescheduling from '@/components/AppointmentRescheduling.vue';
 import PatientAppointmentForm from '@/components/PatientAppointmentForm.vue';
 import { appointmentsService, type AppointmentResponse } from '@/services/appointments';
+import { formatViDateFromIso } from '@/utils/formatters';
 
 const route = useRoute();
 const router = useRouter();
@@ -241,8 +242,7 @@ const error = ref('');
 let version = 0;
 
 function formatDate(value: string): string {
-  if (!value) return '';
-  return new Intl.DateTimeFormat('vi-VN').format(new Date(`${value}T00:00:00`));
+  return formatViDateFromIso(value, '');
 }
 
 async function load(targetPage = 1) {

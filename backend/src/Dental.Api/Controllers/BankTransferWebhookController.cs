@@ -1,4 +1,5 @@
 using System.Globalization;
+using Dental.Api.Extensions;
 using Dental.Api.Policies;
 using AppPolicies = Dental.Api.Policies.Policies;
 using Dental.Application.Common;
@@ -45,9 +46,16 @@ public sealed class BankTransferWebhookController(BankTransferWebhookService ser
         var result = await service.ReceiveAsync(request, actorId, actorRole, simulated, manualConfirmation,
             HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
         if (result.IsSuccess) return providerResponse ? Ok(new { success = true, payment = result.Value }) : Ok(result.Value);
-        return StatusCode(result.Error.Code switch { "GEN_001" => 404, "GEN_002" => 403, "GEN_003" or "BIL_032" => 400, _ => 409 },
-            new { code = result.Error.Code, message = result.Error.Message });
+        return Failure(result.Error);
     }
+
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "GEN_003" or "BIL_032" => StatusCodes.Status400BadRequest,
+        _ => StatusCodes.Status409Conflict,
+    });
 
     [HttpGet("api/invoices/{invoiceId:int}/bank-transfer-info")]
     [Authorize(AuthenticationSchemes = JwtBearerDefaults.AuthenticationScheme, Policy = AppPolicies.CashPaymentWrite)]

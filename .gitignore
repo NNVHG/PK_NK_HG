@@ -8,8 +8,7 @@
 [Oo]bj/
 [Ll]og/
 [Ll]ogs/
-/build.log
-/infrabuild.log
+*.log
 TestResults/
 *.nupkg
 *.snupkg
@@ -43,14 +42,11 @@ dist/
 graphify-out/
 skills/
 .cursor/
-.cline/
 .claude/
 docs/
 nội dung/
 AGENTS.md
 HISTORY_LOG.md
-REUSE_ANALYSIS.md
-TIMELINE_DO_AN.md
 PROJECT_STATUS.md
 .archify/
 .vscode/
@@ -59,18 +55,16 @@ PROJECT_STATUS.md
 /.audit/
 /runs/
 LUONG_HOAT_DONG_VAI_TRO.md
+CLEANUP_AUDIT.md
+CLEANUP_SUMMARY.md
 
 # Bản xuất bộ nhận diện lưu riêng; tài nguyên web nằm trong frontend/public.
 /frontend/src/assets/nha-khoa-hoang-gia-brand-kit/
 
-
 # Bộ demo, kiểm thử nội bộ và tài liệu thiết kế lưu tại máy.
 /.stitch/
-/demo/
-/design/figma-prototype/
 /backend/tests/
 /frontend/tests/
-
 
 # ===== Database Backups / Volumes =====
 backups/
@@ -90,5 +84,4 @@ ehthumbs.db
 
 # Private uploaded clinical files are runtime data, never source files.
 **/uploads/
-
 

@@ -1,3 +1,5 @@
+using Dental.Api.Extensions;
+using Dental.Application.Common;
 using Dental.Application.Features.MOD_BIL.DTOs;
 using Dental.Application.Features.MOD_BIL.Services;
 using Dental.Application.Interfaces;
@@ -16,7 +18,9 @@ public sealed class InvoiceHistoryController(InvoiceHistoryService service, ICur
     {
         if (user.UserId is null) return Unauthorized();
         var result = await service.GetAsync(request, user.RoleCode, ct);
-        return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.Code == "GEN_002" ? 403 : 400,
-            new { code = result.Error.Code, message = result.Error.Message });
+        return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
     }
+
+    private static IActionResult Failure(Error error) => error.ToActionResult(
+        error.Code == "GEN_002" ? StatusCodes.Status403Forbidden : StatusCodes.Status400BadRequest);
 }

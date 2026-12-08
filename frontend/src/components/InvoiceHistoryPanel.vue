@@ -177,6 +177,7 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { invoiceHistoryApi, type InvoiceHistoryQuery } from '@/services/invoiceHistory';
 import type { InvoiceLookupResponse } from '@/services/invoiceLookup';
+import { formatVnd } from '@/utils/formatters';
 const props = defineProps<{ disabled?: boolean }>();
 const emit = defineEmits<{ selected: [code: string] }>();
 const auth = useAuthStore();
@@ -229,7 +230,7 @@ const formatDate = (value: string) => new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
 }).format(new Date(value));
-const money = (value: number) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value);
+const money = formatVnd;
 let applied: Omit<InvoiceHistoryQuery, 'page'> = { pageSize: 20 };
 let version = 0;
 function validCode(value: string) {
