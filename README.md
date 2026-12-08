@@ -1,6 +1,6 @@
 # Hệ Thống Quản Lý Phòng Khám Nha Khoa Hoàng Gia (PK_NK_HG)
 
-Ứng dụng web quản lý vận hành và hồ sơ lâm sàng cho phòng khám nha khoa đơn lẻ theo quy trình khép kín: **Đặt lịch → Tiếp đón & Hàng đợi → Khám & Sơ đồ răng FDI → Kê đơn → Thanh toán → Kho vật tư & Báo cáo**.
+Ứng dụng web quản lý vận hành và hồ sơ lâm sàng cho phòng khám nha khoa đơn lẻ theo quy trình khép kín: **Đặt lịch → Tiếp đón và hàng đợi → Khám và sơ đồ răng FDI → Kê đơn → Thanh toán → Phát thuốc khi có đơn**. Kho và báo cáo phục vụ vận hành phòng khám.
 
 ![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)
 ![EF Core](https://img.shields.io/badge/EF_Core-10.0.15-512BD4)
@@ -41,19 +41,26 @@ Hệ thống được xây dựng cho **Phòng khám Nha khoa Hoàng Gia** nhằ
 | `MOD_PAT` | Bệnh nhân & hồ sơ | 9 | Tạo hồ sơ (kèm đối soát/quét QR CCCD), tìm kiếm nhanh, kiểm tra trùng, tiền sử & dị ứng, sinh hiệu, cảnh báo an toàn, dòng thời gian điều trị, khóa hồ sơ, tạo đợt khám (Visit). |
 | `MOD_APP` | Đặt lịch bệnh nhân | 2 | Đặt lịch trực tuyến công khai/portal đi thẳng vào Lịch Hẹn Chờ Đến (tự hủy nếu quá 7 ngày chưa đến khám) và đặt lịch tại quầy (Lễ tân đặt hộ). |
 | `MOD_CHK` | Tiếp đón & hàng đợi | 6 | Tiếp đón phân loại khách đã có / chưa có tài khoản (kèm đối soát/quét QR CCCD và nhắc công nợ), hàng đợi chung tự chuyển ngày lúc `00:00`, gọi số & dẫn bệnh nhân, bắt đầu/kết thúc khám, lịch sử trạng thái, điều phối Nha sĩ/X-quang. |
-| `MOD_FDI` | Sơ đồ răng FDI | 7 | Hiển thị sơ đồ 32/20 răng, chọn răng/5 mặt răng, gán bệnh lý, chỉ định dịch vụ theo răng (lưu giá tại thời điểm chỉ định), cập nhật sau điều trị, lịch sử răng, ghi chú lâm sàng. |
+| `MOD_FDI` | Sơ đồ răng FDI | 7 | Hiển thị sơ đồ 2D 32/20 răng và mô hình xem 3D, chọn răng/5 mặt răng trên 2D, gán bệnh lý, chỉ định dịch vụ theo răng (lưu giá tại thời điểm chỉ định), cập nhật sau điều trị, lịch sử răng, ghi chú lâm sàng. |
 | `MOD_IMG` | Hình ảnh hồ sơ | 2 | Tải ảnh X-quang/ảnh chụp trong miệng gắn với ca khám và răng; xem/thu phóng và so sánh Trước/Sau qua API có kiểm tra quyền truy cập. |
-| `MOD_RX` | Đơn thuốc | 4 | Kê đơn thuốc điện tử, kiểm tra và cảnh báo tồn thuốc, in/xuất đơn thuốc (mẫu A5 ký tay kèm mã QR tra cứu), lịch sử & popup chi tiết đơn thuốc. |
-| `MOD_BIL` | Thanh toán & hóa đơn | 5 | Tạo hóa đơn nháp từ dịch vụ ca khám, áp dụng giảm giá/khuyến mãi, thu tiền một lần hoặc nhiều đợt (tiền mặt/chuyển khoản), in biên lai, hủy/điều chỉnh hóa đơn nháp. |
-| `MOD_INV` | Kho & vật tư | 2 | Lập phiếu nhập kho vật tư (kèm cảnh báo ngưỡng tồn tối thiểu) và xác nhận xuất/tiêu hao vật tư thực tế theo ca khám. |
+| `MOD_RX` | Đơn thuốc | 4 | Kê đơn thuốc điện tử, kiểm tra và cảnh báo tồn thuốc, in/xuất đơn thuốc (mẫu A5 ký tay kèm mã QR tra cứu), lịch sử, xem đơn điện tử và phát thuốc theo điều kiện thanh toán. |
+| `MOD_BIL` | Thanh toán & hóa đơn | 5 | Tạo hóa đơn từ dịch vụ và thuốc, giảm giá, thu một hoặc nhiều đợt, thanh toán VNPAY, in biên lai K80 và điều chỉnh theo quyền. |
+| `MOD_INV` | Kho & vật tư | 2 | Lập và xác nhận nhập kho vật tư, thuốc, theo dõi ngưỡng tồn và xác nhận tiêu hao vật tư thực tế theo ca khám. |
 | `MOD_ASS` | Nghiệp vụ phụ tá | 1 | Quản lý trạng thái phòng điều trị (`ClinicRooms`) và phân công nhóm Nha sĩ–Phụ tá theo ngày. |
 | `MOD_MST` | Danh mục hệ thống | 7 | Quản lý dịch vụ & bảng giá, bệnh lý/triệu chứng, gộp Thuốc & Tồn kho, vật tư & ngưỡng tồn, phòng điều trị, cấu hình hệ thống, tài khoản nhân viên. |
-| `MOD_RPT` | Báo cáo & thống kê | 1 | Báo cáo doanh thu theo kỳ và phương thức thanh toán (chỉ tính các giao dịch đã thu tiền thực tế). |
+| `MOD_RPT` | Báo cáo & thống kê | 1 | Tổng hợp khoản thu, hoàn tiền và công nợ theo kỳ hoặc phương thức. Dữ liệu mô phỏng chuyển khoản chỉ dùng trong CSDL demo. |
 
 ### 1.3. Phạm vi và giới hạn của hệ thống
 - **Mô hình áp dụng:** Một phòng khám nha khoa đơn lẻ (không bao gồm mô hình chuỗi nhiều chi nhánh).
 - **Không bao gồm trong phạm vi:** Tích hợp Bảo hiểm Y tế (BHYT), chuẩn ảnh y tế DICOM hoặc phân tích ảnh bằng AI, xếp lịch trực ca nhân sự (`MOD_ROS`), nghiệp vụ cấp cứu/chen lịch ưu tiên.
-- **Thanh toán & dịch vụ bên ngoài:** Hỗ trợ Tiền mặt và VNPAY tại quầy. API xác nhận chuyển khoản ngân hàng thủ công tiếp tục hoạt động. Tính năng gửi tin nhắn SMS OTP và đối soát Webhook ngân hàng/VietQR được thiết kế ở dạng tùy chọn cấu hình (mặc định tắt khi chạy thử nghiệm cục bộ).
+- **Thanh toán tại quầy.** Hóa đơn còn nợ cho chọn **Tiền mặt** hoặc **Qua VNPAY**. API cũng hỗ trợ xác nhận chuyển khoản thủ công. Hệ thống theo dõi từng lần thu và dư nợ điều trị.
+- **Tích hợp bên ngoài.** SMS OTP, Viettel AI TTS và webhook ngân hàng tùy thuộc cấu hình. VNPAY Sandbox dùng trong Development. VNPAY Production chỉ ghi thanh toán khi nhận IPN hợp lệ và đang tắt mặc định. Chuyển đổi trả góp qua thẻ ở mức nghiên cứu. [Tài liệu VNPAY](VNPAY_THANH_TOAN_TRA_GOP.md)
+
+### 1.4. Hiện trạng kiểm chứng ngày 07/12/2026
+
+Mốc nghiệp vụ đã tích hợp là `main` tại `7c80370`. Phạm vi gồm **52 chức năng, 12 phân hệ và 5 vai trò**. Kết quả đã ghi tại mốc này gồm build API và Vue, xUnit **2.343 ca đạt**, Node **1.324 ca đạt, 4 ca bỏ qua** và PostgreSQL cô lập **22/22 ca VNPAY**. Các số liệu phản ánh kiểm thử tự động. Nghiệm thu VNPAY Production với merchant và IPN thật còn mở.
+
+Snapshot EF Core ánh xạ **28 bảng nghiệp vụ**, trong đó có `VnpayPaymentAttempts`. Sau khi áp dụng đủ **14 migration**, lược đồ dự kiến có **29 bảng** khi tính cả `__EFMigrationsHistory`. Kiểm lịch sử migration của CSDL đang dùng để xác định lược đồ tại môi trường đó. [Migration thêm phiên VNPAY](backend/src/Dental.Infrastructure/Migrations/20261206113147_AddVnpayPaymentAttempts.cs)
 
 ---
 
@@ -174,9 +181,9 @@ Script đọc `secrets.json`, chờ PostgreSQL sẵn sàng, cài frontend bằng
 
 Lần chạy đầu cần Internet để Git clone, tải NuGet package và npm package. Nếu Windows báo chặn script, dùng đúng lệnh PowerShell ở trên; không cần đổi Execution Policy toàn máy.
 
-Luồng demo chính: khách đặt lịch công khai hoặc `PATIENT` đặt lịch trong portal → lịch vào thẳng **Lịch Hẹn Chờ Đến** (phân loại **Đã có tài khoản** vs **Chưa có tài khoản**; tự hủy nếu quá 7 ngày chưa đến khám) → Lễ tân đối chiếu CCCD (hoặc thu nhận CCCD và tạo hồ sơ + tài khoản nguyên tử cho khách mới) để cấp số vào hàng đợi chung → Nha sĩ chọn phòng, xem cảnh báo an toàn, khám và cập nhật FDI → kê đơn/kết thúc khám → thu ngân xử lý hóa đơn. Sau đăng nhập, Nha sĩ chọn phòng và Phụ tá chọn nha sĩ hỗ trợ hoặc xác nhận làm việc độc lập; khi Nha sĩ đăng xuất, máy chủ tự tạm dừng ca đang khám, nhả phòng và ngắt nhóm Phụ tá (kèm thông báo 15 giây). Đặt lịch công khai không tạo tài khoản hoặc lượt chờ; gọi số không tự bắt đầu khám. Với trẻ dưới 14 tuổi không nhập CCCD trẻ; liên kết người giám hộ chỉ sau khi nhân viên xác minh trực tiếp. Menu không thay thế phân quyền backend.
+Luồng demo chính: khách đặt lịch công khai hoặc `PATIENT` đặt lịch trong portal → lịch vào thẳng **Lịch Hẹn Chờ Đến** (phân loại **Đã có tài khoản** vs **Chưa có tài khoản**; tự hủy nếu quá 7 ngày chưa đến khám) → Lễ tân đối chiếu CCCD (hoặc thu nhận CCCD và tạo hồ sơ + tài khoản nguyên tử cho khách mới) để cấp số vào hàng đợi chung → Nha sĩ chọn phòng, xem cảnh báo an toàn, khám và cập nhật FDI 2D → kê đơn/kết thúc khám → thu ngân xử lý hóa đơn → mở **Phát thuốc** nếu có đơn và hóa đơn đã thu đủ. Sau đăng nhập, Nha sĩ chọn phòng và Phụ tá chọn nha sĩ hỗ trợ hoặc xác nhận làm việc độc lập; khi Nha sĩ đăng xuất, máy chủ tự tạm dừng ca đang khám, nhả phòng và ngắt nhóm Phụ tá (kèm thông báo 15 giây). Đặt lịch công khai không tạo tài khoản hoặc lượt chờ; gọi số không tự bắt đầu khám. Với trẻ dưới 14 tuổi không nhập CCCD trẻ; liên kết người giám hộ chỉ sau khi nhân viên xác minh trực tiếp. Menu không thay thế phân quyền backend.
 
-Khi đặt hoặc đổi lịch, chọn ngày khám và **Buổi sáng** hoặc **Buổi chiều**. Giao diện chọn mốc giờ từ lịch cấu hình (DL-378). Máy chủ kiểm tra thời lượng, trùng lịch và công suất trước khi ghi.
+Khi đặt hoặc đổi lịch, chọn ngày khám và **Buổi sáng** hoặc **Buổi chiều**. Máy chủ kiểm tra giờ làm việc và công suất. Từ **Phát thuốc** (`/management/medicine-dispensing`), thu ngân có thể lọc theo ngày lập hóa đơn, mở đơn điện tử hoặc quét QR đơn thuốc để đối chiếu trước khi giao.
 
 ### Bước 4: Mở trình duyệt và trải nghiệm
 - **Giao diện ứng dụng (Frontend):** `http://localhost:5173`
@@ -188,14 +195,14 @@ Nếu cửa sổ API báo lỗi khởi động, hãy xử lý lỗi ở cửa s�
 
 ## 5. Cơ sở dữ liệu demo và tài khoản thử nghiệm
 
-Lược đồ hiện hành theo **DL-380** có **28 bảng trong `public`**, gồm 27 bảng nghiệp vụ và `__EFMigrationsHistory`. EF Core áp dụng 13 migration, mới nhất là [`20261125012236_ConsolidateSchemaTo28Tables`](backend/src/Dental.Infrastructure/Migrations/20261125012236_ConsolidateSchemaTo28Tables.cs). Bản này hợp nhất lược đồ từ 51 xuống 28 bảng:
+DL-380 hợp nhất lược đồ cũ. DL-393 bổ sung `VnpayPaymentAttempts` để giữ mã tham chiếu, số tiền và trạng thái phiên trả qua VNPAY. Số bảng và migration hiện hành ghi ở mục 1.4. Các bảng chính gồm:
 
 - `Appointments` lưu cả lịch đặt trực tuyến (`Source = 'Online'`, `Status = 'Scheduled'` vào thẳng Lịch Hẹn Chờ Đến) và lịch tại quầy. Lịch trực tuyến của khách chưa đăng nhập giữ `PatientId = NULL` và thông tin khách (`Guest*`) cho đến khi tiếp đón tại quầy.
 - `DentalServices` lưu giá hiện hành và lịch sử giá. Một số lịch sử nghiệp vụ được lưu dưới dạng `jsonb` trên bảng cha, chẳng hạn lịch sử hàng đợi trong `QueueEntries`.
 - `Medicines` và `MedicalSupplies` lưu số tồn. Hai bảng `InventoryTransactions` và `InventoryTransactionLines` lưu chứng từ nhập xuất của cả hai nhóm.
 - `InvoiceRefunds` lưu đề xuất, trạng thái và chi tiết hoàn tiền. `SystemConfigs` lưu cấu hình phòng khám và mẫu giảm giá.
 
-`dental_clinic` là tên CSDL mặc định. `dental_fixture_demo_20261119` là bản CSDL thử riêng trên máy phát triển, đã được nâng lên cùng lược đồ. Khi clone repo trên máy khác, bạn có thể tạo CSDL demo riêng bằng seeder theo mục 5.3. Ở checkout có tài liệu nội bộ, xem [kiểm kê CSDL và dữ liệu demo](docs/testing/CHI_TIET_DATABASE_HIEN_TAI.md) để tra cứu mã hồ sơ, dịch vụ, phiếu nhập và ảnh mẫu. Ảnh demo của hồ sơ `BN000001` nằm trong tab **Ảnh hồ sơ**.
+`dental_clinic` là tên CSDL mặc định. `dental_fixture_demo_20261119` là tên một CSDL thử riêng trên máy phát triển. Khi clone repo trên máy khác, bạn có thể tạo CSDL demo riêng bằng seeder theo mục 5.3. Ở checkout có tài liệu nội bộ, xem tệp kiểm kê `docs/testing/CHI_TIET_DATABASE_HIEN_TAI.md` để tra cứu mã hồ sơ, dịch vụ, phiếu nhập và ảnh mẫu. Ảnh demo của hồ sơ `BN000001` nằm trong tab **Ảnh hồ sơ**.
 
 Trên CSDL demo trống, chạy ở môi trường `Development` và đặt `Seed__DemoUsers` là `true` để nạp các tài khoản bên dưới cùng kịch bản lâm sàng mẫu. Có thể đặt `Seed__AdminPhone`, `Seed__AdminPassword` và `Seed__DemoPassword` để dùng giá trị riêng khi tạo tài khoản. Tài khoản đã tồn tại tiếp tục dùng mật khẩu đã lưu. Để nạp thêm bộ hồ sơ kiểm thử, điền `Seed__DemoPassword` và bật `Seed__PatientTestFixtures` trên CSDL demo riêng.
 
@@ -211,7 +218,7 @@ Tại màn hình đăng nhập (`http://localhost:5173/login`), giữ tùy chọ
 | **Quản trị viên (Admin)** | `ADMIN` | `0900000001` | `AdminPassword@123` | Quản lý danh mục, nhân sự, cấu hình, kho, doanh thu và nhật ký thao tác. |
 | **Lễ tân / Thu ngân** | `RECEPTIONIST` | `0900000002` | `DemoPassword@123` | Tiếp đón phân loại tài khoản từ Lịch Hẹn Chờ Đến, đặt lịch tại quầy, quét QR CCCD, hàng đợi và thu tiền. |
 | **Nha sĩ** | `DENTIST` | `0900000003` | `DemoPassword@123` | Chọn phòng, mở ca khám, xem cảnh báo an toàn, cập nhật FDI, kê đơn và chốt hồ sơ. |
-| **Phụ tá** | `ASSISTANT` | `0900000004` | `DemoPassword@123` | Chọn Nha sĩ hỗ trợ, gọi số & đo sinh hiệu, tải ảnh và xác nhận nhập hoặc tiêu hao vật tư. |
+| **Phụ tá** | `ASSISTANT` | `0900000004` | `DemoPassword@123` | Chọn Nha sĩ hỗ trợ, gọi số, đo sinh hiệu, tải ảnh, xác nhận nhập thuốc/vật tư và tiêu hao vật tư theo ca. |
 | **Bệnh nhân** | `PATIENT` | `074088001234` *(CCCD mẫu)* | `DemoPassword@123` | Tổng quan `/patient/dashboard`, xem lịch sử khám, popup chi tiết đơn thuốc & in A5, so sánh ảnh Trước/Sau, hóa đơn và đặt lịch. |
 | **Bệnh nhân là người giám hộ** | `PATIENT` | `074088005678` *(CCCD mẫu của người lớn)* | `DemoPassword@123` | Đặt lịch và xem hồ sơ của trẻ có liên kết giám hộ đang hiệu lực. |
 
@@ -245,7 +252,7 @@ Chỉ dùng QR/CCCD tổng hợp dành cho demo hoặc dữ liệu do bạn tự
 | `VnpaySandbox__*` | Thanh toán thử cho Admin/Lễ tân trong Development. Xem [cách thiết lập và tài liệu tham khảo VNPAY Sandbox](VNPAY_SANDBOX.md). |
 | `ViettelTts__Token`, `ViettelTts__Voice`, `ViettelTts__Speed` | Cấu hình backend cho Viettel AI Text to Speech. Giọng mặc định `hcm-diemmy`, tốc độ `0.95`. Token lưu trong `secrets.json` cục bộ hoặc hệ thống bí mật của máy chủ. `start-dev.ps1` cũng nhận các tên `VIETTEL_TTS_*` cũ trong `secrets.json`. |
 
-Mở `/queue/display` và bật âm thanh để nhận lời mời từ Nha sĩ. Backend gửi câu đọc tên công khai tới Viettel AI và trả MP3 khi lời mời còn hiệu lực. Nếu token hết hạn, hết hạn mức hoặc dịch vụ gặp lỗi, TV phát tiếng **Bing Bong** và vẫn hiện số, tên và phòng. **Nghe thử chuông** phát tại thiết bị. Quản lý dịch vụ và token trong tài khoản Viettel AI. [Trang quản lý Viettel AI Text to Speech](https://viettelai.vn/dashboard/service/tts?tab=4) · [Tài liệu API Viettel AI](https://viettelai.vn/en/tai-lieu)
+Mở `/queue/display` và bật âm thanh để nhận lời mời từ Nha sĩ phụ trách hoặc Phụ tá đang hỗ trợ đúng nhóm. Backend gửi câu đọc tên công khai tới Viettel AI và trả MP3 khi lời mời còn hiệu lực. Nếu token hết hạn, hết hạn mức hoặc dịch vụ gặp lỗi, TV phát tiếng **Bing Bong** và vẫn hiện số, tên và phòng. **Nghe thử chuông** phát tại thiết bị. Quản lý dịch vụ và token trong tài khoản Viettel AI. [Trang quản lý Viettel AI Text to Speech](https://viettelai.vn/dashboard/service/tts?tab=4) · [Tài liệu API Viettel AI](https://viettelai.vn/en/tai-lieu)
 
 Nếu đang chuyển từ `backend/src/Dental.Api/appsettings.Development.json` và `frontend/.env.local`, chép các giá trị đang dùng sang `secrets.json`. Những ô có giá trị trong tệp trung tâm ghi đè cấu hình cùng tên. Ô trống không ghi đè cấu hình cũ. Để tắt SMS đang bật trong cấu hình cũ, điền rõ `Enabled` là `false`. Đóng và chạy lại API/Vite sau khi đổi cấu hình.
 
@@ -304,7 +311,7 @@ npm.cmd --prefix frontend ci
 npm.cmd --prefix frontend run dev -- --strictPort
 ```
 
-Để xem bản build, chạy `npm.cmd --prefix frontend run build` rồi `npm.cmd --prefix frontend run preview`. Khi không cấu hình SMS, màn hình khôi phục mật khẩu và kích hoạt có thể hiển thị OTP thử trong Development. Thu ngân có thể xác nhận chuyển khoản thủ công khi không cấu hình webhook.
+Để xem bản build, chạy `npm.cmd --prefix frontend run build` rồi `npm.cmd --prefix frontend run preview`. Với luồng khôi phục mật khẩu và kích hoạt qua SMS, điền cấu hình gửi hợp lệ ở mục 6.1. Xác nhận chuyển khoản thủ công qua API hoạt động độc lập với webhook.
 
 ---
 
@@ -315,11 +322,13 @@ Chạy các lệnh sau từ thư mục gốc `PK_NK_HG` để kiểm tra đóng 
 
 ```powershell
 # 1. Kiểm tra biên dịch toàn bộ 4 tầng Backend (.NET 10)
-dotnet build backend/DentalClinic.sln
+dotnet build backend/DentalClinic.sln -c Debug
 
 # 2. Kiểm tra kiểu TypeScript và đóng gói giao diện Frontend (Vite build)
 npm.cmd --prefix frontend run build
 ```
+
+Nếu API Development đang chạy và giữ DLL trong `bin/Debug`, dùng `dotnet build backend/src/Dental.Api/Dental.Api.csproj -c Release` để kiểm tra biên dịch trong thư mục đầu ra Release.
 
 ### 7.2. Bảng xử lý sự cố thường gặp (Troubleshooting)
 
@@ -335,10 +344,12 @@ npm.cmd --prefix frontend run build
 
 ## 8. Lưu ý triển khai thực tế (Production)
 
-Kho mã nguồn này được cấu hình tối ưu cho mục đích chạy thử nghiệm và đánh giá đồ án tốt nghiệp. Hiện chưa kèm kịch bản triển khai máy chủ Production tự động; nếu triển khai thực tế cần thực hiện tối thiểu các bước sau:
+Quy trình dưới đây dành cho môi trường triển khai của phòng khám. Hạ tầng triển khai Production chưa được chốt. Cấu hình Vercel nằm ở nhánh riêng (DL-391).
+
 1. **Cấp bí mật riêng cho môi trường triển khai:** Dùng biến môi trường hoặc trình quản lý bí mật cho JWT, HMAC, PostgreSQL và các nhà cung cấp. `secrets.json` và `start-dev.ps1` dành cho máy phát triển. Với dữ liệu định danh đã tồn tại, giữ các phiên bản HMAC cần dùng để đối soát.
 2. **Tắt nạp dữ liệu thử nghiệm:** Đặt `ASPNETCORE_ENVIRONMENT=Production` và `Seed:DemoUsers=false`.
-3. **Bảo mật đường truyền & Lưu trữ:** Bật chứng chỉ HTTPS (TLS) qua Reverse Proxy (Nginx/IIS), cấu hình sao lưu định kỳ cơ sở dữ liệu PostgreSQL và thư mục lưu ảnh X-quang (`uploads/`).
+3. **Bật HTTPS và sao lưu.** Sao lưu định kỳ PostgreSQL và kho tệp ảnh, kiểm tra phục hồi trước khi nâng cấp.
+4. **Kích hoạt VNPAY theo thông tin merchant.** Áp dụng migration, cấu hình riêng `VnpayPayment__*` trên máy chủ và đăng ký IPN HTTPS. Kiểm đối chiếu giao dịch, biên lai, doanh thu và ca IPN đến trễ trước khi thu thật. Tra soát QUERYDR và hoàn tiền VNPAY trong ứng dụng còn tồn đọng. [Hướng dẫn Production và nghiên cứu trả góp](VNPAY_THANH_TOAN_TRA_GOP.md)
 
 ---
 
