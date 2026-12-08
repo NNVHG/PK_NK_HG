@@ -8,7 +8,6 @@ using Dental.Domain.Entities;
 using Dental.Domain.Enums;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Repositories;
 
@@ -116,7 +115,7 @@ public sealed class MedicineStockRepository(DentalDbContext db) : IMedicineStock
             await tx.CommitAsync(ct); committed = true;
             return Result<MedicineStockReceiptSaved>.Success(result);
         }
-        catch (Exception e) when (IsConflict(e)) { return Result<MedicineStockReceiptSaved>.Failure(Changed); }
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e)) { return Result<MedicineStockReceiptSaved>.Failure(Changed); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
     }
 
@@ -135,10 +134,4 @@ public sealed class MedicineStockRepository(DentalDbContext db) : IMedicineStock
         return Result<MedicineAvailability[]>.Success(items);
     }
 
-    private static bool IsConflict(Exception error)
-    {
-        for (Exception? e = error; e is not null; e = e.InnerException)
-            if (e is DbUpdateConcurrencyException || e is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true;
-        return false;
-    }
 }

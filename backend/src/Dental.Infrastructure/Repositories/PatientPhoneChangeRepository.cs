@@ -9,7 +9,6 @@ using Dental.Application.Interfaces;
 using Dental.Domain.Entities;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Repositories;
 
@@ -87,14 +86,7 @@ public sealed class PatientPhoneChangeRepository(DentalDbContext db, VietnamCloc
             await tx.CommitAsync(ct); committed = true;
             return Result<PatientPhoneCompleted>.Success(new(true, updatePatientContact));
         }
-        catch (Exception e) when (IsConflict(e)) { return Result<PatientPhoneCompleted>.Failure(Error.Conflict); }
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e)) { return Result<PatientPhoneCompleted>.Failure(Error.Conflict); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
-    }
-    private static bool IsConflict(Exception e)
-    {
-        for (Exception? x = e; x is not null; x = x.InnerException)
-            if (x is DbUpdateConcurrencyException || x is PostgresException { SqlState: "40001" or "40P01" } ||
-                x is PostgresException { SqlState: "23505" }) return true;
-        return false;
     }
 }

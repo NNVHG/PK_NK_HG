@@ -7,7 +7,6 @@ using Dental.Domain.Entities;
 using Dental.Domain.Enums;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Repositories;
 
@@ -88,14 +87,7 @@ public sealed class DentalImageDeletionRepository(DentalDbContext db, VietnamClo
             committed = true;
             return Result<bool>.Success(true);
         }
-        catch (Exception e) when (IsConflict(e)) { return Result<bool>.Failure(Conflict); }
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e)) { return Result<bool>.Failure(Conflict); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
-    }
-
-    private static bool IsConflict(Exception e)
-    {
-        for (Exception? current = e; current is not null; current = current.InnerException)
-            if (current is DbUpdateConcurrencyException || current is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true;
-        return false;
     }
 }

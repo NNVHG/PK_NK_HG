@@ -9,7 +9,6 @@ using Dental.Domain.Constants;
 using Dental.Domain.Entities;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 namespace Dental.Infrastructure.Repositories;
 public sealed class ClinicPrintSettingsRepository(DentalDbContext db) : IClinicPrintSettingsRepository
 {
@@ -41,14 +40,8 @@ public sealed class ClinicPrintSettingsRepository(DentalDbContext db) : IClinicP
             await db.SaveChangesAsync(ct); var result = await Read(ct); await tx.CommitAsync(ct); committed = true;
             return Result<ClinicPrintSettings>.Success(result);
         }
-        catch (Exception e) when (IsConflict(e))
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e))
         { return Result<ClinicPrintSettings>.Failure(Error.Conflict); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
-    }
-    private static bool IsConflict(Exception error)
-    {
-        for (Exception? current = error; current is not null; current = current.InnerException)
-            if (current is DbUpdateConcurrencyException || current is PostgresException { SqlState: "23505" or "40001" or "40P01" }) return true;
-        return false;
     }
 }

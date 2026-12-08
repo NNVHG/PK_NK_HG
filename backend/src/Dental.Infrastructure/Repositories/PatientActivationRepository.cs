@@ -9,7 +9,6 @@ using Dental.Domain.Entities;
 using Dental.Domain.Enums;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Repositories;
 
@@ -84,7 +83,7 @@ public sealed class PatientActivationRepository(DentalDbContext db, VietnamClock
                 Detail = JsonSerializer.Serialize(new { phoneVerified = true, activationReason = reason, changedPassword = passwordHash is not null, decision }) });
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); committed = true; return true;
         }
-        catch (Exception e) when (IsConflict(e)) { return false; }
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrSerializationConflict(e)) { return false; }
         finally { if (!committed) db.ChangeTracker.Clear(); }
     }
     private IQueryable<User> EligibleAccounts()
@@ -94,11 +93,5 @@ public sealed class PatientActivationRepository(DentalDbContext db, VietnamClock
             (RoleCodes.StaffRoles.Contains(u.Role.RoleCode) ||
              u.LoginByCitizenId && u.Role.RoleCode == RoleCodes.Patient && u.Patient != null &&
              u.Patient.IsActive && u.Patient.CitizenIdHash != null && u.Patient.DateOfBirth <= cutoff));
-    }
-    private static bool IsConflict(Exception e)
-    {
-        for (Exception? x = e; x is not null; x = x.InnerException)
-            if (x is DbUpdateConcurrencyException || x is PostgresException { SqlState: "40001" or "40P01" }) return true;
-        return false;
     }
 }

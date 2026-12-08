@@ -7,7 +7,6 @@ using Dental.Domain.Constants;
 using Dental.Domain.Entities;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Services;
 
@@ -39,7 +38,7 @@ public static class BookingRequestAutoRejector
             committed = true;
             return count;
         }
-        catch (Exception e) when (IsConflict(e))
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e))
         {
             return 0;
         }
@@ -94,13 +93,5 @@ public static class BookingRequestAutoRejector
             await db.SaveChangesAsync(ct);
 
         return rejected;
-    }
-
-    private static bool IsConflict(Exception e)
-    {
-        for (Exception? x = e; x is not null; x = x.InnerException)
-            if (x is DbUpdateConcurrencyException || x is PostgresException { SqlState: "40001" or "40P01" or "23505" })
-                return true;
-        return false;
     }
 }

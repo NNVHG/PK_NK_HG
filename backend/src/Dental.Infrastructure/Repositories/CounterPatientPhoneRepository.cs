@@ -6,7 +6,6 @@ using Dental.Domain.Constants;
 using Dental.Domain.Entities;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 namespace Dental.Infrastructure.Repositories;
 
 public sealed class CounterPatientPhoneRepository(DentalDbContext db, VietnamClock clock) : ICounterPatientPhoneRepository
@@ -56,13 +55,7 @@ public sealed class CounterPatientPhoneRepository(DentalDbContext db, VietnamClo
             await tx.CommitAsync(ct); committed = true;
             return Result<CounterPhoneReceipt>.Success(new(row.Id, true));
         }
-        catch (Exception ex) when (Conflict(ex)) { return Result<CounterPhoneReceipt>.Failure(Error.Conflict); }
+        catch (Exception ex) when (PostgresConflictDetector.IsPostgresWriteConflict(ex)) { return Result<CounterPhoneReceipt>.Failure(Error.Conflict); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
-    }
-    private static bool Conflict(Exception e)
-    {
-        for (Exception? x = e; x is not null; x = x.InnerException)
-            if (x is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true;
-        return false;
     }
 }

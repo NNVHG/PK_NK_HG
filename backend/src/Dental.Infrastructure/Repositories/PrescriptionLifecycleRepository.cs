@@ -5,6 +5,7 @@ using Dental.Application.Features.MOD_RX.DTOs;
 using Dental.Application.Features.MOD_RX.Services;
 using Dental.Domain.Constants;
 using Dental.Domain.Entities;
+using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 namespace Dental.Infrastructure.Repositories;
 public sealed partial class PrescriptionRepository
@@ -60,7 +61,7 @@ public sealed partial class PrescriptionRepository
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); committed = true;
             return Result<PrescriptionCancellationResult>.Success(new(rx.Id, visitId, rx.Version, invoice.Id, invoice.TotalAmount));
         }
-        catch (Exception error) when (IsConflict(error)) { return Result<PrescriptionCancellationResult>.Failure(Conflict); }
+        catch (Exception error) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(error)) { return Result<PrescriptionCancellationResult>.Failure(Conflict); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
     }
 }

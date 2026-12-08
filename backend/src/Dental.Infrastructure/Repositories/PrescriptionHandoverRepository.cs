@@ -11,7 +11,6 @@ using Dental.Domain.Enums;
 using Dental.Infrastructure.Data;
 using Dental.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 namespace Dental.Infrastructure.Repositories;
 public sealed class PrescriptionHandoverRepository(DentalDbContext db, VietnamClock clock) : IPrescriptionHandoverRepository
 {
@@ -138,13 +137,7 @@ public sealed class PrescriptionHandoverRepository(DentalDbContext db, VietnamCl
             await tx.CommitAsync(ct); committed = true;
             return Result<PrescriptionHandoverStatus>.Success(result);
         }
-        catch (Exception error) when (IsConflict(error)) { return Result<PrescriptionHandoverStatus>.Failure(Conflict); }
+        catch (Exception error) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(error)) { return Result<PrescriptionHandoverStatus>.Failure(Conflict); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
-    }
-    private static bool IsConflict(Exception error)
-    {
-        for (Exception? e = error; e is not null; e = e.InnerException)
-            if (e is DbUpdateConcurrencyException || e is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true;
-        return false;
     }
 }

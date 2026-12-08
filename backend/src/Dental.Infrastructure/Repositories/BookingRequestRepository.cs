@@ -8,7 +8,6 @@ using Dental.Domain.Entities;
 using Dental.Infrastructure.Data;
 using Dental.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Repositories;
 
@@ -112,7 +111,7 @@ public sealed class BookingRequestRepository(DentalDbContext db, VietnamClock cl
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); committed = true;
             return Result<BookingReceipt>.Success(new(row.ClientRequestId!.Value, row.Status));
         }
-        catch (Exception e) when (IsConflict(e)) { return Conflict<BookingReceipt>(); }
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e)) { return Conflict<BookingReceipt>(); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
     }
 
@@ -139,10 +138,9 @@ public sealed class BookingRequestRepository(DentalDbContext db, VietnamClock cl
             db.AuditLogs.Add(new AuditLog { UserId = actor, EntityType = "BookingRequest", EntityId = id, Action = "MOD_APP_REQUEST_REJECTED", IpAddress = ip, CreatedAt = clock.UtcNow, Detail = JsonSerializer.Serialize(new { version = row.Version, reasonProvided = true }) });
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); committed = true; return Result<bool>.Success(true);
         }
-        catch (Exception e) when (IsConflict(e)) { return Conflict<bool>(); }
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e)) { return Conflict<bool>(); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
     }
 
     private static Result<T> Conflict<T>() => Result<T>.Failure(new Error("APP_REQUEST_CONFLICT", "Yêu cầu hoặc chỗ hẹn vừa thay đổi. Tải lại để đối chiếu."));
-    private static bool IsConflict(Exception e) { for (Exception? x = e; x is not null; x = x.InnerException) if (x is DbUpdateConcurrencyException || x is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true; return false; }
 }

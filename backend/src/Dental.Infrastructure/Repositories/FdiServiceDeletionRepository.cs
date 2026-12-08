@@ -8,7 +8,6 @@ using Dental.Domain.Entities;
 using Dental.Domain.Enums;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 namespace Dental.Infrastructure.Repositories;
 public sealed class FdiServiceDeletionRepository(DentalDbContext db) : IFdiServiceDeletionRepository
 {
@@ -47,17 +46,11 @@ public sealed class FdiServiceDeletionRepository(DentalDbContext db) : IFdiServi
             await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); committed = true;
             return Result.Success();
         }
-        catch (Exception error) when (IsConflict(error))
+        catch (Exception error) when (PostgresConflictDetector.IsConcurrencyOrSerializationConflict(error))
         {
             await transaction.RollbackAsync(CancellationToken.None);
             return Result.Failure("FDI_045", "Hồ sơ vừa thay đổi đồng thời; tải lại trước khi thực hiện tiếp.");
         }
         finally { if (!committed) db.ChangeTracker.Clear(); }
-    }
-    private static bool IsConflict(Exception error)
-    {
-        for (Exception? current = error; current is not null; current = current.InnerException)
-            if (current is DbUpdateConcurrencyException || current is PostgresException { SqlState: "40001" or "40P01" }) return true;
-        return false;
     }
 }

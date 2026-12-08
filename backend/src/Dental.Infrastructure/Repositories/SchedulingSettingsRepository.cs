@@ -8,7 +8,6 @@ using Dental.Domain.Entities;
 using Dental.Infrastructure.Data;
 using Dental.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 namespace Dental.Infrastructure.Repositories;
 
 public sealed class SchedulingSettingsRepository(DentalDbContext db) : ISchedulingSettingsRepository
@@ -39,13 +38,7 @@ public sealed class SchedulingSettingsRepository(DentalDbContext db) : IScheduli
             await tx.CommitAsync(ct); committed = true;
             return Result<ScheduleSnapshot>.Success(result);
         }
-        catch (Exception e) when (Conflict(e)) { return Result<ScheduleSnapshot>.Failure(Error.Conflict); }
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e)) { return Result<ScheduleSnapshot>.Failure(Error.Conflict); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
-    }
-    private static bool Conflict(Exception error)
-    {
-        for (Exception? e = error; e is not null; e = e.InnerException)
-            if (e is DbUpdateConcurrencyException || e is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true;
-        return false;
     }
 }

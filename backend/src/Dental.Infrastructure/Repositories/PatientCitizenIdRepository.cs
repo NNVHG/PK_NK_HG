@@ -8,7 +8,6 @@ using Dental.Domain.Entities;
 using Dental.Domain.Enums;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Repositories;
 public sealed class PatientCitizenIdRepository(DentalDbContext db, IKeyedIdentityHasher identityHasher, VietnamClock? clock = null) : IPatientCitizenIdRepository
@@ -52,16 +51,10 @@ public sealed class PatientCitizenIdRepository(DentalDbContext db, IKeyedIdentit
             await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); committed = true;
             return Result<CitizenIdStatus>.Success(new(patientId, p.CitizenIdMasked, p.CitizenIdVersion));
         }
-        catch (Exception e) when (ConflictException(e)) { return Conflict(); }
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e)) { return Conflict(); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
     }
     private Task<bool> ActiveActor(int id, string role, CancellationToken ct) =>
         db.Users.AnyAsync(u => u.UserId == id && u.IsActive && u.Role.RoleCode == role, ct);
     private static Result<CitizenIdStatus> Conflict() => Result<CitizenIdStatus>.Failure(new Error("PAT_ID_CONFLICT", "Hồ sơ vừa thay đổi. Tải lại để đối chiếu."));
-    private static bool ConflictException(Exception e)
-    {
-        for (Exception? x = e; x is not null; x = x.InnerException)
-            if (x is DbUpdateConcurrencyException || x is PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true;
-        return false;
-    }
 }

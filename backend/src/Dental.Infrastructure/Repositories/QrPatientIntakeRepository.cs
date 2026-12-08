@@ -10,7 +10,6 @@ using Dental.Domain.Entities;
 using Dental.Domain.Enums;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace Dental.Infrastructure.Repositories;
 public sealed class QrPatientIntakeRepository(DentalDbContext db, VietnamClock clock, IKeyedIdentityHasher identityHasher) : IQrPatientIntakeRepository
@@ -66,14 +65,8 @@ public sealed class QrPatientIntakeRepository(DentalDbContext db, VietnamClock c
             return Result<PatientResponse>.Success(new(patient.PatientId, patient.PatientCode, patient.FullName, patient.DateOfBirth, patient.Gender,
                 patient.Phone, patient.Email, patient.Address, patient.IsActive));
         }
-        catch (Exception e) when (ConflictException(e))
+        catch (Exception e) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(e))
         { return Result<PatientResponse>.Failure(new("PAT_QR_CONFLICT", "Dữ liệu vừa thay đổi. Quét lại để đối soát trước khi tiếp tục.")); }
         finally { if (!committed) db.ChangeTracker.Clear(); }
-    }
-    private static bool ConflictException(Exception e)
-    {
-        for (Exception? current = e; current is not null; current = current.InnerException)
-            if (current is DbUpdateConcurrencyException || current is PostgresException { SqlState: "23505" or "40001" or "40P01" }) return true;
-        return false;
     }
 }

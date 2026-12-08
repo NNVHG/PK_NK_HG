@@ -9,7 +9,6 @@ using Dental.Domain.Enums;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
-using Npgsql;
 
 namespace Dental.Infrastructure.Repositories;
 
@@ -57,7 +56,7 @@ public sealed class InvoiceRepository(DentalDbContext db) : IInvoiceRepository
             committed = true;
             return Result.Success();
         }
-        catch (Exception error) when (IsConflict(error))
+        catch (Exception error) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(error))
         {
             try { await transaction.RollbackAsync(CancellationToken.None); }
             catch (InvalidOperationException) { /* PostgreSQL can already have aborted a failed Serializable commit. */ }
@@ -229,7 +228,7 @@ public sealed class InvoiceRepository(DentalDbContext db) : IInvoiceRepository
             committed = true;
             return Result<InvoiceDraftSynchronization>.Success(new(invoice, created || synced.Value));
         }
-        catch (Exception error) when (IsConflict(error))
+        catch (Exception error) when (PostgresConflictDetector.IsConcurrencyOrWriteConflict(error))
         {
             if (!ownsTransaction) throw;
             try { if (transaction is not null) await transaction.RollbackAsync(CancellationToken.None); }
@@ -243,11 +242,4 @@ public sealed class InvoiceRepository(DentalDbContext db) : IInvoiceRepository
     }
 
     private static Result<InvoiceDraftSynchronization> Fail(Error error) => Result<InvoiceDraftSynchronization>.Failure(error);
-
-    private static bool IsConflict(Exception error)
-    {
-        for (Exception? current = error; current is not null; current = current.InnerException)
-            if (current is DbUpdateConcurrencyException or PostgresException { SqlState: "40001" or "40P01" or "23505" }) return true;
-        return false;
-    }
 }
