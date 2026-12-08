@@ -63,7 +63,7 @@ public sealed class VisitReopenRepository(DentalDbContext db) : IVisitReopenRepo
             await transaction.CommitAsync(ct); committed = true;
             return Result<VisitUnlockRecord>.Success(record);
         }
-        catch (Exception error) when (PostgresConflictDetector.IsPostgresWriteConflict(error))
+        catch (Exception error) when (PostgresConflictDetector.IsBasePostgresWriteConflict(error))
         {
             await transaction.RollbackAsync(CancellationToken.None);
             return Fail(new Error("BIL_006", "Có thao tác đồng thời; tải lại hồ sơ trước khi thử lại."));
