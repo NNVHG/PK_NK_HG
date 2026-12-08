@@ -1,4 +1,5 @@
 using AppPolicies = Dental.Api.Policies.Policies;
+using Dental.Api.Extensions;
 using Dental.Application.Common;
 using Dental.Application.Features.MOD_ASS.DTOs;
 using Dental.Application.Features.MOD_ASS.Services;
@@ -31,8 +32,13 @@ public sealed class ChairStatusController(ChairStatusService service, ICurrentUs
         var result = await service.ChangeAsync(id, actorId, actor.RoleCode, request, ct);
         return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
     }
-    private IActionResult Failure(Error error) => StatusCode(error.Code switch
-    { "GEN_001" => 404, "GEN_002" => 403, "ASS_061" or "ASS_062" or "ASS_063" => 409, _ => 400 }, new { code = error.Code, message = error.Message });
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "ASS_061" or "ASS_062" or "ASS_063" => StatusCodes.Status409Conflict,
+        _ => StatusCodes.Status400BadRequest
+    });
 }
 
 // Keep oversize errors local to this flow; the global exception handler maps exceptions to500.

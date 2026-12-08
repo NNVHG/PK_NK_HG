@@ -1,4 +1,5 @@
 using AppPolicies = Dental.Api.Policies.Policies;
+using Dental.Api.Extensions;
 using Dental.Application.Common;
 using Dental.Application.Features.MOD_MST.DTOs;
 using Dental.Application.Features.MOD_MST.Services;
@@ -37,6 +38,11 @@ public sealed class DentalChairsController(DentalChairService service, ICurrentU
         var result = await service.UpdateAsync(id, actorId, actor.RoleCode, request, ct);
         return result.IsSuccess ? Ok(result.Value) : Failure(result.Error);
     }
-    private IActionResult Failure(Error error) => StatusCode(error.Code switch
-    { "GEN_001" => 404, "GEN_002" => 403, "MST_051" or "MST_052" or "MST_053" or "MST_054" or "MST_055" => 409, _ => 400 }, new { code = error.Code, message = error.Message });
+    private static IActionResult Failure(Error error) => error.ToActionResult(error.Code switch
+    {
+        "GEN_001" => StatusCodes.Status404NotFound,
+        "GEN_002" => StatusCodes.Status403Forbidden,
+        "MST_051" or "MST_052" or "MST_053" or "MST_054" or "MST_055" => StatusCodes.Status409Conflict,
+        _ => StatusCodes.Status400BadRequest
+    });
 }
