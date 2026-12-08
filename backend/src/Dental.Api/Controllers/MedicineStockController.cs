@@ -1,10 +1,10 @@
 using Dental.Api.Extensions;
+using Dental.Api.Filters;
 using Dental.Application.Common;
 using Dental.Application.Features.MOD_RX;
 using Dental.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Filters;
 using AppPolicies = Dental.Api.Policies.Policies;
 
 namespace Dental.Api.Controllers;
@@ -42,28 +42,7 @@ public sealed class MedicineStockController(MedicineStockService service, ICurre
     });
 }
 
-public sealed class MedicineStockBodyLimitAttribute : Attribute, IAsyncResourceFilter
-{
-    private static object Body => new { code = "MED_STOCK_BODY_LIMIT", message = "Phiếu nhập thuốc vượt dung lượng cho phép." };
-    public async Task OnResourceExecutionAsync(ResourceExecutingContext context, ResourceExecutionDelegate next)
-    {
-        if (context.HttpContext.Request.ContentLength > 8192)
-        {
-            Headers(context.HttpContext); context.Result = new ObjectResult(Body) { StatusCode = 413 }; return;
-        }
-        try
-        {
-            var executed = await next();
-            if (executed.Exception is BadHttpRequestException { StatusCode: 413 } && !context.HttpContext.Response.HasStarted)
-            { executed.ExceptionHandled = true; await Reject(context.HttpContext); }
-        }
-        catch (BadHttpRequestException e) when (e.StatusCode == 413 && !context.HttpContext.Response.HasStarted) { await Reject(context.HttpContext); }
-    }
-    private static void Headers(HttpContext context)
-    {
-        context.Response.Headers.CacheControl = "no-store";
-        if (context.Request.Protocol is "HTTP/1.0" or "HTTP/1.1") context.Response.Headers.Connection = "close";
-    }
-    private static Task Reject(HttpContext context)
-    { context.Response.StatusCode = 413; Headers(context); return context.Response.WriteAsJsonAsync(Body, context.RequestAborted); }
-}
+public sealed class MedicineStockBodyLimitAttribute() : JsonBodyLimitAttribute(
+    8192,
+    "MED_STOCK_BODY_LIMIT",
+    "Phiếu nhập thuốc vượt dung lượng cho phép.");
