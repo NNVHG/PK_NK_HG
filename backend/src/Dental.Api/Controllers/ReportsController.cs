@@ -1,3 +1,5 @@
+using Dental.Api.Extensions;
+using Dental.Application.Common;
 using Dental.Application.Features.MOD_RPT.DTOs;
 using Dental.Application.Features.MOD_RPT.Services;
 using Dental.Application.Interfaces;
@@ -26,5 +28,6 @@ public sealed class ReportsController(RevenueReportService service, ICurrentUser
         var result = await service.GetAsync(actor.RoleCode, request, ct);
         return result.IsSuccess ? File(RevenueReportCsv.Create(result.Value!), "text/csv; charset=utf-8", RevenueReportCsv.FileName(result.Value!)) : Failure(result.Error);
     }
-    private IActionResult Failure(Dental.Application.Common.Error error) => StatusCode(error.Code == "GEN_002" ? 403 : 400, new { code = error.Code, message = error.Message });
+    private static IActionResult Failure(Error error) => error.ToActionResult(
+        error.Code == "GEN_002" ? StatusCodes.Status403Forbidden : StatusCodes.Status400BadRequest);
 }
