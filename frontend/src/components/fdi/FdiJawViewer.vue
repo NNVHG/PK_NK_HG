@@ -31,28 +31,70 @@
         <span class="model-note">Minh họa theo sơ đồ FDI</span>
       </div>
 
-      <aside v-if="!unavailable" class="tooth-inspector" aria-label="Đối chiếu răng với sơ đồ 2D">
-        <label :for="pickerId">Tra cứu răng</label>
-        <select :id="pickerId" v-model.number="focusedTooth">
-          <option :value="null">Chọn mã FDI</option>
-          <optgroup v-for="arch in visibleArches" :key="arch.teeth[0]" :label="groupLabel(arch)">
-            <option v-for="number in arch.teeth" :key="number" :value="number">Răng {{ number }}</option>
-          </optgroup>
-        </select>
-        <div v-if="focusedTooth && toothInfo" class="inspector-data" aria-live="polite">
-          <div class="tooth-title">
-            <strong>{{ toothInfo.nameVi }}</strong>
-            <span v-if="selectedNumbers.has(focusedTooth)" class="selection-label">Đang chọn trên 2D</span>
+      <aside v-if="!unavailable" class="tooth-inspector" :aria-labelledby="inspectorId">
+        <div class="inspector-header">
+          <h2 :id="inspectorId">Chi tiết răng</h2>
+          <label class="inspector-picker">
+            <span class="inspector-sr-only">Chọn răng theo mã FDI</span>
+            <select v-model.number="focusedTooth">
+              <option :value="null">Chọn mã FDI</option>
+              <optgroup v-for="arch in visibleArches" :key="arch.teeth[0]" :label="groupLabel(arch)">
+                <option v-for="number in arch.teeth" :key="number" :value="number">Răng {{ number }}</option>
+              </optgroup>
+            </select>
+          </label>
+        </div>
+
+        <p class="inspector-sr-only" role="status">
+          {{ toothInfo ? `Răng ${toothInfo.number}. Đã ghi nhận ${recordedCount} trên 5 mặt.` : '' }}
+        </p>
+
+        <div v-if="toothInfo" class="inspector-data">
+          <div class="tooth-overview">
+            <div class="tooth-identity">
+              <p class="tooth-number"><span>FDI</span> <strong>{{ toothInfo.number }}</strong></p>
+              <h3>{{ toothInfo.nameVi }}</h3>
+            </div>
+            <div class="surface-map" aria-hidden="true">
+              <span
+                v-for="item in detailSurfaces" :key="item.surface"
+                :class="{ 'map-selected': item.selected }" :data-position="item.position"
+              >
+                {{ item.code }}
+                <i v-if="item.color" class="map-dot" :style="{ backgroundColor: item.color }"></i>
+              </span>
+            </div>
+          </div>
+
+          <div class="surface-heading">
+            <h4>Tình trạng từng mặt</h4>
+            <span>{{ recordedCount }}/5 đã ghi nhận</span>
           </div>
           <dl class="surface-list">
-            <div v-for="item in detailSurfaces" :key="item.surface" :class="{ 'surface-selected': item.selected }">
-              <dt><span class="surface-code">{{ item.code }}</span> {{ item.name }}</dt>
-              <dd><span v-if="item.color" class="condition-dot" :style="{ backgroundColor: item.color }" aria-hidden="true"></span>{{ item.label }}</dd>
+            <div
+              v-for="item in detailSurfaces" :key="item.surface"
+              :class="{ 'surface-selected': item.selected, 'surface-recorded': item.recorded }"
+            >
+              <dt>
+                <span class="surface-code">{{ item.code }}</span>
+                <span>{{ item.name }}</span>
+                <span v-if="item.selected" class="surface-check">
+                  <span aria-hidden="true">✓</span>
+                  <span class="inspector-sr-only">Đang chọn trên 2D</span>
+                </span>
+              </dt>
+              <dd>
+                <span v-if="item.color" class="condition-dot" :style="{ backgroundColor: item.color }" aria-hidden="true"></span>
+                <span>{{ item.label }}</span>
+              </dd>
             </div>
           </dl>
-          <button class="compare-button" type="button" @click="emit('compare', focusedTooth)">Đối chiếu trên sơ đồ 2D</button>
+          <p v-if="selectedNumbers.has(toothInfo.number)" class="selection-label"><span aria-hidden="true">✓</span> Đang chọn trên 2D</p>
+          <button class="compare-button" type="button" @click="emit('compare', toothInfo.number)">
+            Xem răng này trên 2D <span aria-hidden="true">→</span>
+          </button>
         </div>
-        <p v-else class="inspector-empty">Chạm vào một răng hoặc chọn mã FDI để xem trạng thái từng mặt.</p>
+        <p v-else class="inspector-empty">Chạm vào một răng trên mô hình hoặc chọn mã FDI để xem từng mặt.</p>
       </aside>
     </div>
     <p v-if="!unavailable" :id="hintId" class="viewer-hint">Kéo để xoay hoặc dùng phím mũi tên. Dùng nút + và − để thu phóng.</p>
@@ -63,7 +105,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { FDI_CONDITIONS } from '@/services/fdi';
 import {
-  ALL_SURFACES, SURFACE_METADATA, getToothInfo, isPrimaryTooth, toothConditionColor,
+  ALL_SURFACES, SURFACE_METADATA, getPositionForSurface, getToothInfo, isPrimaryTooth, toothConditionColor,
   type SelectedToothSurface, type ToothSurface,
 } from '@/types/fdi';
 import { createFdiJawScene, FDI_JAW_COLORS, type FdiJawArch, type FdiJawToothState } from './fdiJawScene';
@@ -84,7 +126,7 @@ const labelPosition = ref<{ x: number; y: number } | null>(null);
 const viewport = ref<HTMLElement | null>(null);
 const canvas = ref<HTMLCanvasElement | null>(null);
 const unavailable = ref(false);
-const pickerId = useId();
+const inspectorId = useId();
 const hintId = useId();
 let scene: ReturnType<typeof createFdiJawScene> | undefined;
 
@@ -130,12 +172,16 @@ const detailSurfaces = computed(() => {
     const color = toothConditionColor(code);
     return {
       surface, code: SURFACE_METADATA[surface].code, name: SURFACE_METADATA[surface].nameVi,
-      label: code ? FDI_CONDITIONS[code as keyof typeof FDI_CONDITIONS] ?? code : 'Chưa ghi',
+      position: getPositionForSurface(number, surface),
+      recorded: Boolean(code),
+      label: code ? FDI_CONDITIONS[code as keyof typeof FDI_CONDITIONS] ?? code : 'Chưa ghi nhận',
       color: color ? FDI_JAW_COLORS[color] : undefined,
       selected: props.selection.some(item => item.toothNumber === number && (!item.surface || item.surface === surface)),
     };
   });
 });
+
+const recordedCount = computed(() => detailSurfaces.value.filter(item => item.recorded).length);
 
 function updateArches() {
   if (focusedTooth.value == null || !visibleNumbers.value.has(focusedTooth.value)) focusFromSelection();
@@ -198,7 +244,7 @@ button { padding: .35rem .65rem; cursor: pointer; font-size: .8rem; font-weight:
 .camera-controls button { min-width: 40px; }
 button:hover:not([aria-pressed="true"]) { background: #e8f3fb; }
 button:focus-visible, select:focus-visible, canvas:focus-visible { outline: 2px solid #2877bf; outline-offset: 2px; }
-.viewer-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12.5rem, 28%); gap: .65rem; }
+.viewer-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 29%); gap: .65rem; }
 .viewer-stage {
   position: relative; min-width: 0; min-height: clamp(18rem, 44vw, 28rem); overflow: hidden;
   border-radius: 12px; background: radial-gradient(ellipse at 50% 48%, #294964, #102436 78%);
@@ -212,21 +258,115 @@ canvas:focus-visible { outline-color: #a8d9ff; outline-offset: -3px; }
   padding: .17rem .4rem; border-radius: 5px; background: #e2f3ff; color: #113654; font-size: .72rem; font-weight: 800;
 }
 .tooth-inspector {
-  min-width: 0; display: grid; align-content: start; gap: .6rem; padding: .8rem; background: #f5f9fc;
-  border: 1px solid #dce8f1; border-radius: 10px;
+  display: grid;
+  align-content: start;
+  gap: .65rem;
+  min-width: 0;
+  padding: .8rem;
+  border: 1px solid #dce6ee;
+  border-radius: 12px;
+  background: #fff;
 }
-.tooth-inspector > label { font-size: .8rem; font-weight: 750; }
-.tooth-inspector select { width: 100%; padding: .35rem .55rem; font-size: .84rem; }
-.inspector-data, .tooth-title { display: grid; gap: .45rem; min-width: 0; }
-.tooth-title { font-size: .85rem; overflow-wrap: anywhere; }
-.selection-label { width: fit-content; padding: .15rem .35rem; border-radius: 4px; background: #dbedff; color: #154779; font-size: .7rem; }
-.surface-list { display: grid; gap: .25rem; margin: 0; font-size: .72rem; }
-.surface-list > div { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .25rem; padding: .3rem .25rem; border-bottom: 1px solid #dce8f1; }
-.surface-list dd { display: flex; align-items: baseline; gap: .25rem; margin: 0; overflow-wrap: anywhere; }
-.surface-selected { border-radius: 4px; background: #e3f0ff; font-weight: 700; }
-.surface-code { font-weight: 850; color: #17568a; }
-.condition-dot { width: .54rem; height: .54rem; flex-shrink: 0; border: 1px solid #68849a; border-radius: 50%; }
-.inspector-empty, .viewer-hint { margin: 0; color: #4a657a; font-size: .76rem; }
+.inspector-header, .surface-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem .6rem;
+}
+.inspector-header h2, .tooth-identity h3, .surface-heading h4 { margin: 0; color: #173650; }
+.inspector-header h2 { font-size: 1rem; }
+.inspector-picker { flex: 0 1 8rem; min-width: 0; }
+.inspector-picker select { width: 100%; padding: .3rem .5rem; font-size: .85rem; }
+.inspector-sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.inspector-data { display: grid; gap: .6rem; min-width: 0; }
+.tooth-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .65rem;
+  padding: .6rem;
+  border: 1px solid #dceaf5;
+  border-radius: 8px;
+  background: #eef6fc;
+}
+.tooth-identity h3 { margin-top: .2rem; font-size: .87rem; line-height: 1.35; overflow-wrap: anywhere; }
+.tooth-number { display: flex; align-items: baseline; gap: .35rem; margin: 0; color: #17568a; }
+.tooth-number span { font-size: .7rem; font-weight: 750; }
+.tooth-number strong { font-size: 1.62rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.surface-map {
+  display: grid;
+  grid-template: repeat(3, 1.32rem) / repeat(3, 1.32rem);
+  gap: .13rem;
+}
+.surface-map > span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border: 1px solid #b9cfe1;
+  border-radius: 4px;
+  background: #fff;
+  color: #274761;
+  font-size: .69rem;
+  font-weight: 750;
+}
+.surface-map > [data-position="top"] { grid-area: 1 / 2; }
+.surface-map > [data-position="left"] { grid-area: 2 / 1; }
+.surface-map > [data-position="center"] { grid-area: 2 / 2; }
+.surface-map > [data-position="right"] { grid-area: 2 / 3; }
+.surface-map > [data-position="bottom"] { grid-area: 3 / 2; }
+.surface-map > .map-selected { border-color: #1857a1; background: #dcecff; }
+.map-dot {
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-end: 1px;
+  inline-size: .32rem;
+  block-size: .32rem;
+  border-radius: 50%;
+  border: 1px solid #617c93;
+}
+.surface-heading h4 { font-size: .85rem; }
+.surface-heading > span, .selection-label { color: #42627a; font-size: .75rem; }
+.surface-list { display: grid; gap: .25rem; margin: 0; font-size: .8rem; }
+.surface-list > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: .35rem;
+  min-height: 2rem;
+  padding: .25rem .35rem;
+  border-radius: 5px;
+  background: #f5f8fb;
+}
+.surface-list dt, .surface-list dd { display: flex; align-items: baseline; gap: .3rem; margin: 0; overflow-wrap: anywhere; }
+.surface-list dd { color: #4a657a; }
+.surface-list > .surface-recorded dd { color: #173650; font-weight: 700; }
+.surface-list > .surface-selected { background: #e6f1ff; }
+.surface-code { flex-shrink: 0; min-width: .85rem; font-weight: 800; color: #17568a; }
+.surface-check { margin-inline-start: auto; flex-shrink: 0; color: #1857a1; font-weight: 800; }
+.condition-dot { width: .52rem; height: .52rem; flex-shrink: 0; border: 1px solid #617c93; border-radius: 50%; }
+.selection-label { margin: 0; }
+.compare-button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .45rem;
+  padding-inline: .65rem;
+  border-color: #1857a1;
+  background: #1857a1;
+  color: #fff;
+  text-align: start;
+}
+.compare-button:hover:not([aria-pressed="true"]) { background: #10477f; }
+.inspector-empty, .viewer-hint { margin: 0; color: #4a657a; font-size: .8rem; line-height: 1.45; }
+.inspector-empty { padding: .7rem; border: 1px dashed #b9cfe1; border-radius: 8px; background: #f5f9fc; }
 .viewer-unavailable { grid-column: 1 / -1; padding: 1.2rem; background: #f5f9fc; border: 1px solid #dce8f1; border-radius: 10px; }
 .viewer-unavailable p { font-size: .85rem; }
 @container (max-width: 43rem) {

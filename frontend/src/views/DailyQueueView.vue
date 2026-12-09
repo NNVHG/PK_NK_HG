@@ -34,58 +34,61 @@
     </section>
 
     <section class="control-dock" aria-label="Điều khiển hàng đợi">
-      <div class="toolbar">
-        <div class="field-group">
-          <label for="status">Lọc theo trạng thái</label>
-          <select id="status" v-model.number="status" :disabled="writing" @change="load(1)">
-            <option :value="0">Tất cả</option><option :value="1">Đang chờ</option><option :value="2">Đang khám</option>
-            <option :value="8">Tạm dừng</option><option :value="7">Vắng mặt</option><option :value="6">Đang mời</option><option :value="5">Đang chụp ảnh</option><option :value="3">Khám xong</option><option :value="4">Đã hủy</option>
-          </select>
-        </div>
-        <button class="button-secondary" :disabled="loading || writing" @click="load(page)">{{ loading ? 'Đang tải…' : 'Tải lại' }}</button>
-        <template v-if="needsCallingDentist">
-          <div v-if="teamDentistId" class="field-group field-team">
-            <label for="queue-team">Phạm vi hàng đợi</label>
-            <select id="queue-team" v-model="showTeamOnly" :disabled="writing" @change="load(1)">
-              <option :value="true">Nhóm tôi hỗ trợ</option>
-              <option :value="false">Tất cả</option>
+      <div class="queue-toolbar">
+        <div class="queue-filters">
+          <div class="queue-field">
+            <label for="status">Trạng thái</label>
+            <select id="status" v-model.number="status" :disabled="writing" @change="load(1)">
+              <option :value="0">Tất cả</option>
+              <option :value="1">Đang chờ</option>
+              <option :value="6">Đang mời</option>
+              <option :value="2">Đang khám</option>
+              <option :value="5">Đang chụp ảnh</option>
+              <option :value="8">Tạm dừng</option>
+              <option :value="7">Vắng mặt</option>
+              <option :value="3">Khám xong</option>
+              <option :value="4">Đã hủy</option>
             </select>
           </div>
-          <div class="field-group field-dentist">
+          <button type="button" class="button-secondary" :disabled="loading || dentistsLoading || writing" @click="refreshQueue">
+            Tải lại
+          </button>
+          <label v-if="teamDentistId" class="queue-team-filter">
+            <input id="queue-team" v-model="showTeamOnly" type="checkbox" :disabled="writing" @change="load(1)" />
+            Nhóm tôi hỗ trợ
+          </label>
+        </div>
+
+        <div v-if="canCallNext" class="queue-call-controls">
+          <div v-if="authStore.role === 'ADMIN'" class="queue-field queue-field-dentist">
             <label for="call-dentist">Nha sĩ gọi khám</label>
             <select id="call-dentist" v-model.number="callDentistId" :disabled="writing || dentistsLoading">
-              <option :value="0">Chọn nha sĩ</option><option v-for="dentist in dentists" :key="dentist.dentistId" :value="dentist.dentistId">{{ dentist.dentistName }} · {{ locationLabel(dentist) }}</option>
+              <option :value="0">Chọn nha sĩ</option>
+              <option v-for="dentist in dentists" :key="dentist.dentistId" :value="dentist.dentistId">
+                {{ dentist.dentistName }} · {{ locationLabel(dentist) }}
+              </option>
             </select>
           </div>
-          <button class="button-secondary" :disabled="writing || dentistsLoading" @click="loadDentists">Tải nha sĩ</button>
+          <button
+            type="button"
+            :disabled="loading || writing || cancelRow !== null || imagingRow !== null || absenceRow !== null || transferRow !== null || needsReview || (needsCallingDentist && (dentistsLoading || !callDentistId))"
+            class="btn-call-next"
+            aria-describedby="queue-call-hint"
+            @click="handleCallNext"
+          >
+            {{ callingNext ? 'Đang gọi…' : (authStore.role === 'DENTIST' ? 'Gọi số & vào khám ngay' : authStore.role === 'ASSISTANT' ? 'Gọi số & đo sinh hiệu' : 'Gọi số tiếp theo') }}
+          </button>
+        </div>
+      </div>
+
+      <p v-if="canCallNext" id="queue-call-hint" class="workflow-hint">
+        <template v-if="authStore.role === 'ASSISTANT' && !callDentistId && !dentistsLoading && !dentistError">
+          Nha sĩ đang hỗ trợ chưa sẵn sàng gọi lượt.
         </template>
-        <button
-          v-if="canCallNext"
-          :disabled="loading || writing || cancelRow !== null || imagingRow !== null || absenceRow !== null || transferRow !== null || needsReview || (needsCallingDentist && (dentistsLoading || !callDentistId))"
-          class="btn-call-next"
-          @click="handleCallNext"
-        >
-          {{ callingNext ? 'Đang gọi…' : (authStore.role === 'DENTIST' ? 'Gọi số & vào khám ngay' : authStore.role === 'ASSISTANT' ? 'Gọi số & đo sinh hiệu' : 'Gọi số tiếp theo') }}
-        </button>
-      </div>
-
-      <div class="status-chips" role="group" aria-label="Lọc nhanh trạng thái lượt khám">
-        <button
-          v-for="item in statusQuickFilters"
-          :key="item.value"
-          type="button"
-          class="status-chip"
-          :class="{ active: status === item.value }"
-          :disabled="loading || writing"
-          @click="selectStatus(item.value)"
-        >
-          {{ item.label }}
-        </button>
-      </div>
-
-      <p v-if="canCallNext" class="workflow-hint">
-        <template v-if="authStore.role === 'ASSISTANT'">Gọi TV và đo sinh hiệu cho lượt đã phân trong nhóm. </template>
-        Bấm <strong>Bắt đầu khám</strong> sau khi bệnh nhân vào phòng.
+        <template v-else>
+          <template v-if="authStore.role === 'ASSISTANT'">Chỉ gọi lượt đã phân cho nhóm. </template>
+          Bấm <strong>Bắt đầu khám</strong> sau khi bệnh nhân vào phòng.
+        </template>
       </p>
     </section>
 
@@ -353,26 +356,11 @@ watch(linkedEntryId, loadLinkedEntry, { immediate: true });
 const authStore = useAuthStore();
 const status = ref(authStore.role === 'ASSISTANT' ? 0 : 1);
 const rows = ref<QueueEntryResponse[]>([]), page = ref(1), total = ref(0), hasNext = ref(false);
-const statusQuickFilters = [
-  { value: 1, label: 'Đang chờ' },
-  { value: 6, label: 'Đang mời' },
-  { value: 2, label: 'Đang khám' },
-  { value: 8, label: 'Tạm dừng' },
-  { value: 5, label: 'Chụp ảnh' },
-  { value: 3, label: 'Khám xong' },
-  { value: 7, label: 'Vắng mặt' },
-  { value: 0, label: 'Tất cả' }
-] as const;
-
-function selectStatus(value: number) {
-  if (loading.value || writing.value) return;
-  status.value = value;
-  void load(1);
-}
 function clearQueueFilters() {
   if (loading.value || writing.value) return;
   showTeamOnly.value = false;
-  selectStatus(0);
+  status.value = 0;
+  void load(1);
 }
 
 function locationLabel(item: { roomName?: string | null; chairNumber?: string | null }): string {
@@ -383,7 +371,7 @@ const loading = ref(false), callingNext = ref(false), error = ref(''), actionMsg
 const callingOnTv = ref(false);
 const canCallNext = computed(() => ['ADMIN', 'DENTIST'].includes(authStore.role) || (authStore.role === 'ASSISTANT' && teamDentistId.value !== null));
 const canTransferQueue = computed(() => ['ADMIN', 'RECEPTIONIST', 'DENTIST'].includes(authStore.role));
-const needsCallingDentist = computed(() => ['ADMIN', 'ASSISTANT'].includes(authStore.role));
+const needsCallingDentist = computed(() => authStore.role === 'ADMIN' || teamDentistId.value !== null);
 const canViewBookingRequests = computed(() => ['ADMIN', 'RECEPTIONIST'].includes(authStore.role));
 const teamDentistId = ref<number | null>(null), showTeamOnly = ref(false);
 const hasQueueFilters = computed(() => status.value !== 0 || showTeamOnly.value);
@@ -452,14 +440,33 @@ async function refreshAssistantWorkspace() {
   await loadAssistantWorkspace();
   if (ticket === life) await Promise.all([load(), loadDentists()]);
 }
+async function refreshQueue() {
+  if (loading.value || dentistsLoading.value || writing.value) return;
+  await Promise.all([load(page.value), loadDentists()]);
+}
+
 async function loadDentists() {
   if (!(needsCallingDentist.value || transferRow.value !== null) || writing.value) return;
   transferConfirmed.value = false;
   transferDentistId.value = 0;
-  const ticket = ++dentistVersion; dentistsLoading.value = true; dentistError.value = ''; dentists.value = [];
-  try { const result = await queueService.getCallingDentists(); if (ticket === dentistVersion) { dentists.value = result; if (!result.some(d => d.dentistId === callDentistId.value)) callDentistId.value = 0; } }
-  catch { if (ticket === dentistVersion) { callDentistId.value = 0; dentistError.value = 'Không thể tải nha sĩ hoạt động. Tải lại trước khi gọi ca.'; } }
-  finally { if (ticket === dentistVersion) dentistsLoading.value = false; }
+  const ticket = ++dentistVersion;
+  dentistsLoading.value = true;
+  dentistError.value = '';
+  dentists.value = [];
+  try {
+    const result = await queueService.getCallingDentists();
+    if (ticket !== dentistVersion) return;
+    dentists.value = result;
+    const preferredId = teamDentistId.value ?? callDentistId.value;
+    callDentistId.value = result.find(dentist => dentist.dentistId === preferredId)?.dentistId ?? 0;
+  } catch {
+    if (ticket === dentistVersion) {
+      callDentistId.value = 0;
+      dentistError.value = 'Không tải được danh sách nha sĩ. Bấm Tải lại để thử lại.';
+    }
+  } finally {
+    if (ticket === dentistVersion) dentistsLoading.value = false;
+  }
 }
 const unfinished = ref<Awaited<ReturnType<typeof queueService.getMyUnfinishedVisits>>>([]);
 const unfinishedError = ref('');
@@ -958,35 +965,64 @@ onUnmounted(() => {
 
 .control-dock {
   display: grid;
-  gap: 0.85rem;
-  padding: 1.05rem 1.15rem;
+  gap: 0.5rem;
+  padding: 0.7rem 0.85rem;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--surface);
-  box-shadow: 0 6px 20px rgb(23 43 66 / 5%);
 }
 
-.toolbar {
+.queue-toolbar,
+.queue-filters,
+.queue-call-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 0.75rem;
+  gap: 0.5rem;
+  min-inline-size: 0;
 }
 
-.field-group {
+.queue-toolbar {
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+}
+
+.queue-field {
   display: grid;
-  gap: 0.35rem;
-  min-width: 185px;
+  gap: 0.2rem;
+  min-inline-size: 0;
 }
 
-.field-group label {
+.queue-field label {
+  color: var(--muted);
   font-size: 0.78rem;
-  font-weight: 750;
-  color: #496175;
+  font-weight: 700;
 }
 
-.field-dentist {
-  flex: 1 1 260px;
+.queue-field select {
+  inline-size: 9.5rem;
+}
+
+.queue-field-dentist select {
+  inline-size: clamp(11rem, 19vw, 17rem);
+}
+
+.queue-team-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-block-size: 44px;
+  font-size: 0.85rem;
+  color: var(--ink);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.queue-team-filter input {
+  margin: 0;
+  inline-size: 1rem;
+  block-size: 1rem;
+  accent-color: var(--teal);
 }
 
 button,
@@ -1044,37 +1080,6 @@ input:focus-visible {
   border-color: var(--teal-dark);
   background: var(--teal-dark);
   color: #ffffff;
-}
-
-.status-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  padding-top: 0.2rem;
-  border-top: 1px solid #edf2f7;
-}
-
-.status-chip {
-  min-height: 36px;
-  padding: 0.35rem 0.85rem;
-  border: 1px solid #d4dfe7;
-  border-radius: 999px;
-  background: #ffffff;
-  color: #3d566b;
-  font-size: 0.82rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.status-chip:hover:not(:disabled) {
-  border-color: #87bdb9;
-  background: #f4fafb;
-}
-
-.status-chip.active {
-  border-color: var(--teal);
-  background: #e3f4f2;
-  color: var(--teal-dark);
 }
 
 .button-secondary {
@@ -1573,23 +1578,6 @@ nav[aria-label="Phân trang hàng đợi"] {
   .page {
     padding: 0 0 1.5rem;
   }
-  .toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-    gap: 0.6rem;
-  }
-  .field-group {
-    min-width: 0;
-  }
-  .toolbar > .field-team,
-  .toolbar > .btn-call-next {
-    grid-column: 1 / -1;
-  }
-  .toolbar > .button-secondary {
-    padding-inline: 0.6rem;
-    font-size: 0.85rem;
-  }
   .queue-entry-header {
     grid-template-columns: 56px minmax(0, 1fr);
     gap: 0.65rem;
@@ -1623,8 +1611,22 @@ nav[aria-label="Phân trang hàng đợi"] {
   .queue-context-date {
     min-block-size: 28px;
   }
-  .status-chips {
-    display: none;
+  .queue-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .queue-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .queue-field select {
+    inline-size: 100%;
+  }
+  .queue-team-filter {
+    grid-column: 1 / -1;
+  }
+  .queue-call-controls > * {
+    flex: 1 1 12rem;
   }
 }
 

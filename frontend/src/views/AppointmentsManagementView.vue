@@ -376,25 +376,36 @@
                     </div>
                   </div>
 
-                  <div class="form-grid">
-                    <div class="form-group">
-                      <span class="dob-field-label">Ngày sinh <span class="req">*</span></span>
-                      <VietnameseDateOfBirthInput
-                        v-model="form.dateOfBirth"
-                        :max="todayDateStr"
-                        :disabled="modalSubmitting"
-                        id-prefix="counter-dob"
-                        required
-                        @change="checkExistingPatient"
-                      />
-                    </div>
-                    <div class="form-group">
-                      <label for="form-gender">Giới tính <span class="req">*</span></label>
-                      <select id="form-gender" v-model="form.gender" :disabled="modalSubmitting" required>
-                        <option value="Male">Nam</option>
-                        <option value="Female">Nữ</option>
-                        <option value="Other">Khác</option>
-                      </select>
+                  <div class="counter-birth-section">
+                    <div class="form-grid counter-birth-grid">
+                      <div class="form-group">
+                        <label for="counter-dob">Ngày sinh <span class="req" aria-hidden="true">*</span></label>
+                        <BookingDatePicker
+                          v-model="form.dateOfBirth"
+                          input-id="counter-dob"
+                          compact-label="Ngày sinh"
+                          compact
+                          editable-month-year
+                          birth-date
+                          highlight-open
+                          :min="minCounterBirthDate"
+                          :max="bookingToday"
+                          :today="bookingToday"
+                          :calendar-target="birthCalendarPane"
+                          :disabled="modalSubmitting"
+                          required
+                          @change="checkExistingPatient"
+                        />
+                      </div>
+                      <div ref="birthCalendarPane" class="booking-calendar-pane counter-birth-calendar"></div>
+                      <div class="form-group counter-birth-gender">
+                        <label for="form-gender">Giới tính <span class="req">*</span></label>
+                        <select id="form-gender" v-model="form.gender" :disabled="modalSubmitting" required>
+                          <option value="Male">Nam</option>
+                          <option value="Female">Nữ</option>
+                          <option value="Other">Khác</option>
+                        </select>
+                      </div>
                     </div>
                   </div>
 
@@ -897,7 +908,6 @@ import {
 import { useBookingSchedule } from '@/composables/useBookingSchedule';
 import { isUnderFourteen } from '@/utils/patientAge';
 import { capitalizeVietnameseName } from '@/utils/vietnameseName';
-import VietnameseDateOfBirthInput from '@/components/VietnameseDateOfBirthInput.vue';
 import BookingDatePicker from '@/components/BookingDatePicker.vue';
 import { BOOKING_DATE_LIMIT_NOTICE, latestBookingDate } from '@/utils/bookingWindow';
 import BookingTimeInput from '@/components/BookingTimeInput.vue';
@@ -939,6 +949,7 @@ const todayDateStr = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit'
 }).format(new Date());
 const bookingToday = ref(todayDateStr);
+const minCounterBirthDate = computed(() => `${Number(bookingToday.value.slice(0, 4)) - 120}-01-01`);
 const maxBookingDate = computed(() => latestBookingDate(bookingToday.value));
 function vietnamDateTime(): { date: string; time: string } {
   const date = new Intl.DateTimeFormat('en-CA', {
@@ -1122,6 +1133,7 @@ interface QuickQrReviewState {
 
 const isBookingModalOpen = ref(false);
 const bookingCalendarPane = ref<HTMLElement | null>(null);
+const birthCalendarPane = ref<HTMLElement | null>(null);
 const isCameraOpen = ref(false);
 const cameraScanMode = ref<'booking' | 'quickCheckIn'>('booking');
 const modalSubmitting = ref(false);
@@ -2365,14 +2377,6 @@ onBeforeUnmount(() => {
   color: #102e56;
 }
 
-.dob-field-label {
-  display: block;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #334155;
-  margin-bottom: 0.35rem;
-}
-
 .request-code {
   font-size: 0.78rem;
   font-weight: 600;
@@ -2965,6 +2969,23 @@ onBeforeUnmount(() => {
   gap: 1.15rem;
 }
 
+.counter-birth-section { container: counter-birth / inline-size; }
+.counter-birth-grid { align-items: start; }
+.counter-birth-grid > * { min-width: 0; }
+.counter-birth-calendar { grid-column: 1 / -1; }
+
+@container counter-birth (min-width: 34rem) {
+  .counter-birth-grid:has(.bdp-calendar-panel) {
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 20rem);
+    grid-template-rows: auto 1fr;
+  }
+
+  .counter-birth-calendar { grid-area: 1 / 2 / 3; }
+  .counter-birth-grid:has(.bdp-calendar-panel) .counter-birth-gender {
+    grid-column: 1;
+  }
+}
+
 .booking-date-field { container: booking-date / inline-size; }
 
 .booking-date-layout {
@@ -3066,6 +3087,7 @@ onBeforeUnmount(() => {
 
 /* Form Sections trong Modal */
 .form-section {
+  min-inline-size: 0;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
   padding: 1rem 1.2rem;
@@ -3084,7 +3106,7 @@ onBeforeUnmount(() => {
 
 .form-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
 }
 
@@ -3504,11 +3526,15 @@ onBeforeUnmount(() => {
   .header-banner {
     padding: 1.25rem;
   }
+  .header-actions {
+    flex-basis: 100%;
+    min-inline-size: 0;
+  }
   .section-card {
     padding: 1rem;
   }
   .form-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .requests-grid {
     grid-template-columns: 1fr;
