@@ -38,10 +38,13 @@ public sealed class BookingRequestRepository(DentalDbContext db, VietnamClock cl
             return Result<bool>.Failure(new Error("APP_REQUEST_SCHEDULE", "Giờ làm việc vừa thay đổi. Hãy kiểm tra lại giờ hẹn trước khi gửi."));
         if (!s.Schedule.AllowsAppointmentStart(i.SlotTime))
             return Result<bool>.Failure(Error.AppointmentInvalidTime);
-        if (i.AppointmentDate < clock.Today)
+        var today = clock.Today;
+        if (i.AppointmentDate < today)
             return Result<bool>.Failure(Error.AppointmentDateInPast);
+        if (i.AppointmentDate > AppointmentBookingWindow.LatestDate(today))
+            return Result<bool>.Failure(Error.AppointmentDateTooFar);
         var nowVietnamTime = TimeOnly.FromDateTime(clock.Now);
-        if (i.AppointmentDate == clock.Today && i.SlotTime <= nowVietnamTime)
+        if (i.AppointmentDate == today && i.SlotTime <= nowVietnamTime)
         {
             var closedMessage = !s.Schedule.Slots().Any(t => t > nowVietnamTime)
                 ? "Nha khoa đã hết giờ làm việc hôm nay, hãy đặt lịch cho ngày mai để hàm răng chắc khỏe."

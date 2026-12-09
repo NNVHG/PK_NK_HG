@@ -136,6 +136,8 @@ public sealed class AppointmentService
         var today = _vietnamClock.Today;
         if (request.AppointmentDate < today)
             return Result<AppointmentResponse>.Failure(Error.AppointmentDateInPast);
+        if (request.AppointmentDate > AppointmentBookingWindow.LatestDate(today))
+            return Result<AppointmentResponse>.Failure(Error.AppointmentDateTooFar);
 
         var isToday = request.AppointmentDate == today;
         var nowVietnamTime = TimeOnly.FromDateTime(_vietnamClock.Now);
@@ -634,6 +636,8 @@ public sealed class AppointmentService
         var today = _vietnamClock.Today;
         if (request.AppointmentDate < today)
             return Result<AppointmentResponse>.Failure(Error.AppointmentDateInPast);
+        if (request.AppointmentDate > AppointmentBookingWindow.LatestDate(today))
+            return Result<AppointmentResponse>.Failure(Error.AppointmentDateTooFar);
 
         if (request.AppointmentDate == today)
         {

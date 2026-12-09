@@ -555,7 +555,9 @@
                           v-model="form.appointmentDate"
                           input-id="modal-day"
                           compact-label="Ngày khám"
-                          :min="todayDateStr"
+                          :min="bookingToday"
+                          :max="maxBookingDate"
+                          :today="bookingToday"
                           :calendar-target="bookingCalendarPane"
                           compact editable-month-year show-quick-days
                           :disabled="modalSubmitting"
@@ -563,6 +565,7 @@
                         />
                         <div ref="bookingCalendarPane" class="booking-calendar-pane"></div>
                       </div>
+                      <small>{{ BOOKING_DATE_LIMIT_NOTICE }}</small>
                     </div>
                     <div class="form-group grid-full">
                       <label for="modal-slot">Buổi khám <span class="req">*</span></label>
@@ -896,6 +899,7 @@ import { isUnderFourteen } from '@/utils/patientAge';
 import { capitalizeVietnameseName } from '@/utils/vietnameseName';
 import VietnameseDateOfBirthInput from '@/components/VietnameseDateOfBirthInput.vue';
 import BookingDatePicker from '@/components/BookingDatePicker.vue';
+import { BOOKING_DATE_LIMIT_NOTICE, latestBookingDate } from '@/utils/bookingWindow';
 import BookingTimeInput from '@/components/BookingTimeInput.vue';
 import AppointmentRescheduling from '@/components/AppointmentRescheduling.vue';
 import CameraCccdScanner from '@/components/CameraCccdScanner.vue';
@@ -934,6 +938,8 @@ const todayDateStr = new Intl.DateTimeFormat('en-CA', {
   month: '2-digit',
   day: '2-digit'
 }).format(new Date());
+const bookingToday = ref(todayDateStr);
+const maxBookingDate = computed(() => latestBookingDate(bookingToday.value));
 function vietnamDateTime(): { date: string; time: string } {
   const date = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit'
@@ -1220,6 +1226,7 @@ function clearConfirmedGuardian() {
 const { slots, revision: scheduleRevision, loading: scheduleLoading, load: loadSchedule } = useBookingSchedule(false);
 
 function resetForm() {
+  bookingToday.value = vietnamDateTime().date;
   form.value = {
     fullName: '',
     phone: '',
@@ -1233,7 +1240,7 @@ function resetForm() {
     guardianName: '',
     guardianRelation: 'Bố/Mẹ',
     guardianVerifiedAtCounter: false,
-    appointmentDate: todayDateStr,
+    appointmentDate: bookingToday.value,
     slot: '',
     notes: ''
   };
@@ -1760,14 +1767,23 @@ const isFormValid = computed(() => {
   if (!isChild.value && f.documentType === 'passport' &&
       (!/^[A-Za-z0-9]{6,12}$/.test(f.cccd.trim()) || !/^[A-Za-z]{2,3}$/.test(f.nationalityCode.trim()))) return false;
   if (patientCandidates.value.length && !matchedPatient.value) return false;
-  if (!f.appointmentDate || !f.slot) return false;
+  if (f.appointmentDate < bookingToday.value || f.appointmentDate > maxBookingDate.value || !f.slot) return false;
   return true;
 });
 
 // XÁC NHẬN ĐẶT LỊCH: Tạo hồ sơ nếu chưa có -> Tạo lịch hẹn (coi như đã duyệt)
 async function submitBookingModal() {
-  if (!isFormValid.value ||
-      modalSubmitting.value) {
+  if (modalSubmitting.value) return;
+  bookingToday.value = vietnamDateTime().date;
+  if (form.value.appointmentDate > maxBookingDate.value) {
+    modalError.value = BOOKING_DATE_LIMIT_NOTICE;
+    return;
+  }
+  if (form.value.appointmentDate && form.value.appointmentDate < bookingToday.value) {
+    modalError.value = 'Không thể đặt lịch hẹn trong quá khứ.';
+    return;
+  }
+  if (!isFormValid.value) {
     if (isChild.value && !form.value.guardianVerifiedAtCounter)
       modalError.value = 'Vui lòng xác nhận đã đối chiếu người giám hộ trực tiếp tại quầy.';
     else if (!isChild.value && !isFormValid.value)

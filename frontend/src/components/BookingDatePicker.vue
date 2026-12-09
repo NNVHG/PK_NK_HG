@@ -28,9 +28,11 @@
         ref="triggerEl"
         type="button"
         class="bdp-display-trigger"
+        :class="{ 'bdp-display-trigger--highlighted': highlightOpen && calendarOpen }"
         :disabled="disabled"
         :aria-expanded="calendarOpen"
         :aria-controls="compact ? inputId + '-calendar' : undefined"
+        :aria-describedby="showTargetHint ? inputId + '-calendar-hint' : undefined"
         :aria-label="compact ? compactLabel + ', ' + displayText : 'Mở hoặc đóng lịch chọn ngày khám'"
         @click="toggleCalendar"
       >
@@ -46,6 +48,9 @@
           <strong class="bdp-display-date">{{ displayText }}</strong>
           <span v-if="relativeLabel && !compact" class="bdp-relative-pill" :class="relativeToneClass">
             {{ relativeLabel }}
+          </span>
+          <span v-if="showTargetHint" :id="inputId + '-calendar-hint'" class="bdp-target-hint">
+            {{ calendarTargetHint }} <span aria-hidden="true">→</span>
           </span>
         </span>
         <span v-if="compact" class="bdp-caret" :class="{ open: calendarOpen }" aria-hidden="true">▾</span>
@@ -110,7 +115,12 @@
     <!-- Lưới lịch tháng Tiếng Việt -->
     <Teleport v-if="calendarOpen" :to="calendarTarget || 'body'" :disabled="!calendarTarget">
       <div :id="compact ? inputId + '-calendar' : undefined" ref="calendarEl" class="bdp-calendar-panel"
-        :class="{ 'bdp-calendar-panel--compact': compact, 'bdp-calendar-panel--inline': showQuickDays }"
+        :class="{
+          'bdp-calendar-panel--compact': compact,
+          'bdp-calendar-panel--inline': showQuickDays || birthDate,
+          'bdp-calendar-panel--birth-date': birthDate,
+          'bdp-calendar-panel--highlighted': highlightOpen
+        }"
         role="dialog" :aria-label="compact ? 'Lịch chọn ' + compactLabel.toLocaleLowerCase('vi-VN') : 'Bảng lịch chọn ngày khám'"
         @keydown.esc="onCalendarEscape">
         <div class="bdp-month-bar">
@@ -187,7 +197,7 @@
             <span v-if="cell.isToday && !cell.isSelected" class="bdp-today-dot" aria-hidden="true"></span>
           </button>
         </div>
-        <div v-if="compact" class="bdp-calendar-actions">
+        <div v-if="compact && !birthDate" class="bdp-calendar-actions">
           <button v-if="!required" type="button" class="app-btn app-btn--secondary" :disabled="!modelValue" @click="clearDate">Bỏ lọc</button>
           <button type="button" class="app-btn app-btn--secondary" :disabled="!isWithinBounds(calendarShortcutDate)"
             @click="selectFromCalendar(calendarShortcutDate)">{{ showQuickDays ? minJumpLabel : 'Hôm nay' }}</button>
@@ -212,7 +222,10 @@ const props = withDefaults(defineProps<{
   compactLabel?: string;
   editableMonthYear?: boolean;
   showQuickDays?: boolean;
+  birthDate?: boolean;
   calendarTarget?: HTMLElement | null;
+  calendarTargetHint?: string;
+  highlightOpen?: boolean;
 }>(), {
   min: '',
   max: '',
@@ -223,7 +236,9 @@ const props = withDefaults(defineProps<{
   compact: false,
   compactLabel: 'Ngày lập hóa đơn',
   editableMonthYear: false,
-  showQuickDays: false
+  showQuickDays: false,
+  birthDate: false,
+  highlightOpen: false
 });
 
 const emit = defineEmits<{
@@ -311,6 +326,7 @@ const rootEl = ref<HTMLElement | null>(null);
 const triggerEl = ref<HTMLButtonElement | null>(null);
 const calendarEl = ref<HTMLElement | null>(null);
 const calendarOpen = ref(false);
+const showTargetHint = computed(() => calendarOpen.value && props.calendarTarget && props.calendarTargetHint);
 const initialRefDate = computed(() => {
   if (isValidIsoDate(props.modelValue)) return props.modelValue;
   return props.compact && isWithinBounds(effectiveToday.value) ? effectiveToday.value : effectiveMin.value;
@@ -351,7 +367,7 @@ watch(
 const displayText = computed(() =>
   isValidIsoDate(props.modelValue)
     ? (props.compact ? props.modelValue.split('-').reverse().join('/') : formatFullVietnamese(props.modelValue))
-    : (props.compact ? 'Tất cả ngày' : 'Chọn ngày khám')
+    : (props.birthDate ? 'Chọn ngày sinh' : props.compact ? 'Tất cả ngày' : 'Chọn ngày khám')
 );
 
 const relativeDelta = computed(() =>
@@ -528,7 +544,7 @@ async function toggleCalendar() {
   calendarOpen.value = true;
   if (props.compact) {
     await nextTick();
-    if (!props.showQuickDays) fitCompactCalendar();
+    if (!props.showQuickDays && !props.birthDate) fitCompactCalendar();
     const days = calendarEl.value;
     const day = days?.querySelector<HTMLButtonElement>('.is-selected, .is-today:not(:disabled)')
       ?? days?.querySelector<HTMLButtonElement>('.bdp-day-cell:not(.is-out):not(:disabled)');
@@ -571,14 +587,14 @@ function handleDocumentClick(event: MouseEvent) {
 onMounted(() => {
   if (typeof document !== 'undefined') {
     document.addEventListener('click', handleDocumentClick);
-    if (props.compact && !props.showQuickDays) window.addEventListener('resize', fitCompactCalendar);
+    if (props.compact && !props.showQuickDays && !props.birthDate) window.addEventListener('resize', fitCompactCalendar);
   }
 });
 
 onUnmounted(() => {
   if (typeof document !== 'undefined') {
     document.removeEventListener('click', handleDocumentClick);
-    if (props.compact && !props.showQuickDays) window.removeEventListener('resize', fitCompactCalendar);
+    if (props.compact && !props.showQuickDays && !props.birthDate) window.removeEventListener('resize', fitCompactCalendar);
   }
 });
 </script>
@@ -647,6 +663,11 @@ onUnmounted(() => {
   cursor: not-allowed;
 }
 
+.bdp-display-trigger--highlighted {
+  background: #edf5fc;
+  box-shadow: inset 0 0 0 1px #1857b6;
+}
+
 .bdp-cal-icon {
   display: inline-flex;
   align-items: center;
@@ -671,6 +692,12 @@ onUnmounted(() => {
   font-size: 0.98rem;
   font-weight: 700;
   color: #102e56;
+}
+
+.bdp-target-hint {
+  color: #1857b6;
+  font-size: .78rem;
+  font-weight: 650;
 }
 
 .bdp-relative-pill {
@@ -852,6 +879,21 @@ onUnmounted(() => {
   background: #ffffff;
   padding: 0.9rem;
   box-shadow: 0 12px 28px rgba(16, 46, 86, 0.14);
+}
+
+.bdp-calendar-panel--highlighted {
+  border-color: #1857b6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bdp-calendar-panel--highlighted {
+    animation: show-booking-calendar .45s cubic-bezier(.2, 0, 0, 1);
+  }
+}
+
+@keyframes show-booking-calendar {
+  from { background-color: #dbeafe; }
+  to { background-color: #fff; }
 }
 
 .bdp-month-bar {
@@ -1071,6 +1113,10 @@ onUnmounted(() => {
 .bdp-calendar-panel--compact.bdp-calendar-panel--inline {
   position: static;
   width: min(100%, 23rem);
+}
+.bdp-calendar-panel--compact.bdp-calendar-panel--birth-date {
+  box-sizing: border-box;
+  width: 100%;
 }
 .bdp-calendar-panel--compact .bdp-month-nav { width: 100%; justify-content: space-between; }
 .bdp-calendar-panel--compact .bdp-month-title { min-width: 0; }

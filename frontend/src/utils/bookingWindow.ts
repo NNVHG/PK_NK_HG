@@ -1,5 +1,6 @@
 export const AFTER_HOURS_BOOKING_NOTICE =
   'Nha khoa đã hết giờ làm việc hôm nay, hãy đặt lịch cho ngày mai để hàm răng chắc khỏe.';
+export const BOOKING_DATE_LIMIT_NOTICE = 'Chỉ có thể đặt hoặc đổi lịch trước tối đa 1 tháng.';
 
 export interface VietnamNow {
   date: string;
@@ -9,6 +10,7 @@ export interface VietnamNow {
 export interface BookingDateWindow {
   today: string;
   minDate: string;
+  maxDate: string;
   defaultDate: string;
   isAfterHours: boolean;
 }
@@ -48,6 +50,17 @@ function hasRemainingSlotsToday(slots: readonly string[], nowTime: string): bool
   return slots.some(slot => slot > nowTime);
 }
 
+/** Returns the same day next month, or the last day if that month is shorter. */
+export function latestBookingDate(today: string): string {
+  if (!ISO_DATE_RE.test(today)) return '';
+  const nextMonth = new Date(`${today}T00:00:00Z`);
+  if (Number.isNaN(nextMonth.getTime())) return '';
+  const day = nextMonth.getUTCDate();
+  nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 2, 0);
+  nextMonth.setUTCDate(Math.min(day, nextMonth.getUTCDate()));
+  return nextMonth.toISOString().slice(0, 10);
+}
+
 /**
  * Returns true when referenceToday equals current Vietnam date and every bookable slot has started/passed.
  * Checking referenceToday === now.date preserves unit tests that supply future mock dates (e.g. 2099-01-01).
@@ -72,11 +85,13 @@ export function resolveBookingDateWindow(
   now: VietnamNow = getVietnamNow()
 ): BookingDateWindow {
   const closed = isBookingDayClosed(referenceToday, slots, now);
+  const maxDate = latestBookingDate(referenceToday);
   if (closed) {
     const tomorrow = addIsoDays(referenceToday, 1);
     return {
       today: referenceToday,
       minDate: tomorrow,
+      maxDate,
       defaultDate: tomorrow,
       isAfterHours: true
     };
@@ -84,6 +99,7 @@ export function resolveBookingDateWindow(
   return {
     today: referenceToday,
     minDate: referenceToday,
+    maxDate,
     defaultDate: referenceToday,
     isAfterHours: false
   };

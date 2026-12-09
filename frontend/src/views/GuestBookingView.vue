@@ -43,13 +43,21 @@
                   <label class="field"><span>{{ isChild ? 'Số điện thoại người giám hộ' : 'Số điện thoại liên hệ' }} <span class="required" aria-hidden="true">*</span></span><input v-model="form.phone" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel" required /><span class="field-hint">{{ isChild ? 'Dùng để đối chiếu và liên kết tài khoản người giám hộ tại quầy.' : 'Phòng khám dùng số này để liên hệ khi cần.' }}</span></label>
                   <label class="field"><span>Giới tính <span class="required" aria-hidden="true">*</span></span><select v-model="form.gender" required><option value="">Chọn giới tính</option><option value="Male">Nam</option><option value="Female">Nữ</option><option value="Other">Khác</option></select></label>
                   <div class="field field-wide">
-                    <span>Ngày sinh <span class="required" aria-hidden="true">*</span></span>
-                    <VietnameseDateOfBirthInput
+                    <label for="guest-dob">Ngày sinh <span class="required" aria-hidden="true">*</span></label>
+                    <BookingDatePicker
                       v-model="form.dateOfBirth"
+                      input-id="guest-dob"
+                      compact-label="Ngày sinh"
+                      compact
+                      editable-month-year
+                      birth-date
+                      :min="minBirthDate"
                       :max="catalog.today"
-                      :readonly="patientId > 0"
-                      :disabled="busy || !!retryBody"
-                      id-prefix="guest-dob"
+                      :today="catalog.today"
+                      :calendar-target="calendarTarget"
+                      calendar-target-hint="Lịch ở bên phải"
+                      highlight-open
+                      :disabled="busy || !!retryBody || patientId > 0"
                       required
                     />
                   </div>
@@ -72,7 +80,24 @@
                 <div class="field-grid">
                   <div class="field field-wide">
                     <label for="guest-appointment-date" class="field-label">Ngày khám <span class="required" aria-hidden="true">*</span></label>
-                    <BookingDatePicker v-model="form.appointmentDate" input-id="guest-appointment-date" compact-label="Ngày khám" compact editable-month-year show-quick-days :min="minBookingDate" :today="catalog.today" :disabled="busy || !!retryBody" required @input="onDateInput" />
+                    <BookingDatePicker
+                      v-model="form.appointmentDate"
+                      input-id="guest-appointment-date"
+                      compact-label="Ngày khám"
+                      compact
+                      editable-month-year
+                      show-quick-days
+                      :min="minBookingDate"
+                      :max="bookingWindow.maxDate"
+                      :today="catalog.today"
+                      :calendar-target="calendarTarget"
+                      calendar-target-hint="Lịch ở bên phải"
+                      highlight-open
+                      :disabled="busy || !!retryBody"
+                      required
+                      @input="onDateInput"
+                    />
+                    <small>{{ BOOKING_DATE_LIMIT_NOTICE }}</small>
                     <p v-if="isAfterHoursToday" class="after-hours-notice" role="status">
                       🌙 {{ AFTER_HOURS_BOOKING_NOTICE }}
                     </p>
@@ -157,6 +182,7 @@
             <span class="info-icon" aria-hidden="true">i</span>
             <div><h2>Trước khi đến khám</h2><p>Lịch hẹn hợp lệ được đưa trực tiếp vào <strong>Lịch Hẹn Chờ Đến</strong> của phòng khám. Phòng khám sẽ sắp xếp nha sĩ phù hợp.</p><p v-if="isChild || lastSubmittedIsChild">Trẻ dưới 14 tuổi không cần CCCD riêng; người giám hộ vui lòng đi cùng và mang CCCD hoặc hộ chiếu để đối chiếu tại quầy.</p><p v-else>Khi đến, vui lòng mang CCCD hoặc hộ chiếu để đối chiếu thông tin (hoặc tạo hồ sơ/tài khoản nếu khám lần đầu) và nhận số thứ tự.</p></div>
           </div>
+          <div v-if="catalog && !receipt && useAsideCalendar" ref="bookingCalendarPane" class="booking-calendar-pane"></div>
         </aside>
       </div>
     </section>
@@ -170,8 +196,7 @@ import {patientsService,type PatientSummary} from '@/services/patients';
 import {bookingRequestsService,type BookingCatalog,type BookingIntent,type BookingSubmission,type BookingReceipt} from '@/services/bookingRequests';
 import {isUnderFourteen} from '@/utils/patientAge';
 import {capitalizeVietnameseName} from '@/utils/vietnameseName';
-import {AFTER_HOURS_BOOKING_NOTICE,getVietnamNow,resolveBookingDateWindow} from '@/utils/bookingWindow';
-import VietnameseDateOfBirthInput from '@/components/VietnameseDateOfBirthInput.vue';
+import {AFTER_HOURS_BOOKING_NOTICE,BOOKING_DATE_LIMIT_NOTICE,getVietnamNow,resolveBookingDateWindow} from '@/utils/bookingWindow';
 import BookingDatePicker from '@/components/BookingDatePicker.vue';
 
 const preselectedService = typeof window !== 'undefined'
@@ -182,6 +207,25 @@ const auth=useAuthStore(),catalog=ref<BookingCatalog|null>(null),patient=ref<Pat
 const form=reactive({fullName:'',phone:'',dateOfBirth:'',gender:'',email:'',appointmentDate:'',slot:'',notes:''});
 const guardianForm=reactive({fullName:'',relationship:'Bố/Mẹ'});
 const isChild=computed(()=>!!form.dateOfBirth&&isUnderFourteen(form.dateOfBirth,catalog.value?.today));
+const bookingCalendarPane = ref<HTMLElement | null>(null);
+const useAsideCalendar = ref(false);
+const calendarTarget = computed(() => useAsideCalendar.value ? bookingCalendarPane.value : null);
+let asideCalendarMedia: MediaQueryList | undefined;
+
+function syncAsideCalendar() {
+  useAsideCalendar.value = asideCalendarMedia?.matches ?? false;
+}
+
+const minBirthDate = computed(() => {
+  const today = catalog.value?.today;
+  if (!today || !validDay(today)) return '';
+  const minBirth = new Date(today + 'T00:00:00Z');
+  const month = minBirth.getUTCMonth();
+  minBirth.setUTCFullYear(minBirth.getUTCFullYear() - 120);
+  if (minBirth.getUTCMonth() !== month) minBirth.setUTCDate(0);
+  return minBirth.toISOString().slice(0, 10);
+});
+
 const nowTick=ref(0);
 const currentVietnamNow=computed(()=>{void nowTick.value;return getVietnamNow();});
 const bookingWindow=computed(()=>resolveBookingDateWindow(catalog.value?.today??'',catalog.value?.slots??[],currentVietnamNow.value));
@@ -261,10 +305,11 @@ async function load(){
 }
 function validDay(value:string){const d=new Date(value+'T00:00:00Z');return /^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value;}
 function intent():BookingIntent|null{
- const s=catalog.value;if(!s)return null;const minDate=minBookingDate.value||s.today;const minBirth=new Date(s.today+'T00:00:00Z'),month=minBirth.getUTCMonth();minBirth.setUTCFullYear(minBirth.getUTCFullYear()-120);if(minBirth.getUTCMonth()!==month)minBirth.setUTCDate(0);
+ const s=catalog.value;if(!s)return null;const minDate=minBookingDate.value||s.today;
+ if (form.appointmentDate > bookingWindow.value.maxDate) return null;
  const cleanFullName=patientId.value>0?form.fullName.trim():capitalizeVietnameseName(form.fullName,true);
  const cleanGuardianName=capitalizeVietnameseName(guardianForm.fullName,true);
- if(!cleanFullName||cleanFullName.length>100||cleanFullName.includes('\0')||!/^0\d{9}$/.test(form.phone)||!validDay(form.dateOfBirth)||form.dateOfBirth<minBirth.toISOString().slice(0,10)||form.dateOfBirth>s.today||!['Male','Female','Other'].includes(form.gender)||!validDay(form.appointmentDate)||form.appointmentDate<minDate||!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(form.slot)||form.notes.length>500||form.notes.includes('\0')||form.email.length>100||form.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)||patientId.value>0&&(!patient.value||patient.value.patientId!==patientId.value||patient.value.fullName!==cleanFullName||patient.value.dateOfBirth!==form.dateOfBirth))return null;
+ if(!cleanFullName||cleanFullName.length>100||cleanFullName.includes('\0')||!/^0\d{9}$/.test(form.phone)||!validDay(form.dateOfBirth)||form.dateOfBirth<minBirthDate.value||form.dateOfBirth>s.today||!['Male','Female','Other'].includes(form.gender)||!validDay(form.appointmentDate)||form.appointmentDate<minDate||!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(form.slot)||form.notes.length>500||form.notes.includes('\0')||form.email.length>100||form.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)||patientId.value>0&&(!patient.value||patient.value.patientId!==patientId.value||patient.value.fullName!==cleanFullName||patient.value.dateOfBirth!==form.dateOfBirth))return null;
  if(isChild.value&&(!cleanGuardianName||cleanGuardianName.length>100))return null;
  let combinedNotes=form.notes.trim()||'';
  if(isChild.value){
@@ -276,6 +321,10 @@ function intent():BookingIntent|null{
 }
 async function submit(){
  if(disposed||busy.value||receipt.value)return;
+ if (!retryBody.value && catalog.value && form.appointmentDate > bookingWindow.value.maxDate) {
+   error.value = BOOKING_DATE_LIMIT_NOTICE;
+   return;
+ }
  if(!retryBody.value){const payload=intent();if(!confirmed.value||!payload){error.value='Kiểm tra lại thông tin cá nhân, người giám hộ, ngày và khung giờ; rút gọn ghi chú nếu cần.';return;}snapshot=payload;retryBody.value={intent:payload,clientRequestId:crypto.randomUUID(),confirmed:true};}
  const body=retryBody.value,ticket=generation,owner=identity();busy.value=true;error.value='';
  try {
@@ -313,7 +362,7 @@ async function submit(){
       } catch {
         if (alive(ticket, owner)) error.value = 'Chưa tải được giờ làm việc mới. Vui lòng thử gửi lại sau.';
       }
-    } else if (['APP_002', 'APP_003', 'APP_004'].includes(code) && typeof response.data.message === 'string') {
+    } else if (['APP_002', 'APP_003', 'APP_004', 'APP_DATE_LIMIT'].includes(code) && typeof response.data.message === 'string') {
       error.value = response.data.message;
     } else {
       catalog.value = null;
@@ -326,12 +375,18 @@ async function submit(){
 }
 watch(identity,()=>{generation++;busy.value=false;clear();if(!disposed)void load();});
 onMounted(()=>{
-  if(typeof window!=='undefined'){nowTimer=setInterval(()=>{nowTick.value++;},30_000);}
+  if(typeof window!=='undefined'){
+    nowTimer=setInterval(()=>{nowTick.value++;},30_000);
+    asideCalendarMedia = window.matchMedia?.('(min-width: 761px)');
+    syncAsideCalendar();
+    asideCalendarMedia?.addEventListener('change', syncAsideCalendar);
+  }
   void load();
 });
 onUnmounted(()=>{
   disposed=true;
   generation++;
+  asideCalendarMedia?.removeEventListener('change', syncAsideCalendar);
   if(nowTimer){clearInterval(nowTimer);nowTimer=null;}
   clear();
 });
@@ -370,6 +425,26 @@ onUnmounted(()=>{
 .form-footer{border-top:1px solid #e9eff5;margin-top:26px;padding-top:22px}.consent{display:flex;align-items:flex-start;gap:10px;font-size:.9rem;line-height:1.5;color:#29465d}.consent input{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:#1857b6}.primary-button,.secondary-button{min-height:48px;border:0;border-radius:9px;padding:11px 20px;font:inherit;font-weight:750;cursor:pointer}.primary-button{margin-top:18px;background:var(--hg-primary,#1857b6);color:#fff}.secondary-button{background:#eaf3fb;color:#1857b6}.primary-button:hover:not(:disabled){background:#144c9e}.primary-button:disabled,.secondary-button:disabled{opacity:.55;cursor:not-allowed}.alert-message{color:#9b1c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:9px;padding:12px 14px;line-height:1.5}.status-message:empty{display:none}.status-visible{color:#145c38;background:#e9f8ef;border:1px solid #b8e7c9;border-radius:9px;padding:12px 14px;line-height:1.5}.receipt-card{padding-top:4px}.receipt-label{font-size:.85rem;color:#536a7e;margin-bottom:4px}.receipt-code{font-weight:700;overflow-wrap:anywhere;color:#102e56}
 .booking-aside{display:grid;gap:18px}.summary-card{padding:22px}.summary-card>p{color:#536a7e;font-size:.88rem;line-height:1.5;margin:8px 0 18px}.summary-card dl{margin:0}.summary-card dl div{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #edf2f7}.summary-card dt{color:#536a7e}.summary-card dd{margin:0;text-align:right;font-weight:700;color:#102e56}.info-card{display:flex;gap:12px;background:#eaf5fc;border:1px solid #cfe6f5;border-radius:14px;padding:20px;color:#31546f}.info-icon{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;background:#1857b6;color:white;font-weight:750}.info-card h2{margin-bottom:9px}.info-card p{font-size:.88rem;line-height:1.55;margin:0 0 10px}.info-card p:last-child{margin:0}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #e5b95e;outline-offset:3px}
+@media (min-width: 761px) {
+  .booking-aside {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    min-width: 0;
+  }
+
+  .booking-calendar-pane {
+    position: sticky;
+    inset-block-start: 1rem;
+    max-block-size: calc(100dvh - 2rem);
+    overflow-y: auto;
+  }
+
+  .booking-calendar-pane :deep(.bdp-calendar-panel--inline) {
+    box-sizing: border-box;
+    width: 100%;
+  }
+}
 @media(max-width:760px){.booking-layout{grid-template-columns:minmax(0,1fr)}.booking-aside{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:540px){.header-inner{min-height:68px;padding:12px 16px;gap:10px}.header-actions{gap:10px}.header-link{display:none}.booking-content{padding:24px 16px 56px}.back-link{margin-bottom:18px}.intro{margin-bottom:20px}.card-heading{padding:19px 18px}.card-body{padding:20px 18px 24px}.field-grid{grid-template-columns:minmax(0,1fr);gap:16px}.field-wide{grid-column:auto}.booking-aside{grid-template-columns:minmax(0,1fr)}.primary-button{width:100%}}
 </style>

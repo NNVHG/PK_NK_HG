@@ -69,7 +69,24 @@
             <label for="appointment-date" class="form-label">
               <span>Ngày khám <b class="req">*</b></span>
             </label>
-            <BookingDatePicker id="appointment-date-picker" v-model="appointmentDate" input-id="appointment-date" compact-label="Ngày khám" compact editable-month-year show-quick-days :min="minBookingDate" :today="today" :disabled="submitting" required />
+            <BookingDatePicker
+              id="appointment-date-picker"
+              v-model="appointmentDate"
+              input-id="appointment-date"
+              compact-label="Ngày khám"
+              compact
+              editable-month-year
+              show-quick-days
+              highlight-open
+              :calendar-target="useAsideCalendar ? bookingCalendarPane : null"
+              calendar-target-hint="Lịch ở bên phải"
+              :min="minBookingDate"
+              :max="bookingWindow.maxDate"
+              :today="today"
+              :disabled="submitting"
+              required
+            />
+            <small>{{ BOOKING_DATE_LIMIT_NOTICE }}</small>
             <p v-if="isAfterHoursToday" class="after-hours-notice" role="status">
               🌙 {{ AFTER_HOURS_BOOKING_NOTICE }}
             </p>
@@ -150,6 +167,7 @@
           <li>Bạn có thể tự đổi hoặc hủy lịch trực tuyến tối thiểu trước <strong>2 giờ</strong>.</li>
         </ul>
       </div>
+      <div v-if="useAsideCalendar" ref="bookingCalendarPane" class="booking-calendar-pane"></div>
     </aside>
   </div>
 </template>
@@ -163,7 +181,7 @@ import { patientsService, type PatientSummary } from '@/services/patients';
 import { patientGuardiansService, type WardSummary } from '@/services/patientGuardians';
 import { isUnderFourteen } from '@/utils/patientAge';
 import { useBookingSchedule } from '@/composables/useBookingSchedule';
-import { AFTER_HOURS_BOOKING_NOTICE, getVietnamNow, resolveBookingDateWindow } from '@/utils/bookingWindow';
+import { AFTER_HOURS_BOOKING_NOTICE, BOOKING_DATE_LIMIT_NOTICE, getVietnamNow, resolveBookingDateWindow } from '@/utils/bookingWindow';
 import BookingTimeInput from '@/components/BookingTimeInput.vue';
 import BookingDatePicker from '@/components/BookingDatePicker.vue';
 import { formatViDateFromIso } from '@/utils/formatters';
@@ -185,8 +203,15 @@ const submitting = ref(false);
 const errorMessage = ref('');
 const success = ref<AppointmentResponse | null>(null);
 const nowTick = ref(0);
+const bookingCalendarPane = ref<HTMLElement | null>(null);
+const useAsideCalendar = ref(false);
+let asideCalendarMedia: MediaQueryList | undefined;
 let nowTimer: ReturnType<typeof setInterval> | null = null;
 let version = 0;
+
+function syncAsideCalendar() {
+  useAsideCalendar.value = asideCalendarMedia?.matches ?? false;
+}
 
 const today = computed(() => {
   void nowTick.value;
@@ -253,6 +278,9 @@ watch(
 onMounted(async () => {
   if (typeof window !== 'undefined') {
     nowTimer = setInterval(() => { nowTick.value++; }, 30_000);
+    asideCalendarMedia = window.matchMedia?.('(min-width: 861px)');
+    syncAsideCalendar();
+    asideCalendarMedia?.addEventListener('change', syncAsideCalendar);
   }
   const serviceParam = typeof route?.query?.service === 'string' ? route.query.service.trim() : '';
   if (serviceParam && !notes.value) {
@@ -289,6 +317,11 @@ async function submit() {
   if (submitting.value || loadingProfiles.value || scheduleLoading.value || !scheduleRevision.value) return;
   errorMessage.value = '';
   success.value = null;
+
+  if (appointmentDate.value > bookingWindow.value.maxDate) {
+    errorMessage.value = BOOKING_DATE_LIMIT_NOTICE;
+    return;
+  }
 
   if (appointmentDate.value && appointmentDate.value < minBookingDate.value) {
     errorMessage.value = isAfterHoursToday.value
@@ -340,6 +373,7 @@ function formatSessionLabel(slot?: string | null): string {
 
 onUnmounted(() => {
   version++;
+  asideCalendarMedia?.removeEventListener('change', syncAsideCalendar);
   if (nowTimer) { clearInterval(nowTimer); nowTimer = null; }
   patient.value = null;
   wards.value = [];
@@ -351,13 +385,13 @@ onUnmounted(() => {
 <style scoped>
 .booking-grid {
   display: grid;
-  grid-template-columns: 1fr 340px;
+  grid-template-columns: minmax(0, 1fr) 340px;
   gap: 1.5rem;
 }
 
 @media (max-width: 860px) {
   .booking-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -625,6 +659,18 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+}
+
+.booking-calendar-pane {
+  position: sticky;
+  inset-block-start: .75rem;
+  max-block-size: calc(90dvh - 8rem);
+  overflow-y: auto;
+}
+
+.booking-calendar-pane :deep(.bdp-calendar-panel--inline) {
+  box-sizing: border-box;
+  width: 100%;
 }
 
 .summary-card, .notice-card {

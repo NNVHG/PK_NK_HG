@@ -49,6 +49,7 @@ public record Error(string Code, string Message, object? Details = null)
     public static readonly Error AppointmentSlotFull           = new("APP_002", "Khung giờ này đã đủ số lượng đặt hẹn tối đa (100 khách). Vui lòng chọn khung giờ khác.");
     public static readonly Error AppointmentInvalidTime        = new("APP_003", "Giờ hẹn phải nằm trong giờ làm việc và đủ thời lượng khám trước giờ nghỉ hoặc đóng cửa.");
     public static readonly Error AppointmentDateInPast         = new("APP_004", "Không thể đặt lịch hẹn trong quá khứ.");
+    public static readonly Error AppointmentDateTooFar         = new("APP_DATE_LIMIT", "Chỉ có thể đặt hoặc đổi lịch trước tối đa 1 tháng.");
     public static readonly Error AppointmentPatientHasActive   = new("APP_005", "Bệnh nhân đã có lịch hẹn chưa hoàn tất trong ngày này.");
     public static readonly Error AppointmentCannotCancel       = new("APP_006", "Chỉ có thể hủy lịch hẹn đang ở trạng thái chờ khám.");
     public static readonly Error AppointmentCannotReschedule   = new("APP_007", "Chỉ có thể đổi lịch hẹn đang ở trạng thái chờ khám.");

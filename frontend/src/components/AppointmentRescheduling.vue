@@ -47,7 +47,8 @@
           <div class="form-row">
             <div class="form-group">
               <label :for="'new-day-' + appointmentId" class="form-label">Ngày khám mới <b class="req">*</b></label>
-              <BookingDatePicker v-model="day" :input-id="'new-day-' + appointmentId" compact-label="Ngày khám mới" compact editable-month-year show-quick-days :min="minBookingDate" :today="today" :disabled="busy" required />
+              <BookingDatePicker v-model="day" :input-id="'new-day-' + appointmentId" compact-label="Ngày khám mới" compact editable-month-year show-quick-days :min="minBookingDate" :max="bookingWindow.maxDate" :today="today" :disabled="busy" required />
+              <small>{{ BOOKING_DATE_LIMIT_NOTICE }}</small>
               <p v-if="isAfterHoursToday" class="after-hours-notice" role="status">
                 🌙 {{ AFTER_HOURS_BOOKING_NOTICE }}
               </p>
@@ -108,7 +109,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import axios from 'axios';
 import { appointmentsService, type AppointmentResponse, type SelfReschedulingEligibility } from '@/services/appointments';
 import { useBookingSchedule } from '@/composables/useBookingSchedule';
-import { AFTER_HOURS_BOOKING_NOTICE, getVietnamNow, resolveBookingDateWindow } from '@/utils/bookingWindow';
+import { AFTER_HOURS_BOOKING_NOTICE, BOOKING_DATE_LIMIT_NOTICE, getVietnamNow, resolveBookingDateWindow } from '@/utils/bookingWindow';
 import BookingTimeInput from '@/components/BookingTimeInput.vue';
 import BookingDatePicker from '@/components/BookingDatePicker.vue';
 import { formatViDateFromIso } from '@/utils/formatters';
@@ -159,6 +160,9 @@ async function open() {
       if (isAfterHoursToday.value && result.appointmentDate < minBookingDate.value) {
         day.value = minBookingDate.value;
         time.value = '';
+      } else if (result.appointmentDate > bookingWindow.value.maxDate) {
+        day.value = '';
+        time.value = '';
       } else {
         day.value = result.appointmentDate;
         time.value = result.slotTime.slice(0, 5);
@@ -172,6 +176,10 @@ function close() { if (!busy.value) reset(); }
 async function save() {
   if (busy.value || reading.value || scheduleLoading.value || !scheduleRevision.value || !confirmed.value || current.value?.status !== 'Scheduled' || current.value.appointmentId !== props.appointmentId) return;
   if (props.selfService && !eligibility.value?.canReschedule) return;
+  if (day.value > bookingWindow.value.maxDate) {
+    error.value = BOOKING_DATE_LIMIT_NOTICE;
+    return;
+  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day.value) || day.value < minBookingDate.value || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time.value) || !reason.value.trim() || reason.value.trim().length > 500 ||
       (day.value === current.value.appointmentDate && time.value === current.value.slotTime.slice(0, 5))) { error.value = 'Chọn ngày/giờ mới hợp lệ và nhập lý do đổi lịch.'; return; }
   const ticket = version; busy.value = true; error.value = '';

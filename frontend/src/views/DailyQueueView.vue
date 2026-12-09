@@ -1,45 +1,27 @@
 <template>
   <main class="page">
-    <header class="hero-banner">
-      <div class="hero-copy">
-        <div class="hero-kicker-row">
-          <span class="eyebrow">ĐIỀU PHỐI KHÁM TRONG NGÀY</span>
-          <span class="date-badge">{{ todayLabel }}</span>
+    <header class="queue-context">
+      <div class="queue-context-info">
+        <div class="queue-context-date">
+          <h1 class="queue-page-title">Hàng đợi hôm nay</h1>
+          <time :datetime="todayVN()">{{ todayLabel }}</time>
         </div>
-        <h1>Hàng đợi hôm nay</h1>
-        <p class="intro">Điều phối tiếp đón, gọi số vào phòng khám và theo dõi tiến trình điều trị theo thời gian thực.</p>
-      </div>
-      <div class="hero-actions">
-        <router-link
-          v-if="canViewBookingRequests"
-          to="/management/queue/check-in"
-          class="hero-btn hero-btn-ghost"
-        >
-          Lịch Hẹn Chờ Đến →
-        </router-link>
-        <router-link to="/queue/display" target="_blank" class="hero-btn hero-btn-solid">
-          Mở màn hình phòng chờ <span aria-hidden="true">↗</span>
-        </router-link>
-      </div>
-    </header>
 
-    <section class="auto-rollover-banner" aria-label="Cơ chế chuyển ngày tự động">
-      <span class="rollover-icon" aria-hidden="true">🕛</span>
-      <div class="rollover-copy">
-        <strong>Chuyển ngày tự động lúc 00:00</strong>
-        <span>
-          Sau khi qua ngày mới theo giờ Việt Nam, các lượt chưa kịp bắt đầu khám còn trong hàng đợi sẽ được hệ thống tự động chuyển sang
-          <strong>Lịch Hẹn Chờ Đến</strong> cho ngày hôm sau. Ca đang khám hoặc đã khóa được giữ nguyên.
-        </span>
+        <details class="queue-rollover">
+          <summary>Chuyển ngày · 00:00</summary>
+          <p>Lượt chưa bắt đầu khám tự chuyển sang Lịch Hẹn Chờ Đến của ngày mới nếu còn chỗ. Ca đang khám hoặc đã khóa được giữ nguyên.</p>
+        </details>
       </div>
-      <router-link
-        v-if="canViewBookingRequests"
-        to="/management/queue/check-in"
-        class="rollover-link"
-      >
-        Mở Lịch Hẹn Chờ Đến
-      </router-link>
-    </section>
+
+      <nav class="queue-shortcuts" :class="{ 'queue-shortcuts--with-check-in': canViewBookingRequests }" aria-label="Lối tắt hàng đợi">
+        <RouterLink v-if="canViewBookingRequests" to="/management/queue/check-in">
+          Lịch Hẹn Chờ Đến
+        </RouterLink>
+        <RouterLink to="/queue/display" target="_blank" rel="noopener">
+          TV phòng chờ <span aria-hidden="true">↗</span>
+        </RouterLink>
+      </nav>
+    </header>
 
     <section v-if="linkedEntryId" class="queue-link-panel" aria-label="Lượt mở từ quầy">
       <p v-if="linkedEntryLoading" role="status">Đang tải lượt được chọn…</p>
@@ -56,13 +38,13 @@
         <div class="field-group">
           <label for="status">Lọc theo trạng thái</label>
           <select id="status" v-model.number="status" :disabled="writing" @change="load(1)">
-            <option :value="0">Tất cả trạng thái</option><option :value="1">Đang chờ</option><option :value="2">Đang khám</option>
-            <option :value="8">Tạm dừng</option><option :value="7">Vắng mặt</option><option :value="6">Đang mời vào phòng</option><option :value="5">Đang chụp ảnh</option><option :value="3">Khám xong</option><option :value="4">Đã hủy</option>
+            <option :value="0">Tất cả</option><option :value="1">Đang chờ</option><option :value="2">Đang khám</option>
+            <option :value="8">Tạm dừng</option><option :value="7">Vắng mặt</option><option :value="6">Đang mời</option><option :value="5">Đang chụp ảnh</option><option :value="3">Khám xong</option><option :value="4">Đã hủy</option>
           </select>
         </div>
         <button class="button-secondary" :disabled="loading || writing" @click="load(page)">{{ loading ? 'Đang tải…' : 'Tải lại' }}</button>
         <template v-if="needsCallingDentist">
-          <div v-if="teamDentistId" class="field-group">
+          <div v-if="teamDentistId" class="field-group field-team">
             <label for="queue-team">Phạm vi hàng đợi</label>
             <select id="queue-team" v-model="showTeamOnly" :disabled="writing" @change="load(1)">
               <option :value="true">Nhóm tôi hỗ trợ</option>
@@ -101,10 +83,10 @@
         </button>
       </div>
 
-      <div v-if="canCallNext || authStore.role === 'ASSISTANT'" class="dock-hints">
-        <p v-if="canCallNext" class="workflow-hint"><strong>Lưu ý:</strong> Gọi số chỉ mời bệnh nhân vào phòng. Bắt đầu khám là thao tác riêng sau khi bệnh nhân đã vào phòng.</p>
-        <p v-if="authStore.role === 'ASSISTANT'" class="workflow-hint">Phụ tá có thể gọi qua TV cho lượt đã phân công trong nhóm, đo sinh hiệu và bắt đầu khám cho Nha sĩ khi bệnh nhân đã vào phòng.</p>
-      </div>
+      <p v-if="canCallNext" class="workflow-hint">
+        <template v-if="authStore.role === 'ASSISTANT'">Gọi TV và đo sinh hiệu cho lượt đã phân trong nhóm. </template>
+        Bấm <strong>Bắt đầu khám</strong> sau khi bệnh nhân vào phòng.
+      </p>
     </section>
 
     <p v-if="loading" class="notice notice-loading" role="status">Đang tải hàng đợi…</p>
@@ -139,10 +121,13 @@
       <span>Cập nhật {{ updatedAt || 'chưa có dữ liệu' }}</span>
     </div>
 
-    <div v-if="!loading && !error && !rows.length" class="empty-state" role="status">
-      <span class="empty-icon" aria-hidden="true">✓</span>
-      <strong>Chưa có lượt tiếp đón phù hợp</strong>
-      <span>Danh sách sẽ tự động cập nhật khi có bệnh nhân check-in trong ngày.</span>
+    <div v-if="!loading && !error && !rows.length" class="empty-state">
+      <div role="status">
+        <strong>{{ hasQueueFilters ? 'Không có lượt phù hợp với bộ lọc' : 'Hôm nay chưa có lượt tiếp đón' }}</strong>
+      </div>
+      <button v-if="hasQueueFilters" type="button" class="button-secondary" :disabled="writing" @click="clearQueueFilters">
+        Xem tất cả lượt
+      </button>
     </div>
 
     <ol class="entries" aria-label="Danh sách hàng đợi hôm nay">
@@ -365,7 +350,9 @@ async function loadLinkedEntry() {
 }
 watch(linkedEntryId, loadLinkedEntry, { immediate: true });
 
-const rows = ref<QueueEntryResponse[]>([]), status = ref(1), page = ref(1), total = ref(0), hasNext = ref(false);
+const authStore = useAuthStore();
+const status = ref(authStore.role === 'ASSISTANT' ? 0 : 1);
+const rows = ref<QueueEntryResponse[]>([]), page = ref(1), total = ref(0), hasNext = ref(false);
 const statusQuickFilters = [
   { value: 1, label: 'Đang chờ' },
   { value: 6, label: 'Đang mời' },
@@ -382,18 +369,24 @@ function selectStatus(value: number) {
   status.value = value;
   void load(1);
 }
+function clearQueueFilters() {
+  if (loading.value || writing.value) return;
+  showTeamOnly.value = false;
+  selectStatus(0);
+}
+
 function locationLabel(item: { roomName?: string | null; chairNumber?: string | null }): string {
   return item.roomName || 'Chưa nhận phòng';
 }
 
 const loading = ref(false), callingNext = ref(false), error = ref(''), actionMsg = ref(''), updatedAt = ref('');
 const callingOnTv = ref(false);
-const authStore = useAuthStore();
 const canCallNext = computed(() => ['ADMIN', 'DENTIST'].includes(authStore.role) || (authStore.role === 'ASSISTANT' && teamDentistId.value !== null));
 const canTransferQueue = computed(() => ['ADMIN', 'RECEPTIONIST', 'DENTIST'].includes(authStore.role));
 const needsCallingDentist = computed(() => ['ADMIN', 'ASSISTANT'].includes(authStore.role));
 const canViewBookingRequests = computed(() => ['ADMIN', 'RECEPTIONIST'].includes(authStore.role));
 const teamDentistId = ref<number | null>(null), showTeamOnly = ref(false);
+const hasQueueFilters = computed(() => status.value !== 0 || showTeamOnly.value);
 const canCancelWaiting = computed(() => ['ADMIN', 'RECEPTIONIST'].includes(authStore.role));
 const cancelClinical = ref(false);
 const cancelRow = ref<QueueEntryResponse | null>(null), cancelReason = ref(''), cancelConfirmed = ref(false), cancelling = ref(false);
@@ -449,7 +442,7 @@ async function loadAssistantWorkspace() {
   const prior = teamDentistId.value;
   teamDentistId.value = workspace.workingDentistId;
   if (teamDentistId.value !== prior) {
-    showTeamOnly.value = Boolean(teamDentistId.value);
+    if (teamDentistId.value === null) showTeamOnly.value = false;
     callDentistId.value = teamDentistId.value ?? 0;
   }
 }
@@ -848,162 +841,108 @@ onUnmounted(() => {
   gap: 1rem;
 }
 
-.hero-banner {
+.queue-context,
+.queue-context-info,
+.queue-context-date,
+.queue-shortcuts {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+}
+
+.queue-context {
   justify-content: space-between;
-  align-items: center;
-  gap: 1.25rem;
-  padding: clamp(1.25rem, 2.5vw, 1.85rem);
-  border-radius: 18px;
-  background: linear-gradient(135deg, #0b4f57 0%, #0f746f 58%, #168f84 100%);
-  color: #ffffff;
-  box-shadow: 0 12px 28px rgb(11 79 87 / 18%);
+  align-items: flex-start;
+  gap: 0.3rem 1rem;
 }
 
-.hero-copy {
-  min-width: 0;
-  flex: 1 1 320px;
+.queue-context-info {
+  gap: 0.15rem 0.85rem;
+  min-inline-size: 0;
 }
 
-.hero-kicker-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.55rem;
-  margin-bottom: 0.45rem;
+.queue-context-date {
+  gap: 0.2rem 0.7rem;
+  min-block-size: 36px;
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 
-.eyebrow {
-  margin: 0;
-  color: #b7efe6;
-  font-size: 0.74rem;
-  letter-spacing: 0.13em;
-  font-weight: 800;
-}
-
-.date-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.2rem 0.65rem;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 16%);
-  border: 1px solid rgb(255 255 255 / 26%);
-  color: #ffffff;
-  font-size: 0.78rem;
-  font-weight: 700;
+.queue-context-date time {
+  font-variant-numeric: tabular-nums;
   text-transform: capitalize;
 }
 
-.hero-banner h1 {
+.queue-page-title {
   margin: 0;
-  font-size: clamp(1.6rem, 2.6vw, 2.15rem);
-  line-height: 1.15;
-  letter-spacing: -0.03em;
-  color: #ffffff;
+  color: var(--ink);
+  font-size: 1rem;
+  line-height: 1.3;
 }
 
-.intro {
-  margin: 0.5rem 0 0;
-  color: #e4f6f3;
-  font-size: 0.94rem;
-  line-height: 1.5;
-  max-width: 68ch;
+@media (min-width: 641px) {
+  .queue-page-title {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
-.hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.65rem;
-  flex: 0 0 auto;
-}
-
-.hero-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  min-height: 44px;
-  padding: 0.65rem 1.05rem;
-  border-radius: 11px;
-  font-weight: 700;
-  font-size: 0.88rem;
-  text-decoration: none;
-  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
-}
-
-.hero-btn-solid {
-  background: #ffffff;
-  color: #0b4f57;
-  border: 1px solid #ffffff;
-}
-
-.hero-btn-solid:hover {
-  background: #effcf9;
-  transform: translateY(-1px);
-}
-
-.hero-btn-ghost {
-  background: rgb(255 255 255 / 14%);
-  color: #ffffff;
-  border: 1px solid rgb(255 255 255 / 34%);
-}
-
-.hero-btn-ghost:hover {
-  background: rgb(255 255 255 / 24%);
-  transform: translateY(-1px);
-}
-
-.auto-rollover-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem 1rem;
-  padding: 0.9rem 1.15rem;
-  border-radius: 14px;
-  border: 1px solid #bde0dc;
-  background: linear-gradient(180deg, #f3fbfa 0%, #eaf7f5 100%);
-  color: #164947;
-}
-
-.rollover-icon {
-  font-size: 1.25rem;
-  flex: 0 0 auto;
-}
-
-.rollover-copy {
-  display: grid;
-  gap: 0.2rem;
-  min-width: 0;
-  flex: 1 1 320px;
-  font-size: 0.86rem;
-  line-height: 1.48;
-}
-
-.rollover-copy strong {
-  color: #0d4b47;
-  font-size: 0.92rem;
-}
-
-.rollover-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 38px;
-  padding: 0.45rem 0.85rem;
-  border-radius: 9px;
-  border: 1px solid #8ac4bd;
-  background: #ffffff;
-  color: #0d5c57;
+.queue-rollover {
+  min-inline-size: 0;
+  color: var(--muted);
   font-size: 0.82rem;
-  font-weight: 700;
-  text-decoration: none;
-  white-space: nowrap;
 }
 
-.rollover-link:hover {
-  background: #dff3f0;
+.queue-rollover summary {
+  width: fit-content;
+  padding: 0.55rem 0.25rem;
+  color: var(--teal-dark);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.queue-rollover summary:hover {
+  text-decoration: underline;
+}
+
+.queue-rollover p {
+  max-inline-size: 54ch;
+  margin: 0 0 0.4rem;
+  line-height: 1.45;
+}
+
+.queue-shortcuts {
+  gap: 0.35rem;
+}
+
+.queue-shortcuts a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-block-size: 36px;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.queue-shortcuts a:hover {
+  border-color: var(--teal);
+  color: var(--teal-dark);
+}
+
+.queue-rollover summary:focus-visible,
+.queue-shortcuts a:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
 }
 
 .queue-link-panel {
@@ -1140,11 +1079,6 @@ input:focus-visible {
 
 .button-secondary {
   background: #f8fafc;
-}
-
-.dock-hints {
-  display: grid;
-  gap: 0.25rem;
 }
 
 .workflow-hint {
@@ -1522,18 +1456,6 @@ input:focus-visible {
   color: #24445b;
 }
 
-.empty-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  margin-bottom: 0.25rem;
-  border-radius: 50%;
-  color: #27674f;
-  background: #e9f6ee;
-  font-weight: 850;
-}
-
 .cancel-panel,
 .imaging-panel,
 .absence-panel {
@@ -1651,19 +1573,22 @@ nav[aria-label="Phân trang hàng đợi"] {
   .page {
     padding: 0 0 1.5rem;
   }
-  .hero-actions {
-    width: 100%;
-  }
-  .hero-btn {
-    flex: 1 1 180px;
-  }
   .toolbar {
-    align-items: stretch;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 0.6rem;
   }
-  .field-group,
-  .toolbar > button {
+  .field-group {
     min-width: 0;
-    width: 100%;
+  }
+  .toolbar > .field-team,
+  .toolbar > .btn-call-next {
+    grid-column: 1 / -1;
+  }
+  .toolbar > .button-secondary {
+    padding-inline: 0.6rem;
+    font-size: 0.85rem;
   }
   .queue-entry-header {
     grid-template-columns: 56px minmax(0, 1fr);
@@ -1679,6 +1604,27 @@ nav[aria-label="Phân trang hàng đợi"] {
   }
   .queue-card-actions > * {
     flex: 1 1 160px;
+  }
+}
+
+@media (max-width: 640px) {
+  .queue-context {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.45rem;
+  }
+  .queue-context-info {
+    display: contents;
+  }
+  .queue-context-date,
+  .queue-shortcuts--with-check-in {
+    grid-column: 1 / -1;
+  }
+  .queue-context-date {
+    min-block-size: 28px;
+  }
+  .status-chips {
+    display: none;
   }
 }
 

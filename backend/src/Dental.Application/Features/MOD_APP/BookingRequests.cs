@@ -58,6 +58,8 @@ public sealed class BookingRequestService(IBookingRequestRepository repository,V
         if(!Valid(request.Intent)||!request.Confirmed||request.ClientRequestId==Guid.Empty)return Result<BookingReceipt>.Failure(Error.Validation);
         var replay=await repository.ReplayAsync(request,actor,ct);
         if(replay is not null)return Result<BookingReceipt>.Success(replay);
+        if (request.Intent.AppointmentDate > AppointmentBookingWindow.LatestDate(clock.Today))
+            return Result<BookingReceipt>.Failure(Error.AppointmentDateTooFar);
         return await repository.SubmitAsync(request,actor,role,ip,ct);
     }
     public Task<Result<PagedResult<BookingRequestRow>>> ListAsync(int actor,string? role,int page,CancellationToken ct=default)
