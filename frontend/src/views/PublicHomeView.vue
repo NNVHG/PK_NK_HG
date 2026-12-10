@@ -283,11 +283,11 @@
             <h2 id="fdi-heading">Sơ đồ Răng Giải phẫu FDI Mẫu &amp; Quy chuẩn An toàn 3 Lớp</h2>
             <p>Bấm chọn trực tiếp từng chiếc răng trên sơ đồ mẫu bên dưới để xem hình thái giải phẫu, 5 mặt răng (B·L·M·D·O) và tình trạng lâm sàng minh họa.</p>
           </div>
-          <div class="dentition-switch" role="tablist" aria-label="Chuyển đổi bộ răng mẫu">
+          <div class="dentition-switch" role="group" aria-label="Chuyển đổi bộ răng mẫu">
             <button
               type="button"
               class="dent-btn"
-              :class="{ active: sampleDentition === 'adult' }"
+              :aria-pressed="sampleDentition === 'adult'"
               @click="switchSampleDentition('adult')"
             >
               Bộ 32 Răng Người lớn (11–48)
@@ -295,7 +295,7 @@
             <button
               type="button"
               class="dent-btn"
-              :class="{ active: sampleDentition === 'child' }"
+              :aria-pressed="sampleDentition === 'child'"
               @click="switchSampleDentition('child')"
             >
               Bộ 20 Răng Sữa Trẻ em (51–85)
@@ -1522,7 +1522,7 @@ h1 span { color: #397bcc; }
   cursor: pointer;
   transition: background-color .15s, color .15s;
 }
-.dent-btn.active { background: #1857b6; color: #ffffff; box-shadow: 0 4px 12px rgba(24,87,182,.2); }
+.dent-btn[aria-pressed="true"] { background: #1857b6; color: #ffffff; box-shadow: 0 4px 12px rgba(24,87,182,.2); }
 
 .fdi-showcase-grid { display: grid; grid-template-columns: minmax(0, 1.32fr) minmax(0, .68fr); gap: 20px; align-items: stretch; }
 .fdi-sample-card, .safety-protocol-card {
