@@ -1,0 +1,44 @@
+<template>
+  <dialog ref="dialog" class="otp-unavailable" :aria-labelledby="titleId" :aria-describedby="descriptionId" @close="$emit('dismiss')">
+    <h2 :id="titleId">Chưa thể gửi mã OTP</h2>
+    <p :id="descriptionId">Hãy kiểm tra kết nối mạng rồi thử lại. Nếu vẫn chưa nhận được mã, vui lòng liên hệ phòng khám.</p>
+    <form method="dialog">
+      <button type="submit" autofocus>Đóng</button>
+    </form>
+  </dialog>
+</template>
+
+<script setup lang="ts">
+import { onMounted, ref, useId } from 'vue';
+
+defineEmits<{ dismiss: [] }>();
+const titleId = useId();
+const descriptionId = useId();
+const dialog = ref<HTMLDialogElement | null>(null);
+onMounted(() => dialog.value?.showModal());
+</script>
+
+<style scoped>
+.otp-unavailable {
+  width: min(26rem, calc(100% - 2rem));
+  padding: 1.5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 1rem;
+  background: #fff;
+  color: #1e293b;
+  box-shadow: 0 16px 40px rgb(15 23 42 / 22%);
+}
+.otp-unavailable::backdrop { background: rgb(15 23 42 / 55%); }
+h2 { margin: 0; font-size: 1.25rem; }
+p { margin: 0.75rem 0 1.25rem; line-height: 1.5; }
+form { display: flex; justify-content: flex-end; }
+button {
+  padding: 0.55rem 1rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: #1e40af;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+</style>

@@ -47,10 +47,8 @@
       <label>Mã OTP kích hoạt<input v-model="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" :disabled="busy" class="input-otp" placeholder="••••••" /></label>
       <p class="hint-text">Mã có 6 số, hiệu lực 5 phút, tối đa 5 lần sai. Xin mã mới cách ít nhất 60 giây.</p>
       <div v-if="challenge.developmentCode" class="demo-code">
-        <span>Mã OTP tạm thời (chưa kết nối API SMS): <strong>{{ challenge.developmentCode }}</strong></span>
         <div class="demo-code-actions">
-          <button type="button" :disabled="busy" @click="code = challenge.developmentCode || ''">Điền mã này</button>
-          <button type="button" :disabled="busy" @click="showOtpPopup = true">Hiện popup OTP</button>
+          <button type="button" :disabled="busy" @click="showOtpPopup = true">Xem lại mã OTP demo</button>
         </div>
       </div>
       <button type="submit" :disabled="busy">Xác minh OTP</button>
@@ -66,10 +64,10 @@
     >
       <div class="otp-temp-card">
         <div class="otp-temp-head">
-          <h2 id="activation-otp-popup-title">Mã OTP kích hoạt (Tạm thời)</h2>
+          <h2 id="activation-otp-popup-title">Mã OTP demo</h2>
           <button type="button" class="otp-temp-close" aria-label="Đóng" @click="showOtpPopup = false">✕</button>
         </div>
-        <p class="otp-temp-desc">Hệ thống chưa kết nối API gửi SMS về điện thoại — hiển thị mã OTP tạm để kiểm thử:</p>
+        <p class="otp-temp-desc">Dùng mã này để thử kích hoạt tài khoản trên dữ liệu demo.</p>
         <div class="otp-temp-code">{{ challenge.developmentCode }}</div>
         <div class="otp-temp-actions">
           <button type="button" class="otp-temp-btn-secondary" @click="showOtpPopup = false">Đóng</button>
@@ -100,13 +98,16 @@
       <span>·</span>
       <RouterLink to="/book-appointment">Gửi yêu cầu đặt lịch</RouterLink>
     </footer>
+    <OtpUnavailableDialog v-if="showOtpUnavailable" @dismiss="showOtpUnavailable = false" />
   </main>
 </template>
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { RouterLink } from 'vue-router';
+import OtpUnavailableDialog from '@/components/OtpUnavailableDialog.vue';
 import { useAuthStore } from '@/stores/auth';
 import { patientActivationService, takeActivationPrefill, type ActivationChallenge, type ActivationGrant } from '@/services/patientActivation';
+import { isApiUnavailable } from '@/utils/apiError';
 
 const auth = useAuthStore();
 const loginMode = ref<'cccd' | 'passport'>('cccd');
@@ -114,6 +115,7 @@ const nationalityCode = ref('');
 const phone = ref(''), password = ref(''), code = ref(''), newPassword = ref(''), repeatPassword = ref('');
 const choice = ref('new'), confirmed = ref(false), busy = ref(false), done = ref(false), uncertain = ref(false);
 const challenge = ref<ActivationChallenge | null>(null), grant = ref<ActivationGrant | null>(null), error = ref(''), message = ref(''), showOtpPopup = ref(false);
+const showOtpUnavailable = ref(false);
 let generation = 0, disposed = false;
 const identity = () => `${auth.user?.userId}/${auth.role}`;
 const alive = (t: number, owner: string) => !disposed && t === generation && owner === identity();
@@ -133,7 +135,7 @@ onMounted(() => {
   nationalityCode.value = prefill.nationalityCode;
 });
 
-function clear() { phone.value = ''; password.value = ''; nationalityCode.value = ''; code.value = ''; newPassword.value = ''; repeatPassword.value = ''; challenge.value = null; grant.value = null; confirmed.value = false; choice.value = 'new'; showOtpPopup.value = false; }
+function clear() { phone.value = ''; password.value = ''; nationalityCode.value = ''; code.value = ''; newPassword.value = ''; repeatPassword.value = ''; challenge.value = null; grant.value = null; confirmed.value = false; choice.value = 'new'; showOtpPopup.value = false; showOtpUnavailable.value = false; }
 function restart() { if (disposed || busy.value) return; generation++; clear(); done.value = false; uncertain.value = false; error.value = ''; message.value = ''; }
 function failure(cause: unknown, fallback: string) { const data = (cause as { response?: { data?: { message?: unknown } } })?.response?.data; return typeof data?.message === 'string' ? data.message : fallback; }
 async function requestCode() {
@@ -165,8 +167,13 @@ async function requestCode() {
     const data = await patientActivationService.request(val, password.value, docType, country);
     if (!alive(t, owner)) return;
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.challengeId) || data.expiresInSeconds !== 300 || data.resendAfterSeconds !== 60 || data.developmentCode != null && !/^[0-9]{6}$/.test(data.developmentCode)) throw Error();
-    challenge.value = data; phone.value = ''; showOtpPopup.value = Boolean(data.developmentCode); message.value = data.developmentCode ? 'Mã OTP tạm thời hiển thị do chưa kết nối API SMS.' : 'Nếu thông tin đúng và tài khoản đủ điều kiện, mã kích hoạt sẽ được gửi tới SĐT đăng ký.';
-  } catch (cause) { if (alive(t, owner)) error.value = failure(cause, 'Chưa yêu cầu được mã kích hoạt. Thử lại sau hoặc liên hệ phòng khám.'); }
+    challenge.value = data; phone.value = ''; showOtpPopup.value = Boolean(data.developmentCode); message.value = data.developmentCode ? 'Mã OTP demo đã sẵn sàng.' : 'Nếu thông tin đúng và tài khoản đủ điều kiện, mã kích hoạt sẽ được gửi tới SĐT đăng ký.';
+  } catch (cause) {
+    if (alive(t, owner)) {
+      showOtpUnavailable.value = isApiUnavailable(cause);
+      error.value = failure(cause, 'Chưa yêu cầu được mã kích hoạt. Thử lại sau hoặc liên hệ phòng khám.');
+    }
+  }
   finally { if (alive(t, owner)) { busy.value = false; password.value = ''; } }
 }
 async function verifyCode() {

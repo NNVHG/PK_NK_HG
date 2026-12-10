@@ -16,6 +16,7 @@ export interface ApiErrorResponseLike {
 }
 
 export interface ApiErrorLike {
+  code?: string;
   response?: ApiErrorResponseLike;
   message?: string;
 }
@@ -37,6 +38,14 @@ export function getApiErrorResponse(error: unknown): ApiErrorResponseLike | unde
 
 export function getApiErrorStatus(error: unknown): number | undefined {
   return getApiErrorResponse(error)?.status;
+}
+
+export function isApiUnavailable(error: unknown): boolean {
+  const status = getApiErrorStatus(error);
+  if (status !== undefined) return status >= 500 && status < 600;
+
+  const code = asApiError(error).code;
+  return code === 'ERR_NETWORK' || code === 'ECONNABORTED' || code === 'ETIMEDOUT';
 }
 
 export function getApiErrorCode(error: unknown): string | undefined {

@@ -36,7 +36,6 @@ public interface IPatientActivationProofs
 public interface IPatientActivationDelivery
 {
     bool IsConfigured { get; }
-    bool ShowDevelopmentCode => false;
     bool Enqueue(ActivationDispatch dispatch);
 }
 public interface IPatientActivationSms
@@ -112,7 +111,7 @@ public sealed class PatientActivationService(IPatientActivationRepository reposi
         if (issued.IsFailure) return Result<ActivationChallenge>.Failure(issued.Error);
         var dispatch = issued.Value!;
         if (account is not null && validPassword && !delivery.Enqueue(dispatch)) proofs.Revoke(phone, dispatch.ChallengeId);
-        return Result<ActivationChallenge>.Success(new(dispatch.ChallengeId, DevelopmentCode: delivery.ShowDevelopmentCode && account is not null && validPassword ? dispatch.Code : null));
+        return Result<ActivationChallenge>.Success(new(dispatch.ChallengeId));
     }
     public async Task<Result<ActivationGrant>> VerifyAsync(ActivationVerification request, CancellationToken ct = default)
     {

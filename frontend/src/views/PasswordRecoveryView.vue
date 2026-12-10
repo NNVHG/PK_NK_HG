@@ -49,13 +49,11 @@
       <template v-if="store.challenge">
         <p class="hint-text">Mã gồm 6 chữ số, có hiệu lực 5 phút và tối đa 5 lần nhập sai. Có thể yêu cầu mã mới sau 60 giây.</p>
         <div v-if="developmentCode" class="demo-code">
-          <span>Mã OTP tạm thời (chưa kết nối API SMS): <strong>{{ developmentCode }}</strong></span>
           <div class="demo-code-actions">
-            <button type="button" :disabled="busy" @click="code = developmentCode || ''">Điền mã này</button>
-            <button type="button" :disabled="busy" @click="showOtpPopup = true">Hiện popup OTP</button>
+            <button type="button" :disabled="busy" @click="showOtpPopup = true">Xem lại mã OTP demo</button>
           </div>
         </div>
-        <label for="recovery-code">Mã OTP từ SMS</label>
+        <label for="recovery-code">{{ developmentCode ? 'Mã OTP demo' : 'Mã OTP từ SMS' }}</label>
         <input id="recovery-code" ref="codeInput" v-model="code" name="code" type="text" inputmode="numeric" maxlength="6"
           autocomplete="one-time-code" :disabled="busy" :aria-invalid="invalidField === 'code'" aria-describedby="recovery-error" class="input-otp" placeholder="••••••" />
         <label for="recovery-password">Mật khẩu mới</label>
@@ -87,10 +85,10 @@
     >
       <div class="otp-temp-card">
         <div class="otp-temp-head">
-          <h2 id="recovery-otp-popup-title">Mã OTP khôi phục (Tạm thời)</h2>
+          <h2 id="recovery-otp-popup-title">Mã OTP demo</h2>
           <button type="button" class="otp-temp-close" aria-label="Đóng" @click="showOtpPopup = false">✕</button>
         </div>
-        <p class="otp-temp-desc">Hệ thống chưa kết nối API gửi SMS về điện thoại — hiển thị mã OTP tạm để kiểm thử:</p>
+        <p class="otp-temp-desc">Dùng mã này để thử khôi phục mật khẩu trên dữ liệu demo.</p>
         <div class="otp-temp-code">{{ developmentCode }}</div>
         <div class="otp-temp-actions">
           <button type="button" class="otp-temp-btn-secondary" @click="showOtpPopup = false">Đóng</button>
@@ -98,14 +96,17 @@
         </div>
       </div>
     </div>
+    <OtpUnavailableDialog v-if="showOtpUnavailable" @dismiss="showOtpUnavailable = false" />
   </section>
 </template>
 
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
+import OtpUnavailableDialog from '@/components/OtpUnavailableDialog.vue';
 import { passwordRecoveryService } from '@/services/passwordRecovery';
 import { usePasswordRecoveryStore } from '@/stores/passwordRecovery';
+import { isApiUnavailable } from '@/utils/apiError';
 
 const store = usePasswordRecoveryStore();
 const accountType = ref<'patient' | 'staff'>('patient'), documentType = ref<1 | 2>(1), nationalityCode = ref('');
@@ -113,6 +114,7 @@ const countryInput = ref<HTMLInputElement | null>(null);
 const phone = ref(''), citizenId = ref(''), code = ref(''), password = ref(''), confirmPassword = ref('');
 const error = ref(''), message = ref(''), invalidField = ref(''), busy = ref(false), done = ref(false);
 const developmentCode = ref<string | null>(null), showOtpPopup = ref(false);
+const showOtpUnavailable = ref(false);
 const phoneInput = ref<HTMLInputElement | null>(null), codeInput = ref<HTMLInputElement | null>(null);
 const citizenIdInput = ref<HTMLInputElement | null>(null);
 const passwordInput = ref<HTMLInputElement | null>(null), confirmInput = ref<HTMLInputElement | null>(null);
@@ -167,11 +169,18 @@ async function requestCode() {
     developmentCode.value = typeof devCode === 'string' && /^[0-9]{6}$/.test(devCode) ? devCode : null;
     showOtpPopup.value = Boolean(developmentCode.value);
     message.value = developmentCode.value
-      ? 'Nếu thông tin khớp tài khoản đang hoạt động, mã OTP tạm thời đã hiển thị do chưa kết nối API SMS.'
+      ? 'Mã OTP demo đã sẵn sàng.'
       : 'Nếu thông tin khớp tài khoản đang hoạt động, bạn sẽ nhận được mã SMS. Nếu chưa nhận được, kiểm tra giấy tờ và số điện thoại đăng ký hoặc liên hệ phòng khám.';
     await nextTick(); if (active) codeInput.value?.focus();
   } catch (err: unknown) {
-    if (active && version === requestVersion) { clearSecrets(); developmentCode.value = null; showOtpPopup.value = false; error.value = asApiError(err).response?.data?.message || 'Chưa thể yêu cầu mã. Vui lòng thử lại hoặc liên hệ phòng khám.'; }
+    if (active && version === requestVersion) {
+      clearSecrets();
+      developmentCode.value = null;
+      showOtpPopup.value = false;
+      showOtpUnavailable.value = isApiUnavailable(err);
+      message.value = '';
+      error.value = asApiError(err).response?.data?.message || 'Chưa thể yêu cầu mã. Vui lòng thử lại hoặc liên hệ phòng khám.';
+    }
   } finally { if (active && version === requestVersion) busy.value = false; }
 }
 async function submit() {

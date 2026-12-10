@@ -87,6 +87,12 @@ Các tệp cấu hình đã chuẩn bị sẵn trong repository:
 
 Chỉ dùng một biến kết nối. Nếu nền tảng cấp `DATABASE_URL`, ứng dụng ưu tiên biến này khi có giá trị. Nếu để trống, ứng dụng đọc `ConnectionStrings__Default`.
 
+Để gửi OTP thật qua Twilio, cấu hình `Enabled=true`, `AccountSid`, `AuthToken` và `From` cho cả hai nhóm `PatientActivation__Sms__*` và `PasswordRecovery__Sms__*` trong **Environment** của API Render. Ví dụ, khóa bật SMS kích hoạt là `PatientActivation__Sms__Enabled`. Với số nhận tại Việt Nam, dùng đúng Sender ID đã đăng ký trong `From` và đăng ký các mẫu SMS có tiền tố `[Sender ID]` tương ứng với nội dung trong mã nguồn. [Hướng dẫn SMS tại Việt Nam của Twilio](https://www.twilio.com/en-us/guidelines/vn/sms)
+
+Khi SMS chưa được cấu hình, API yêu cầu OTP trả HTTP 503 và giao diện hiển thị popup hướng dẫn thử lại. Mã OTP demo dùng trên các trang kiểm thử cục bộ trong `frontend/tests`.
+
+Khi kết nối một bản sao của CSDL đã có hồ sơ bệnh nhân, dùng khóa HMAC đã tạo các mã băm trong bản sao đó. Với bản demo dùng khóa đơn phiên bản 1, khôi phục giá trị gốc trong `IdentitySecurity__HmacKey`. Nếu có `IdentitySecurity__Keys__1`, giá trị này được ưu tiên hơn khóa đơn. Chỉ tạo khóa mới khi khởi tạo CSDL trống. Sau khi khởi động API, thử lại đăng nhập Bệnh nhân và người giám hộ. Nhập khóa trong Render **Environment** và giữ giá trị ngoài Git và nhật ký.
+
 4. Bấm **Create Web Service** và chờ Render build Docker + khởi động (lần đầu thường mất khoảng 3–5 phút).
 5. Khi trạng thái chuyển sang **Live**, kiểm tra nhanh bằng trình duyệt:
    - `https://<ten-service>.onrender.com/api/queue/display` → trả JSON hàng đợi công khai (HTTP 200).
@@ -94,7 +100,9 @@ Chỉ dùng một biến kết nối. Nếu nền tảng cấp `DATABASE_URL`, �
 
 ---
 
-## 4. Bước 3 — Triển khai Frontend Vue 3 lên Vercel
+## 4. Bước 3 — Triển khai Frontend Vue 3
+
+### Vercel
 
 1. Đăng nhập [https://vercel.com](https://vercel.com) bằng GitHub.
 2. Chọn **Add New...** → **Project** → Import repository `NNVHG/PK_NK_HG`.
@@ -106,15 +114,21 @@ Chỉ dùng một biến kết nối. Nếu nền tảng cấp `DATABASE_URL`, �
    - **Value:** `https://<ten-service>.onrender.com` *(origin của Backend trên Render, không thêm `/api` hoặc dấu `/` ở cuối)*.
 5. Bấm **Deploy** và đợi khoảng 1–2 phút để nhận URL miễn phí dạng `https://<ten-du-an>.vercel.app`.
 
+### Render Static Site
+
+1. Chọn repo và nhánh triển khai. Đặt **Root Directory** là `frontend`, **Build Command** là `npm ci && npm run build` và **Publish Directory** là `dist`.
+2. Trong **Environment**, đặt `VITE_API_BASE_URL` là origin của Web Service API như ở cấu hình trên.
+3. Trong **Redirects/Rewrites**, thêm **Rewrite** với **Source** `/*` và **Destination** `/index.html`. Lưu quy tắc và mở trực tiếp `/login`, `/book-appointment` và `/queue/display`, sau đó thử tải lại. [Hướng dẫn Rewrite của Render](https://render.com/docs/redirects-rewrites)
+
 ---
 
 ## 5. Bước 4 — Gắn CORS và kiểm thử sau khi lên mạng
 
-1. Quay lại Render → mở Web Service Backend → **Environment** → cập nhật `Cors__AllowedOrigins` thành URL thật của Vercel (ví dụ `https://pk-nk-hg.vercel.app`), rồi bấm **Save Changes** để Render khởi động lại dịch vụ.
-2. Mở trang `https://<ten-du-an>.vercel.app` và kiểm tra các điểm sau:
+1. Trong **Environment** của Web Service API trên Render, đặt `Cors__AllowedOrigins` thành origin đã triển khai của frontend rồi lưu cấu hình.
+2. Mở frontend đã triển khai và kiểm tra các điểm sau:
    - Trang chủ công khai tải nhanh, đặt lịch trực tuyến hoạt động bình thường.
    - Bấm **F5** trên các đường dẫn con như `/login` hoặc `/patient/dashboard` không bị lỗi 404.
-   - Đăng nhập thử 5 vai trò demo theo bảng tài khoản ở mục 5.1 của [README.md](README.md) (ví dụ Admin `0900000001` / `AdminPassword@123`, Lễ tân `0900000002`, Nha sĩ `0900000003`, Phụ tá `0900000004`, Bệnh nhân CCCD `074088001234` / `DemoPassword@123`).
+   - Đăng nhập thử 5 vai trò theo bảng tài khoản mẫu trong mục 5.1 của [README.md](README.md), với CSDL demo chỉ chứa dữ liệu tổng hợp.
 
 ---
 

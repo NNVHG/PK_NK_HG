@@ -17,7 +17,7 @@ export const patientActivationService = {
     const payload: Record<string, any> = { phone, password };
     if (documentType) payload.documentType = documentType;
     if (nationalityCode) payload.nationalityCode = nationalityCode;
-    return (await apiClient.post<ActivationChallenge>('/auth/activation/request', payload)).data;
+    return (await apiClient.post<ActivationChallenge>('/auth/activation/request', payload, { timeout: 15_000 })).data;
   },
   async verify(challengeId: string, code: string) {
     return (await apiClient.post<ActivationGrant>('/auth/activation/verify', { challengeId, code })).data;
