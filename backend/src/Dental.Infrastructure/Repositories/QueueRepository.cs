@@ -35,16 +35,25 @@ public sealed class QueueRepository : IQueueRepository
     }
 
     public Task<List<UnfinishedDentistVisit>> GetUnfinishedVisitsAsync(int dentistId, CancellationToken ct)
-        => (from visit in _db.Visits.AsNoTracking()
-            where visit.DentistId == dentistId && visit.Status == VisitStatuses.InProgress
+    {
+        var today = _clock.Today;
+        return (from visit in _db.Visits.AsNoTracking()
             from entry in _db.QueueEntries
                 .Where(q => q.VisitId == visit.VisitId)
                 .OrderByDescending(q => q.QueueDate).ThenByDescending(q => q.QueueEntryId)
                 .Take(1).DefaultIfEmpty()
+            where (visit.DentistId == dentistId && visit.Status == VisitStatuses.InProgress) ||
+                (visit.Status == VisitStatuses.Created && !visit.IsLocked &&
+                    (visit.DentistId == null || visit.DentistId == dentistId) &&
+                    entry.DentistId == dentistId && entry.QueueDate == today && entry.Status == QueueStatus.Calling)
+            join room in _db.ClinicRooms on visit.RoomId equals (int?)room.Id into visitRooms
+            from room in visitRooms.DefaultIfEmpty()
             orderby visit.StartedAt, visit.VisitId
             select new UnfinishedDentistVisit(visit.VisitId, visit.PatientId, visit.Patient.FullName,
                 (int?)entry.QueueEntryId, (DateOnly?)entry.QueueDate, (int?)entry.QueueNumber,
-                (QueueStatus?)entry.Status, visit.StartedAt)).ToListAsync(ct);
+                (QueueStatus?)entry.Status, visit.StartedAt, visit.Patient.PatientCode, entry.DentistId,
+                room.RoomName, visit.IsLocked)).ToListAsync(ct);
+    }
 
     public Task<List<OvernightVisit>> GetOvernightVisitsAsync(int dentistId, DateOnly today, CancellationToken ct)
         => _db.QueueEntries.AsNoTracking()

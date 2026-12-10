@@ -8,6 +8,21 @@ export interface OvernightVisit {
   queueDate: string;
 }
 
+export interface UnfinishedDentistVisit {
+  visitId: number;
+  patientId: number;
+  patientName: string;
+  patientCode?: string | null;
+  queueEntryId: number | null;
+  queueDate: string | null;
+  queueNumber: number | null;
+  queueStatus: number | null;
+  startedAt: string | null;
+  dentistId?: number | null;
+  roomName?: string | null;
+  isLocked?: boolean;
+}
+
 export interface CheckInPayload {
   patientId: number;
   appointmentId: number | null;
@@ -91,10 +106,7 @@ export interface OutstandingDebtResponse {
 
 export const queueService = {
   async getMyUnfinishedVisits() {
-    return (await apiClient.get<{
-      visitId: number; patientId: number; patientName: string; queueEntryId: number | null;
-      queueDate: string | null; queueNumber: number | null; queueStatus: number | null; startedAt: string | null;
-    }[]>('/queue/my-unfinished-visits')).data;
+    return (await apiClient.get<UnfinishedDentistVisit[]>('/queue/my-unfinished-visits')).data;
   },
   async getCallingDentists(): Promise<CallingDentist[]> {
     return (await apiClient.get<CallingDentist[]>('/queue/call-dentists')).data;

@@ -5,7 +5,8 @@ namespace Dental.Application.Interfaces;
 
 public sealed record OvernightVisit(int QueueEntryId, int VisitId, string PatientName, DateOnly QueueDate);
 public sealed record UnfinishedDentistVisit(int VisitId, int PatientId, string PatientName, int? QueueEntryId,
-    DateOnly? QueueDate, int? QueueNumber, QueueStatus? QueueStatus, DateTime? StartedAt);
+    DateOnly? QueueDate, int? QueueNumber, QueueStatus? QueueStatus, DateTime? StartedAt,
+    string? PatientCode = null, int? DentistId = null, string? RoomName = null, bool IsLocked = false);
 public interface IQueueRepository
 {
     Task<List<UnfinishedDentistVisit>> GetUnfinishedVisitsAsync(int dentistId, CancellationToken ct);
