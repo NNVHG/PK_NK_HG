@@ -152,9 +152,20 @@
           </button>
           <RouterLink
             v-if="canOpenClinical(row)"
+            v-slot="{ href, navigate }"
             :to="clinicalLocation(row)"
-            :class="[2, 6].includes(row.status) ? 'btn-open-clinical' : 'btn-open-clinical-secondary'"
-          >{{ clinicalLinkLabel(row) }}</RouterLink>
+            custom
+          >
+            <a
+              :href="href"
+              :class="[
+                [2, 6].includes(row.status) ? 'btn-open-clinical' : 'btn-open-clinical-secondary',
+                { 'is-disabled': loading || writing },
+              ]"
+              :aria-disabled="loading || writing ? 'true' : undefined"
+              @click="handleOpenClinical(row, $event, navigate)"
+            >{{ openingClinicalId === row.queueEntryId ? 'Đang gọi TV & mở…' : clinicalLinkLabel(row) }}</a>
+          </RouterLink>
           <template v-if="canOpenAssistantVitals(row)">
             <RouterLink
               :to="assistantVitalsLocation(row)"
@@ -373,7 +384,8 @@ const pauseRow = ref<VisitQueueAction | null>(null), pauseReason = ref(''), paus
 const resumeRow = ref<VisitQueueAction | null>(null), resumeDentistId = ref(0), resumeReason = ref(''), resuming = ref(false);
 const transferRow = ref<QueueEntryResponse | null>(null), transferDentistId = ref(0), transferReason = ref(''), transferConfirmed = ref(false), transferring = ref(false);
 const startingForDentist = ref(false);
-const writing = computed(() => startingForDentist.value || callingNext.value || callingOnTv.value || cancelling.value || routingImaging.value || changingAbsence.value || pausing.value || resuming.value || transferring.value);
+const openingClinicalId = ref<number | null>(null);
+const writing = computed(() => startingForDentist.value || callingNext.value || callingOnTv.value || openingClinicalId.value !== null || cancelling.value || routingImaging.value || changingAbsence.value || pausing.value || resuming.value || transferring.value);
 const dentists = ref<CallingDentist[]>([]), callDentistId = ref(0), dentistsLoading = ref(false), dentistError = ref(''), needsReview = ref(false);
 const visitActionBlocked = computed(() => Boolean(loading.value || writing.value || needsReview.value ||
   cancelRow.value || imagingRow.value || absenceRow.value || pauseRow.value || resumeRow.value || transferRow.value));
@@ -515,24 +527,60 @@ async function startForDentist(entry: QueueEntryResponse) {
     if (ticket === life) startingForDentist.value = false;
   }
 }
-async function handleCallOnTv(entry: QueueEntryResponse) {
-  if (loading.value || writing.value || needsReview.value || !canCallOnTv(entry) || tvCallSeconds(entry) > 0) return;
+async function publishCallOnTv(
+  entry: QueueEntryResponse,
+  setBusy: (active: boolean) => void
+): Promise<QueueEntryResponse | null> {
+  if (loading.value || writing.value || needsReview.value || !canCallOnTv(entry) || tvCallSeconds(entry) > 0) return null;
   const ticket = life;
-  callingOnTv.value = true;
+  setBusy(true);
   error.value = '';
   actionMsg.value = '';
   try {
     const result = await queueService.callOnTv(entry.queueEntryId);
-    if (ticket !== life) return;
+    if (ticket !== life) return null;
     if (result.queueEntryId !== entry.queueEntryId || !canCallOnTv(result)) throw new Error('Unexpected invitation');
     rows.value = rows.value.map(row => row.queueEntryId === result.queueEntryId ? result : row);
     actionMsg.value = `Đã gửi lời mời số ${numberLabel(result.queueNumber)} tới TV phòng chờ.`;
+    return result;
   } catch (err: unknown) {
-    if (ticket !== life) return;
+    if (ticket !== life) return null;
     const failure = err as { response?: { data?: { message?: string } } };
     error.value = failure.response?.data?.message || 'Không thể gửi lời mời tới TV. Tải lại hàng đợi và thử lại.';
+    return null;
   } finally {
-    if (ticket === life) callingOnTv.value = false;
+    if (ticket === life) setBusy(false);
+  }
+}
+async function handleCallOnTv(entry: QueueEntryResponse) {
+  await publishCallOnTv(entry, active => { callingOnTv.value = active; });
+}
+function isModifiedNavigation(event?: MouseEvent) {
+  return Boolean(event && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || (typeof event.button === 'number' && event.button !== 0)));
+}
+async function handleOpenClinical(
+  entry: QueueEntryResponse,
+  event?: MouseEvent,
+  navigate?: (e?: MouseEvent) => Promise<unknown>
+) {
+  if (isModifiedNavigation(event)) return;
+  if (!canOpenClinical(entry) || loading.value || writing.value) {
+    event?.preventDefault();
+    return;
+  }
+  if (authStore.role === 'DENTIST' && canCallOnTv(entry) && tvCallSeconds(entry) <= 0) {
+    event?.preventDefault();
+    if (needsReview.value) return;
+    const result = await publishCallOnTv(entry, active => { openingClinicalId.value = active ? entry.queueEntryId : null; });
+    if (!result) return;
+    await router.push(clinicalLocation(result));
+    return;
+  }
+  if (navigate) {
+    await navigate(event);
+  } else {
+    event?.preventDefault();
+    await router.push(clinicalLocation(entry));
   }
 }
 
@@ -796,6 +844,7 @@ onUnmounted(() => {
   life++; version++; dentistVersion++; linkedVersion++;
   clearCancellation(); clearImaging(); clearAbsence(); clearPause(); clearResume(); clearTransfer();
   rows.value = []; dentists.value = [];
+  openingClinicalId.value = null; callingOnTv.value = false;
   callDentistId.value = 0; dentistError.value = ''; actionMsg.value = ''; error.value = '';
   needsReview.value = false; updatedAt.value = ''; total.value = 0;
 });
@@ -1396,6 +1445,12 @@ input:focus-visible {
 .queue-card-actions a.btn-open-clinical-secondary:hover {
   background: #e1f0fc;
   border-color: #89b7df;
+}
+
+.queue-card-actions a.is-disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 .queue-card-actions .btn-recall-tv {

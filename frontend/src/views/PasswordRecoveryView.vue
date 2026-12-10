@@ -50,7 +50,7 @@
         <p class="hint-text">Mã gồm 6 chữ số, có hiệu lực 5 phút và tối đa 5 lần nhập sai. Có thể yêu cầu mã mới sau 60 giây.</p>
         <div v-if="developmentCode" class="demo-code">
           <div class="demo-code-actions">
-            <button type="button" :disabled="busy" @click="showOtpPopup = true">Xem lại mã OTP demo</button>
+            <button type="button" :disabled="busy" @click="showOtpPopup = true">Xem lại mã OTP</button>
           </div>
         </div>
         <label for="recovery-code">{{ developmentCode ? 'Mã OTP demo' : 'Mã OTP từ SMS' }}</label>
@@ -75,28 +75,11 @@
       <RouterLink to="/login">Quay lại đăng nhập</RouterLink>
     </footer>
 
-    <div
-      v-if="showOtpPopup && developmentCode"
-      class="otp-temp-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="recovery-otp-popup-title"
-      @click.self="showOtpPopup = false"
-    >
-      <div class="otp-temp-card">
-        <div class="otp-temp-head">
-          <h2 id="recovery-otp-popup-title">Mã OTP demo</h2>
-          <button type="button" class="otp-temp-close" aria-label="Đóng" @click="showOtpPopup = false">✕</button>
-        </div>
-        <p class="otp-temp-desc">Dùng mã này để thử khôi phục mật khẩu trên dữ liệu demo.</p>
-        <div class="otp-temp-code">{{ developmentCode }}</div>
-        <div class="otp-temp-actions">
-          <button type="button" class="otp-temp-btn-secondary" @click="showOtpPopup = false">Đóng</button>
-          <button type="button" class="otp-temp-btn-primary" @click="fillDevelopmentCode">Điền mã OTP ngay</button>
-        </div>
-      </div>
-    </div>
-    <OtpUnavailableDialog v-if="showOtpUnavailable" @dismiss="showOtpUnavailable = false" />
+    <OtpUnavailableDialog
+      v-if="(showOtpPopup && developmentCode) || showOtpUnavailable"
+      :otp-code="showOtpPopup ? developmentCode : null"
+      @dismiss="dismissOtpDialog"
+    />
   </section>
 </template>
 
@@ -143,9 +126,13 @@ function asApiError(error: unknown): ApiErrorLike {
   return typeof error === 'object' && error !== null ? (error as ApiErrorLike) : {};
 }
 function clearSecrets() { code.value = ''; password.value = ''; confirmPassword.value = ''; }
-function fillDevelopmentCode() {
-  if (developmentCode.value) code.value = developmentCode.value;
+async function dismissOtpDialog() {
   showOtpPopup.value = false;
+  showOtpUnavailable.value = false;
+  if (store.challenge) {
+    await nextTick();
+    if (active) codeInput.value?.focus();
+  }
 }
 async function requestCode() {
   if (busy.value || !active || done.value) return;
@@ -159,6 +146,8 @@ async function requestCode() {
     if (documentType.value === 2 && !/^[A-Z]{2,3}$/.test(nationalityCode.value)) return reject('country', 'Nhập mã quốc gia cấp hộ chiếu gồm 2–3 chữ cái.');
   }
   if (Date.now() < resendAt) { error.value = 'Vui lòng chờ đủ 60 giây trước khi yêu cầu mã mới.'; return; }
+  showOtpUnavailable.value = false;
+  showOtpPopup.value = false;
   busy.value = true;
   const version = ++requestVersion;
   try {
@@ -169,9 +158,9 @@ async function requestCode() {
     developmentCode.value = typeof devCode === 'string' && /^[0-9]{6}$/.test(devCode) ? devCode : null;
     showOtpPopup.value = Boolean(developmentCode.value);
     message.value = developmentCode.value
-      ? 'Mã OTP demo đã sẵn sàng.'
+      ? 'Có vấn đề với gửi mã OTP qua SĐT, hãy dùng mã OTP demo được cấp.'
       : 'Nếu thông tin khớp tài khoản đang hoạt động, bạn sẽ nhận được mã SMS. Nếu chưa nhận được, kiểm tra giấy tờ và số điện thoại đăng ký hoặc liên hệ phòng khám.';
-    await nextTick(); if (active) codeInput.value?.focus();
+    await nextTick(); if (active && !showOtpPopup.value) codeInput.value?.focus();
   } catch (err: unknown) {
     if (active && version === requestVersion) {
       clearSecrets();
@@ -197,7 +186,7 @@ async function submit() {
   try {
     await passwordRecoveryService.reset(store.challenge.challengeId, phone.value, code.value, password.value, ...identityArguments());
     if (!active || version !== requestVersion) return;
-    store.clear(); phone.value = ''; citizenId.value = ''; nationalityCode.value = ''; clearSecrets(); developmentCode.value = null; showOtpPopup.value = false; done.value = true;
+    store.clear(); phone.value = ''; citizenId.value = ''; nationalityCode.value = ''; clearSecrets(); developmentCode.value = null; showOtpPopup.value = false; showOtpUnavailable.value = false; done.value = true;
     message.value = 'Đã đặt mật khẩu mới. Vui lòng đăng nhập lại bằng mật khẩu mới.';
   } catch (err: unknown) {
     if (active && version === requestVersion) { clearSecrets(); error.value = asApiError(err).response?.data?.message || 'Chưa xác định được kết quả. Hãy thử đăng nhập bằng mật khẩu mới hoặc yêu cầu mã khác.'; }
@@ -205,12 +194,12 @@ async function submit() {
 }
 function changeIdentity() {
   if (busy.value) return;
-  ++requestVersion; store.clear(); clearSecrets(); developmentCode.value = null; showOtpPopup.value = false; phone.value = ''; citizenId.value = ''; nationalityCode.value = ''; error.value = ''; message.value = ''; invalidField.value = '';
+  ++requestVersion; store.clear(); clearSecrets(); developmentCode.value = null; showOtpPopup.value = false; showOtpUnavailable.value = false; phone.value = ''; citizenId.value = ''; nationalityCode.value = ''; error.value = ''; message.value = ''; invalidField.value = '';
   // Keep the local resend deadline; changing the form must not bypass the server cooldown.
   nextTick(() => phoneInput.value?.focus());
 }
 onMounted(() => { store.clear(); phoneInput.value?.focus(); });
-onUnmounted(() => { active = false; ++requestVersion; store.clear(); clearSecrets(); developmentCode.value = null; showOtpPopup.value = false; phone.value = ''; citizenId.value = ''; nationalityCode.value = ''; message.value = ''; });
+onUnmounted(() => { active = false; ++requestVersion; store.clear(); clearSecrets(); developmentCode.value = null; showOtpPopup.value = false; showOtpUnavailable.value = false; phone.value = ''; citizenId.value = ''; nationalityCode.value = ''; message.value = ''; });
 </script>
 
 <style scoped>
@@ -507,92 +496,6 @@ button:disabled {
   color: #1e40af;
   border: 1px solid #bfdbfe;
   box-shadow: none;
-}
-
-.otp-temp-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 2000;
-  display: grid;
-  place-items: center;
-  padding: 1rem;
-  background: rgba(15, 45, 89, 0.5);
-  backdrop-filter: blur(3px);
-}
-
-.otp-temp-card {
-  width: min(420px, 100%);
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 16px;
-  padding: 1.25rem 1.35rem;
-  box-shadow: 0 24px 50px rgba(15, 23, 42, 0.25);
-}
-
-.otp-temp-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.otp-temp-head h2 {
-  margin: 0;
-  font-size: 1.05rem;
-  color: #0f2d59;
-}
-
-.otp-temp-close {
-  width: auto !important;
-  min-height: 32px !important;
-  margin: 0 !important;
-  padding: 0.2rem 0.55rem !important;
-  background: #f1f5f9 !important;
-  color: #334155 !important;
-  box-shadow: none !important;
-}
-
-.otp-temp-desc {
-  margin: 0.65rem 0 0.85rem;
-  font-size: 0.86rem;
-  color: #475569;
-  line-height: 1.45;
-  text-align: left;
-}
-
-.otp-temp-code {
-  text-align: center;
-  font-size: 2rem;
-  font-weight: 850;
-  letter-spacing: 0.35rem;
-  color: #1857b6;
-  background: #eff6ff;
-  border: 1.5px dashed #93c5fd;
-  border-radius: 12px;
-  padding: 0.85rem 1rem;
-  margin-bottom: 1rem;
-}
-
-.otp-temp-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.6rem;
-}
-
-.otp-temp-btn-secondary {
-  width: auto !important;
-  margin: 0 !important;
-  padding: 0.5rem 1rem !important;
-  background: #ffffff !important;
-  color: #334155 !important;
-  border: 1px solid #cbd5e1 !important;
-  box-shadow: none !important;
-}
-
-.otp-temp-btn-primary {
-  width: auto !important;
-  margin: 0 !important;
-  padding: 0.5rem 1rem !important;
 }
 
 @media (max-width: 440px) {

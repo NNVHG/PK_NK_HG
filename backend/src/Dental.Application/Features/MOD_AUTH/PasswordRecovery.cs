@@ -33,6 +33,7 @@ public interface IPasswordRecoverySms
 public interface IPasswordRecoveryDelivery
 {
     bool IsConfigured { get; }
+    bool ShowDevelopmentCode => false;
     bool Enqueue(string phone, RecoveryCode code);
 }
 
@@ -102,7 +103,7 @@ public sealed class PasswordRecoveryService(IPasswordRecoveryRepository reposito
         // Enqueue without awaiting external delivery: provider latency must not identify registered accounts.
         if (account is not null && !sms.Enqueue(account.Phone, code))
             codes.Revoke(request.Phone, code.ChallengeId);
-        return Result<RecoveryResponse>.Success(new(code.ChallengeId));
+        return Result<RecoveryResponse>.Success(new(code.ChallengeId, DevelopmentCode: sms.ShowDevelopmentCode && account is not null ? code.Code : null));
     }
 
     public async Task<Result<bool>> ResetAsync(ResetPasswordRequest request, CancellationToken ct = default)
