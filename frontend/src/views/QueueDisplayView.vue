@@ -69,7 +69,7 @@
         <div class="welcome-tag">HỆ THỐNG Y TẾ NHA KHOA KỸ THUẬT CAO</div>
         <h2 class="welcome-heading">Chào Mừng Quý Khách Đến Khám & Chăm Sóc Răng Miệng</h2>
         <p class="welcome-desc">
-          Vui lòng chờ tại sảnh tiếp đón. Khi Nha sĩ gọi, màn hình sẽ hiển thị tên, số thứ tự và phòng.
+          Vui lòng chờ tại sảnh tiếp đón. Khi Nha sĩ hoặc Phụ tá gọi, màn hình sẽ hiển thị tên, số thứ tự và phòng.
         </p>
       </div>
 

@@ -52,6 +52,7 @@ export interface QueueEntryResponse {
   patientDateOfBirth?: string | null;
   isChildPatient?: boolean;
   missingGuardianAccount?: boolean;
+  tvCallExpiresAtUtc?: string | null;
 }
 
 export type OpenCheckInEntry = Pick<QueueEntryResponse, 'patientId' | 'queueEntryId' | 'queueNumber' | 'queueDate'>;

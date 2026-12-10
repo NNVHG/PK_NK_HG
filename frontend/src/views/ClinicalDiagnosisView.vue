@@ -39,10 +39,10 @@
                 v-if="canCallOnTv"
                 type="button"
                 class="btn btn-outline-sm"
-                :disabled="busy || needsReview"
+                :disabled="busy || needsReview || tvSeconds > 0"
                 @click="triggerTvRecall"
               >
-                {{ tvCalling ? 'Đang gửi lời mời…' : 'Gọi lại trên TV' }}
+                {{ tvCalling ? 'Đang gửi lời mời…' : tvSeconds > 0 ? `TV đang gọi · ${tvSeconds}s` : 'Gọi lại trên TV' }}
               </button>
               <button type="button" class="btn btn-outline-sm" :disabled="busy" @click="reloadVisit">
                 {{ dirty ? 'Hủy sửa & tải lại' : 'Tải lại' }}
@@ -241,6 +241,7 @@ import DiagnosisAutocomplete from '@/components/DiagnosisAutocomplete.vue';
 import SafetyAlertBanner from '@/components/SafetyAlertBanner.vue';
 
 import { useAuthStore } from '@/stores/auth';
+import { useQueueTvCountdown } from '@/composables/useQueueTvCountdown';
 import { queueService, type QueueEntryResponse } from '@/services/queue';
 import { visitsService } from '@/services/visits';
 import { appointmentsService, type BookingDentist } from '@/services/appointments';
@@ -275,7 +276,10 @@ const targetDentistId = computed(() => auth.role === 'DENTIST' ? auth.user?.user
 const visitNavQuery = computed(() => selected.value?.queueEntryId ? { queueEntryId: String(selected.value.queueEntryId) } : undefined);
 const busy = computed(() => loadingQueue.value || loadingVisit.value || starting.value || saving.value || tvCalling.value);
 const canCallOnTv = computed(() => auth.role === 'DENTIST' && selected.value?.status === 6 &&
+  selected.value.queueDate === new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }) &&
   selected.value.dentistId === auth.user?.userId && Boolean(selected.value.visitId));
+const tvCallSeconds = useQueueTvCountdown(canCallOnTv);
+const tvSeconds = computed(() => tvCallSeconds(selected.value));
 const canEdit = computed(() => !needsReview.value && !visit.value?.isLocked && ['InProgress', 'Correcting'].includes(visit.value?.status ?? '')
   && (auth.role === 'ADMIN' || (auth.role === 'DENTIST' && visit.value?.dentistId === auth.user?.userId)));
 const canStart = computed(() => !needsReview.value && !visit.value?.isLocked && ['Created', 'InProgress'].includes(visit.value?.status ?? '')
@@ -456,7 +460,7 @@ async function saveDiagnosis() {
 
 async function triggerTvRecall() {
   const entry = selected.value;
-  if (!entry || !canCallOnTv.value || busy.value || needsReview.value) return;
+  if (!entry || !canCallOnTv.value || busy.value || needsReview.value || tvSeconds.value > 0) return;
   const ticket = life;
   clearTvCallStatus();
   actionError.value = '';
@@ -466,6 +470,7 @@ async function triggerTvRecall() {
     if (ticket !== life) return;
     if (result.queueEntryId !== entry.queueEntryId || result.visitId !== entry.visitId ||
       result.status !== 6 || result.dentistId !== auth.user?.userId) throw new Error('Unexpected invitation');
+    selected.value = result;
     tvCalledMsg.value = 'Đã gửi lời mời tới TV phòng chờ.';
   } catch (error) {
     if (ticket === life) actionError.value = errorMessage(error, 'Không thể gửi lời mời tới TV. Tải lại hồ sơ và thử lại.');

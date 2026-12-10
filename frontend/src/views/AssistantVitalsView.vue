@@ -68,8 +68,8 @@
         <div class="patient-header-right">
           <span class="queue-status-tag" :data-status="selected.status">{{ selected.statusText }}</span>
           <span v-if="visit" class="visit-status-tag">{{ visitStatusLabel }}</span>
-          <button v-if="canRecallOnTv" type="button" class="btn" :disabled="busy || recallingOnTv" @click="recallOnTv">
-            {{ recallingOnTv ? 'Đang gửi lời mời…' : 'Gọi lại trên TV' }}
+          <button v-if="canRecallOnTv" type="button" class="btn" :disabled="busy || recallingOnTv || tvSeconds > 0" @click="recallOnTv">
+            {{ recallingOnTv ? 'Đang gửi lời mời…' : tvSeconds > 0 ? `TV đang gọi · ${tvSeconds}s` : 'Gọi lại trên TV' }}
           </button>
           <button type="button" class="btn" :disabled="busy" @click="reloadAll">↻ Tải lại</button>
         </div>
@@ -289,6 +289,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import SafetyAlertBanner from '@/components/SafetyAlertBanner.vue';
 import { useAuthStore } from '@/stores/auth';
+import { useQueueTvCountdown } from '@/composables/useQueueTvCountdown';
 import { queueService, type QueueEntryResponse } from '@/services/queue';
 import { visitsService } from '@/services/visits';
 import {
@@ -370,6 +371,8 @@ const canRecallOnTv = computed(() => {
     Boolean(entry?.visitId && entry.visitId === visit.value?.visitId && canWriteVisit.value &&
       entry.queueDate === today && entry.status === 6 && entry.dentistId === teamDentistId.value);
 });
+const tvCallSeconds = useQueueTvCountdown(canRecallOnTv);
+const tvSeconds = computed(() => tvCallSeconds(selected.value));
 const visitVitals = computed(() => {
   const activeId = visit.value?.visitId;
   return activeId ? vitalSigns.value.filter(record => record.visitId === activeId) : [];
@@ -567,15 +570,18 @@ async function getTeamDentistId() {
 
 async function recallOnTv() {
   const entry = selected.value;
-  if (!entry || !canRecallOnTv.value || busy.value || recallingOnTv.value) return;
+  if (!entry || !canRecallOnTv.value || busy.value || recallingOnTv.value || tvSeconds.value > 0) return;
   const ticket = loadVersion;
   recallingOnTv.value = true;
   actionError.value = '';
   successMessage.value = '';
   try {
-    await queueService.callOnTv(entry.queueEntryId);
-    if (ticket === loadVersion)
-      successMessage.value = `Đã gửi lời mời số ${numberLabel(entry.queueNumber)} tới TV phòng chờ.`;
+    const result = await queueService.callOnTv(entry.queueEntryId);
+    if (ticket !== loadVersion) return;
+    if (result.queueEntryId !== entry.queueEntryId || result.visitId !== entry.visitId ||
+        result.status !== 6 || result.dentistId !== entry.dentistId) throw new Error('Unexpected invitation');
+    selected.value = result;
+    successMessage.value = `Đã gửi lời mời số ${numberLabel(entry.queueNumber)} tới TV phòng chờ.`;
   } catch (error: unknown) {
     if (ticket === loadVersion)
       actionError.value = errorMessage(error, 'Không thể gửi lời mời tới TV. Vui lòng tải lại lượt khám.');

@@ -158,8 +158,8 @@
 
         <div class="queue-card-actions">
           <button v-if="canCallOnTv(row)" type="button" class="btn-recall-tv"
-            :disabled="loading || writing || needsReview" @click="handleCallOnTv(row)">
-            {{ callingOnTv ? 'Đang gửi lời mời…' : 'Gọi lại trên TV' }}
+            :disabled="loading || writing || needsReview || tvCallSeconds(row) > 0" @click="handleCallOnTv(row)">
+            {{ callingOnTv ? 'Đang gửi lời mời…' : tvCallSeconds(row) > 0 ? `TV đang gọi · ${tvCallSeconds(row)}s` : 'Gọi lại trên TV' }}
           </button>
           <button v-if="canAssistCalledEntry(row)" type="button" class="btn-open-clinical"
             :disabled="loading || writing || needsReview" @click="startForDentist(row)">
@@ -314,6 +314,7 @@
 import { computed, onMounted, onUnmounted, ref, watch, type ComponentPublicInstance } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
+import { useQueueTvCountdown } from '@/composables/useQueueTvCountdown';
 import { queueService, type QueueEntryResponse, type CallingDentist } from '@/services/queue';
 import { WORKSPACE_UPDATED_EVENT, workspacesService } from '@/services/workspaces';
 import { formatQueueNumber } from '@/utils/statusLabels';
@@ -538,8 +539,9 @@ function canAssistCalledEntry(entry: QueueEntryResponse) {
 }
 function canCallOnTv(entry: QueueEntryResponse) {
   return canAssistCalledEntry(entry) || (authStore.role === 'DENTIST' && entry.status === 6 &&
-    entry.dentistId === authStore.user?.userId && Boolean(entry.visitId));
+    entry.queueDate === todayVN() && entry.dentistId === authStore.user?.userId && Boolean(entry.visitId));
 }
+const tvCallSeconds = useQueueTvCountdown(computed(() => rows.value.some(canCallOnTv)));
 async function startForDentist(entry: QueueEntryResponse) {
   const dentistId = teamDentistId.value;
   if (dentistId === null || !canAssistCalledEntry(entry) || loading.value || writing.value || needsReview.value) return;
@@ -561,7 +563,7 @@ async function startForDentist(entry: QueueEntryResponse) {
   }
 }
 async function handleCallOnTv(entry: QueueEntryResponse) {
-  if (loading.value || writing.value || needsReview.value || !canCallOnTv(entry)) return;
+  if (loading.value || writing.value || needsReview.value || !canCallOnTv(entry) || tvCallSeconds(entry) > 0) return;
   const ticket = life;
   callingOnTv.value = true;
   error.value = '';
@@ -570,6 +572,7 @@ async function handleCallOnTv(entry: QueueEntryResponse) {
     const result = await queueService.callOnTv(entry.queueEntryId);
     if (ticket !== life) return;
     if (result.queueEntryId !== entry.queueEntryId || !canCallOnTv(result)) throw new Error('Unexpected invitation');
+    rows.value = rows.value.map(row => row.queueEntryId === result.queueEntryId ? result : row);
     actionMsg.value = `Đã gửi lời mời số ${numberLabel(result.queueNumber)} tới TV phòng chờ.`;
   } catch (err: unknown) {
     if (ticket !== life) return;

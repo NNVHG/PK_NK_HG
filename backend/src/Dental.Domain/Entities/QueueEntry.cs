@@ -78,7 +78,7 @@ public sealed class QueueEntry : BaseEntity
             (last.FromStatus == QueueStatus.Waiting || last.FromStatus == QueueStatus.Calling) &&
             last.Reason == QueueStatusHistory.PublicInvitationReason &&
             last.ChangedByUserId.HasValue &&
-            DentistId == last.ChangedByUserId)
+            DentistId.HasValue)
         {
             PublicCalledAtUtc = last.ChangedAt;
             PublicCalledByUserId = last.ChangedByUserId;

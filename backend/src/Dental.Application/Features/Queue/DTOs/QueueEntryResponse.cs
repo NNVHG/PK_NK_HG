@@ -26,5 +26,6 @@ public sealed record QueueEntryResponse(
     bool PatientAccountCreated = false,
     DateOnly? PatientDateOfBirth = null,
     bool IsChildPatient = false,
-    bool MissingGuardianAccount = false
+    bool MissingGuardianAccount = false,
+    DateTime? TvCallExpiresAtUtc = null
 );

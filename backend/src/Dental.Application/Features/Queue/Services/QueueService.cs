@@ -1406,6 +1406,16 @@ public sealed class QueueService
                 if (chairReady.IsFailure)
                     return Result<QueueEntryResponse>.Failure(chairReady.Error);
 
+                // Nhấp lại từ hai thiết bị không phát trùng hoặc gia hạn lời mời đang chạy.
+                var now = _vietnamClock.UtcNow;
+                if (entry.PublicCalledAtUtc is DateTime calledAt && calledAt <= now && calledAt + PublicCallLifetime > now)
+                {
+                    var activeCalls = await _queueRepository.GetActivePublicCallsAsync(
+                        entry.QueueDate, now - PublicCallLifetime, now, transactionCt);
+                    if (activeCalls.Any(call => call.QueueEntryId == entry.QueueEntryId))
+                        return Result<QueueEntryResponse>.Success(await ToResponseAsync(entry, transactionCt));
+                }
+
                 return await RecordInvitationAsync(entry, QueueStatus.Calling, actorUserId, true, ipAddress, transactionCt);
             }, ct);
         }
@@ -1529,7 +1539,10 @@ public sealed class QueueService
             q.Appointment?.IsEmergency ?? false,
             PatientDateOfBirth: patientDob,
             IsChildPatient: isChild,
-            MissingGuardianAccount: missingGuardianAccount
+            MissingGuardianAccount: missingGuardianAccount,
+            TvCallExpiresAtUtc: q.Status == QueueStatus.Calling && q.QueueDate == today
+                ? q.PublicCalledAtUtc + PublicCallLifetime
+                : null
         );
     }
 
