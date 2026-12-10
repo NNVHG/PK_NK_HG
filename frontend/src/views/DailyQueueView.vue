@@ -94,47 +94,6 @@
 
     <p v-if="loading" class="notice notice-loading" role="status">Đang tải hàng đợi…</p>
     <p v-if="actionMsg" class="notice notice-success" role="status">{{ actionMsg }}</p>
-    <section v-if="authStore.role === 'DENTIST'" class="unfinished-panel" aria-labelledby="unfinished-title"
-      :aria-busy="unfinishedLoading">
-      <header class="unfinished-heading">
-        <h2 id="unfinished-title">Ca khám dở</h2>
-        <span class="unfinished-count">{{ unfinished.length }} ca</span>
-      </header>
-      <p v-if="unfinishedError" class="notice notice-error" role="alert">{{ unfinishedError }}</p>
-      <p v-if="unfinishedLoading && !unfinished.length" class="unfinished-empty" role="status">Đang tải ca khám…</p>
-      <p v-else-if="!unfinished.length && !unfinishedError" class="unfinished-empty">Bạn chưa có ca khám dở.</p>
-      <ol v-if="unfinished.length" class="unfinished-list">
-        <li v-for="{ visit: v, entry } in unfinishedCards" :key="v.visitId" class="unfinished-card"
-          :class="`unfinished-card--${v.queueStatus ?? 'unlinked'}`">
-          <div class="unfinished-patient">
-            <span v-if="v.queueNumber" class="unfinished-number">{{ numberLabel(v.queueNumber) }}</span>
-            <div class="unfinished-identity">
-              <strong>{{ v.patientName }}</strong>
-              <div class="unfinished-meta">
-                <span v-if="v.patientCode">{{ v.patientCode }}</span>
-                <span>Lần khám #{{ v.visitId }}</span>
-                <time v-if="v.queueDate" :datetime="v.queueDate">{{ v.queueDate.split('-').reverse().join('/') }}</time>
-                <span v-if="v.roomName">{{ v.roomName }}</span>
-              </div>
-            </div>
-          </div>
-          <span class="unfinished-state">{{ unfinishedStatus(v) }}</span>
-          <div class="unfinished-actions">
-            <template v-if="entry && canOpenUnfinished(entry)">
-              <RouterLink :to="clinicalLocation(entry)" class="unfinished-action unfinished-action--primary">
-                {{ entry.status === 6 ? 'Bắt đầu khám' : entry.status === 1 ? 'Mở để khám lại' : 'Mở ca khám' }}
-              </RouterLink>
-              <button v-if="canPause(entry)" type="button" class="unfinished-action"
-                :disabled="visitActionBlocked || unfinishedLoading || !!unfinishedError" @click="openPause(entry)">Tạm dừng ca</button>
-            </template>
-            <button v-else-if="entry && canResume(entry)" type="button" class="unfinished-action unfinished-action--primary"
-              :disabled="visitActionBlocked || unfinishedLoading || !!unfinishedError" @click="openResume(entry)">Tiếp tục khám</button>
-            <RouterLink v-else :to="{path:'/management/patients/'+v.patientId,query:{tab:'timeline',visitId:v.visitId}}"
-              class="unfinished-action">Xem hồ sơ</RouterLink>
-          </div>
-        </li>
-      </ol>
-    </section>
     <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
     <p v-if="dentistError" class="notice notice-error" role="alert">{{ dentistError }}</p>
     <p v-if="needsReview" class="notice notice-warning" role="alert">Hãy tải lại hàng đợi để đối chiếu trạng thái trước khi thao tác tiếp.</p>
@@ -217,7 +176,7 @@
     <section v-if="cancelRow" aria-labelledby="cancel-title" class="cancel-panel">
       <h2 id="cancel-title">{{ cancelClinical ? 'Hủy ca đã bắt đầu khám' : 'Hủy lượt chờ chưa khám' }}</h2>
       <p>{{ numberLabel(cancelRow.queueNumber) }} · {{ cancelRow.patientName }} · {{ cancelRow.patientCode }} · {{ cancelRow.queueDate }}</p>
-      <p v-if="cancelClinical">Hủy ca sẽ nhả phòng điều trị và tự hủy hóa đơn Draft chưa thu trong cùng thao tác. Giữ lịch sử, lý do và các dòng hóa đơn. Ca đã phát sinh thanh toán không thể hủy qua thao tác này.</p>
+      <p v-if="cancelClinical">Hủy ca sẽ hủy bỏ toàn bộ dữ liệu khám (chẩn đoán, ghi chú, sơ đồ răng FDI, dịch vụ, ảnh tải lên trong ca, đơn thuốc chưa cấp phát &amp; hóa đơn nháp), không lưu vào lịch sử khám và giải phóng phòng điều trị. Sinh hiệu và tiền sử/dị ứng (nếu có) vẫn được giữ lại. Ca đã phát sinh thanh toán hoặc đã cấp phát thuốc không thể hủy qua thao tác này.</p>
       <p v-else>Chỉ hủy lượt đang chờ trước lần khám. Lượt đã bắt đầu khám hoặc trở về sau chụp ảnh cần xử lý theo quy trình chuyên môn.</p>
       <form @submit.prevent="handleCancellation">
         <label for="cancel-reason">Lý do ({{ cancelClinical ? 'bắt buộc' : 'không bắt buộc' }}, tối đa 500 ký tự)</label>
@@ -343,7 +302,7 @@ import { computed, onMounted, onUnmounted, ref, watch, type ComponentPublicInsta
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { useQueueTvCountdown } from '@/composables/useQueueTvCountdown';
-import { queueService, type QueueEntryResponse, type CallingDentist, type UnfinishedDentistVisit } from '@/services/queue';
+import { queueService, type QueueEntryResponse, type CallingDentist } from '@/services/queue';
 import { WORKSPACE_UPDATED_EVENT, workspacesService } from '@/services/workspaces';
 import { formatQueueNumber } from '@/utils/statusLabels';
 
@@ -500,87 +459,12 @@ async function loadDentists() {
     if (ticket === dentistVersion) dentistsLoading.value = false;
   }
 }
-const unfinished = ref<UnfinishedDentistVisit[]>([]);
-const unfinishedError = ref('');
-const unfinishedLoading = ref(false);
-const unfinishedCards = computed(() => {
-  const today = todayVN();
-  const order: Partial<Record<number, number>> = { 2: 0, 6: 1, 1: 1, 8: 2, 5: 3 };
-  return unfinished.value.map(visit => ({
-    visit,
-    entry: unfinishedQueueEntry(visit),
-    rank: visit.queueDate === today && !visit.isLocked ? order[visit.queueStatus ?? 0] ?? 4 : 4,
-  })).sort((first, second) => first.rank - second.rank);
-});
-let unfinishedVersion = 0;
 function todayVN() {
   return new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Ho_Chi_Minh', dateStyle:'short'}).format(new Date());
-}
-function unfinishedQueueEntry(visit: UnfinishedDentistVisit): VisitQueueAction | null {
-  if (visit.isLocked || !visit.queueEntryId || !visit.queueNumber || !visit.queueDate || !visit.queueStatus) return null;
-  return {
-    queueEntryId: visit.queueEntryId, visitId: visit.visitId, queueDate: visit.queueDate,
-    queueNumber: visit.queueNumber, status: visit.queueStatus, dentistId: visit.dentistId ?? null,
-    patientName: visit.patientName,
-  };
-}
-function canOpenUnfinished(entry: VisitQueueAction) {
-  return entry.queueDate === todayVN() && entry.dentistId === authStore.user?.userId && [1, 2, 6].includes(entry.status);
-}
-function unfinishedStatus(visit: UnfinishedDentistVisit) {
-  if (visit.isLocked) return 'Đã khóa';
-  if (!visit.queueEntryId) return 'Chưa có lượt chờ';
-  if (visit.queueStatus === 2 && visit.queueDate && visit.queueDate < todayVN()) return 'Đang khám · Qua ngày';
-  const labels: Partial<Record<number, string>> = {
-    1: 'Chờ khám lại', 2: 'Đang khám', 5: 'Đang chụp ảnh', 6: 'Đang mời vào phòng', 8: 'Tạm dừng',
-  };
-  return labels[visit.queueStatus ?? 0] ?? 'Hồ sơ còn mở';
-}
-async function loadUnfinished() {
-  if (authStore.role !== 'DENTIST') return;
-  const request = ++unfinishedVersion;
-  unfinishedLoading.value = true;
-  try {
-    const list = await queueService.getMyUnfinishedVisits();
-    if (request === unfinishedVersion) { unfinished.value = list; unfinishedError.value = ''; }
-  } catch (error) {
-    if (request !== unfinishedVersion) return;
-    const httpStatus = (error as { response?: { status?: number } })?.response?.status;
-    if (httpStatus !== 404 && httpStatus !== 405) {
-      unfinishedError.value = 'Không tải được ca dở dang. Vui lòng tải lại hàng đợi.';
-      return;
-    }
-    // Chỉ dùng API cũ khi máy chủ chưa có endpoint mới.
-    try {
-      const dentistId = authStore.user?.userId;
-      if (!dentistId) throw new Error('Dentist identity missing');
-      const active = await queueService.getToday(1, 2, dentistId);
-      if (request !== unfinishedVersion) return;
-      unfinished.value = active.items.filter(row => row.visitId).map(row => ({
-        visitId: row.visitId!,
-        patientId: row.patientId,
-        patientName: row.patientName,
-        patientCode: row.patientCode,
-        queueEntryId: row.queueEntryId,
-        queueDate: row.queueDate,
-        queueNumber: row.queueNumber,
-        queueStatus: row.status,
-        dentistId: row.dentistId,
-        roomName: row.roomName,
-        startedAt: null
-      }));
-      unfinishedError.value = 'Danh sách dự phòng chỉ gồm ca đang khám hôm nay. Khởi động lại API để tải đủ ca dở dang.';
-    } catch {
-      if (request === unfinishedVersion) unfinishedError.value = 'Không tải được ca dở dang. Tải lại hàng đợi hoặc khởi động lại API.';
-    }
-  } finally {
-    if (request === unfinishedVersion) unfinishedLoading.value = false;
-  }
 }
 async function load(targetPage = 1) {
   if (cancelling.value || routingImaging.value || changingAbsence.value || pausing.value || resuming.value || transferring.value) return;
   if (!Number.isInteger(targetPage) || targetPage < 1 || targetPage > 1_000_000 || ![0, 1, 2, 3, 4, 5, 6, 7, 8].includes(status.value)) return;
-  const unfinishedTask = loadUnfinished();
   closeCancellation();
   closeImaging();
   closeAbsence();
@@ -598,7 +482,6 @@ async function load(targetPage = 1) {
     updatedAt.value = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date());
   } catch { if (ticket === version) error.value = 'Không thể tải hàng đợi. Vui lòng tải lại.'; }
   finally {
-    await unfinishedTask;
     if (ticket === version) loading.value = false;
   }
 }
@@ -672,11 +555,11 @@ async function handleCallNext() {
     if (ticket !== life) return;
     const anyErr = err as { response?: { data?: { message?: string } } };
     if (authStore.role === 'DENTIST' && (err as {response?:{data?:{code?:string}}}).response?.data?.code === 'CHK_009') {
-      await loadUnfinished();
       if (ticket === life) {
+        status.value = 2;
         error.value = '';
-        actionMsg.value = 'Còn ca khám đang mở. Chọn ca bên dưới để tiếp tục thay vì gọi lượt mới.';
-        await load(page.value);
+        actionMsg.value = 'Bạn còn ca khám đang mở trong hàng đợi hôm nay. Vui lòng hoàn tất hoặc hủy ca khám đó trước khi gọi lượt mới.';
+        await load(1);
       }
       return;
     }
@@ -903,15 +786,12 @@ async function handleAbsence() {
 const numberLabel = formatQueueNumber;
 
 onMounted(async () => {
-  globalThis.window?.addEventListener('overnight-visit-resolved', loadUnfinished);
   const ticket = life;
   if (authStore.role === 'ASSISTANT') globalThis.window?.addEventListener(WORKSPACE_UPDATED_EVENT, refreshAssistantWorkspace);
   await loadAssistantWorkspace();
   if (ticket === life) await Promise.all([load(), loadDentists()]);
 });
 onUnmounted(() => {
-  globalThis.window?.removeEventListener('overnight-visit-resolved', loadUnfinished);
-  unfinishedVersion++;
   globalThis.window?.removeEventListener(WORKSPACE_UPDATED_EVENT, refreshAssistantWorkspace);
   life++; version++; dentistVersion++; linkedVersion++;
   clearCancellation(); clearImaging(); clearAbsence(); clearPause(); clearResume(); clearTransfer();
@@ -936,157 +816,6 @@ onUnmounted(() => {
   color: var(--ink);
   display: grid;
   gap: 1rem;
-}
-
-.unfinished-panel {
-  display: grid;
-  gap: 0.75rem;
-  padding: 0.85rem;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: #f7fafc;
-  container: unfinished / inline-size;
-}
-
-.unfinished-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.unfinished-heading h2 {
-  margin: 0;
-  color: var(--ink);
-  font-size: 1.08rem;
-}
-
-.unfinished-count,
-.unfinished-state {
-  padding: 0.22rem 0.55rem;
-  border-radius: 6px;
-  background: #ebf1f6;
-  color: #3b5268;
-  font-size: 0.8rem;
-  font-weight: 650;
-}
-
-.unfinished-empty,
-.unfinished-panel .notice {
-  margin: 0;
-}
-
-.unfinished-empty {
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-.unfinished-list {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.unfinished-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
-  align-items: start;
-  gap: 0.6rem 0.8rem;
-  padding: 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
-}
-
-.unfinished-patient {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.65rem;
-  min-inline-size: 0;
-}
-
-.unfinished-number {
-  padding: 0.35rem 0.5rem;
-  border-radius: 7px;
-  background: #edf3fa;
-  color: #17476a;
-  font-size: 0.8rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.unfinished-identity {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
-
-.unfinished-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 0.65rem;
-  margin-block-start: 0.2rem;
-  color: var(--muted);
-  font-size: 0.8rem;
-}
-
-.unfinished-state {
-  justify-self: end;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-
-.unfinished-card--2 .unfinished-state { background: #e5f5ef; color: #176047; }
-.unfinished-card--8 .unfinished-state { background: #fff1d8; color: #7e4a10; }
-.unfinished-card--5 .unfinished-state,
-.unfinished-card--6 .unfinished-state { background: #e9f2ff; color: #245683; }
-
-.unfinished-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-  grid-column: 1 / -1;
-}
-
-.unfinished-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-block-size: 40px;
-  padding: 0.35rem 0.7rem;
-  border: 1px solid #bdd0de;
-  border-radius: 8px;
-  background: var(--surface);
-  color: #244d6b;
-  font: inherit;
-  font-size: 0.85rem;
-  font-weight: 650;
-  text-align: center;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.unfinished-action:hover:not(:disabled) { border-color: #729aaf; background: #edf5fa; }
-.unfinished-action--primary { border-color: var(--teal-dark); background: var(--teal-dark); color: #fff; }
-.unfinished-action--primary:hover:not(:disabled) { border-color: #084b49; background: #084b49; }
-.unfinished-action:focus-visible { outline: 2px solid #245683; outline-offset: 2px; }
-.unfinished-action:disabled { opacity: 0.55; cursor: not-allowed; }
-
-@container unfinished (min-width: 40rem) {
-  .unfinished-card {
-    grid-template-columns: minmax(12rem, 1fr) max-content minmax(0, max-content);
-    align-items: center;
-  }
-
-  .unfinished-actions { grid-column: auto; justify-content: flex-end; }
-}
-
-@container unfinished (max-width: 18rem) {
-  .unfinished-card { grid-template-columns: minmax(0, 1fr); }
-  .unfinished-state { justify-self: start; }
 }
 
 .queue-context,

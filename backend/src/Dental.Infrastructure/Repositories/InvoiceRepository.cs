@@ -103,6 +103,20 @@ public sealed class InvoiceRepository(DentalDbContext db) : IInvoiceRepository
                 EntityType = "Invoice", EntityId = invoice.Id, IpAddress = ip, CreatedAt = DateTime.UtcNow,
                 Detail = JsonSerializer.Serialize(new { visitId, trigger = "visit_cancelled" }) });
         }
+        var now = DateTime.UtcNow;
+        // Hủy toàn bộ dữ liệu khám của ca bị hủy (chẩn đoán/sơ đồ răng/dịch vụ/ảnh), chỉ giữ lại sinh hiệu và tiền sử/dị ứng.
+        var toothConditions = await db.ToothConditions.Where(x => x.VisitId == visitId).ToListAsync(ct);
+        if (toothConditions.Count > 0) db.ToothConditions.RemoveRange(toothConditions);
+        var visitServices = await db.VisitServices.Where(x => x.VisitId == visitId).ToListAsync(ct);
+        if (visitServices.Count > 0) db.VisitServices.RemoveRange(visitServices);
+        var dentalImages = await db.DentalImages.Where(x => x.VisitId == visitId && !x.IsDeleted).ToListAsync(ct);
+        foreach (var image in dentalImages)
+        {
+            image.IsDeleted = true;
+            image.DeletedAt = now;
+            image.DeletedByUserId = userId;
+            image.DeleteReason = "Hủy ca khám";
+        }
         // Keep code, amounts and item snapshots. Queue history in this transaction retains the cancellation reason.
         return Result.Success();
     }

@@ -183,7 +183,9 @@ public sealed class AuthController : ControllerBase
         {
             try
             {
-                await workspaceService.ReleaseOnLogoutAsync(userId.Value, ipAddress, ct);
+                var release = await workspaceService.ReleaseOnLogoutAsync(userId.Value, ipAddress, ct);
+                if (release is { IsFailure: true })
+                    return release.Error.ToActionResult(StatusCodes.Status409Conflict);
             }
             catch (ConcurrentOperationException)
             {

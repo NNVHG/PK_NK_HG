@@ -1099,6 +1099,11 @@ public sealed class QueueService
         {
             if (entry.Visit is not null)
             {
+                if (clinicalCancellation)
+                {
+                    entry.Visit.Diagnosis = null;
+                    entry.Visit.ClinicalNotes = null;
+                }
                 entry.Visit.Status = VisitStatuses.Cancelled;
                 entry.Visit.EndedAt = DateTime.UtcNow;
                 entry.Visit.UpdatedAt = DateTime.UtcNow;

@@ -1,5 +1,6 @@
 using Dental.Application.Interfaces;
 using Dental.Application.Features.MOD_FDI.DTOs;
+using Dental.Domain.Constants;
 using Dental.Domain.Entities;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +16,7 @@ public sealed class ToothConditionRepository(DentalDbContext db) : IToothConditi
     public async Task<IReadOnlyList<LatestToothConditionResponse>> GetLatestForPatientAsync(int patientId, CancellationToken ct = default)
     {
         var patientConditions = db.Set<ToothCondition>().AsNoTracking()
-            .Where(condition => condition.Visit.PatientId == patientId);
+            .Where(condition => condition.Visit.PatientId == patientId && condition.Visit.Status != VisitStatuses.Cancelled);
         return await patientConditions.Where(condition => !patientConditions.Any(other =>
                 other.ToothNumber == condition.ToothNumber && other.Surface == condition.Surface &&
                 (other.CreatedAt > condition.CreatedAt ||

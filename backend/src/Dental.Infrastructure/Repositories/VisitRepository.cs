@@ -55,7 +55,7 @@ public sealed class VisitRepository : IVisitRepository
         int pageSize,
         CancellationToken ct = default)
     {
-        var query = _db.Visits.AsNoTracking().Where(visit => visit.PatientId == patientId);
+        var query = _db.Visits.AsNoTracking().Where(visit => visit.PatientId == patientId && visit.Status != VisitStatuses.Cancelled);
         var totalCount = await query.CountAsync(ct);
         var visits = await query
             .OrderByDescending(visit => visit.CreatedAt)
@@ -73,7 +73,7 @@ public sealed class VisitRepository : IVisitRepository
         int pageSize,
         CancellationToken ct = default)
     {
-        var query = _db.Visits.AsNoTracking().Where(visit => visit.PatientId == patientId);
+        var query = _db.Visits.AsNoTracking().Where(visit => visit.PatientId == patientId && visit.Status != VisitStatuses.Cancelled);
         var totalCount = await query.CountAsync(ct);
 
         // Phép chiếu gồm tên nha sĩ và hai EXISTS tương quan, nên dữ liệu cả trang được lấy trong một truy vấn, không N+1.

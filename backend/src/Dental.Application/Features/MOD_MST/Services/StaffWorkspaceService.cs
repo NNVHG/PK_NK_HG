@@ -10,7 +10,8 @@ using Dental.Domain.Enums;
 namespace Dental.Application.Features.MOD_MST.Services;
 
 public sealed class StaffWorkspaceService(IStaffWorkspaceRepository workspaces, IDentalChairRepository chairs,
-    IUserRepository users, IVisitRepository visits, IQueueRepository queues, IUnitOfWork uow, IAuditLogger audit, VietnamClock clock)
+    IUserRepository users, IVisitRepository visits, IQueueRepository queues, IUnitOfWork uow, IAuditLogger audit, VietnamClock clock,
+    IInvoiceDraftGenerator? invoiceDraft = null)
 {
     public static readonly Error Changed = new("MST_061", "Vị trí đã thay đổi hoặc đang có thao tác đồng thời. Tải lại rồi xác nhận lại.");
     public static readonly Error Busy = new("MST_062", "Nha sĩ đang có ca khám hoặc lời mời chưa xử lý; chưa thể đổi vị trí.");
@@ -182,13 +183,13 @@ public sealed class StaffWorkspaceService(IStaffWorkspaceRepository workspaces, 
         catch (ConcurrentOperationException) { return Result<WorkspaceSnapshot>.Failure(Changed); }
     }
 
-    public async Task ReleaseOnLogoutAsync(int actorId, string? ipAddress = null, CancellationToken ct = default)
+    public async Task<Result> ReleaseOnLogoutAsync(int actorId, string? ipAddress = null, CancellationToken ct = default)
     {
-        if (actorId <= 0) return;
-        await uow.ExecuteSerializableTransactionAsync(async transactionCt =>
+        if (actorId <= 0) return Result.Success();
+        return await uow.ExecuteSerializableTransactionAsync(async transactionCt =>
         {
             var dentist = await users.FindByIdAsync(actorId, transactionCt);
-            if (dentist is not { IsActive: true } || dentist.Role?.RoleCode != RoleCodes.Dentist) return false;
+            if (dentist is not { IsActive: true } || dentist.Role?.RoleCode != RoleCodes.Dentist) return Result.Success();
 
             var today = clock.Today;
             var now = clock.UtcNow;
@@ -199,6 +200,12 @@ public sealed class StaffWorkspaceService(IStaffWorkspaceRepository workspaces, 
                 var entry = await queues.GetByIdAsync(item.QueueEntryId, transactionCt);
                 if (entry is not { Status: QueueStatus.InConsultation, Visit: { IsLocked: false, Status: VisitStatuses.InProgress } visit } ||
                     entry.DentistId != actorId || visit.DentistId != actorId) continue;
+
+                if (invoiceDraft is not null)
+                {
+                    var stage = await invoiceDraft.StageVisitCancellationAsync(visit, actorId, RoleCodes.Dentist, ipAddress, transactionCt);
+                    if (stage.IsFailure) return stage;
+                }
 
                 var releasedRoomId = visit.RoomId;
                 if (releasedRoomId is int visitRoomId)
@@ -214,32 +221,36 @@ public sealed class StaffWorkspaceService(IStaffWorkspaceRepository workspaces, 
                     }
                 }
                 visit.RoomId = null;
+                visit.Diagnosis = null;
+                visit.ClinicalNotes = null;
+                visit.Status = VisitStatuses.Cancelled;
+                visit.EndedAt = now;
                 visit.UpdatedAt = now;
 
-                entry.Status = QueueStatus.Paused;
+                entry.Status = QueueStatus.Cancelled;
                 entry.PublicCalledAtUtc = null;
                 entry.PublicCalledByUserId = null;
                 entry.UpdatedAt = now;
-                const string pauseReason = "Tự động tạm dừng ca khám và giải phóng phòng khi nha sĩ đăng xuất";
+                const string cancelReason = "Tự động hủy ca khám (chỉ giữ sinh hiệu và tiền sử/dị ứng) và giải phóng phòng khi nha sĩ đăng xuất";
                 await queues.AddStatusHistoryAsync(new QueueStatusHistory
                 {
                     QueueEntryId = entry.QueueEntryId,
                     FromStatus = QueueStatus.InConsultation,
-                    ToStatus = QueueStatus.Paused,
+                    ToStatus = QueueStatus.Cancelled,
                     ChangedByUserId = actorId,
                     ChangedAt = now,
-                    Reason = pauseReason
+                    Reason = cancelReason
                 }, transactionCt);
                 await uow.SaveChangesAsync(transactionCt);
                 await audit.LogRequiredAsync(AuditActions.QueueStatusChanged, "QueueEntry", entry.QueueEntryId, actorId,
                     JsonSerializer.Serialize(new
                     {
-                        action = "AutoPauseOnDentistLogout",
+                        action = "AutoCancelOnDentistLogout",
                         visitId = entry.VisitId,
                         fromStatus = (int)QueueStatus.InConsultation,
-                        toStatus = (int)QueueStatus.Paused,
+                        toStatus = (int)QueueStatus.Cancelled,
                         releasedRoomId,
-                        reason = pauseReason
+                        reason = cancelReason
                     }), ipAddress, transactionCt);
             }
 
@@ -329,7 +340,7 @@ public sealed class StaffWorkspaceService(IStaffWorkspaceRepository workspaces, 
                 await uow.SaveChangesAsync(transactionCt);
             }
 
-            return true;
+            return Result.Success();
         }, ct);
     }
 

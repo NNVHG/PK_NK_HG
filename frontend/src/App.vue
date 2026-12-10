@@ -127,16 +127,15 @@
             </div>
           </router-link>
 
-          <button class="patient-btn-logout" type="button" title="Đăng xuất" :disabled="workspaceSaving || logoutInProgress" @click="handleLogout">
+          <button class="patient-btn-logout" type="button" title="Đăng xuất" :disabled="workspaceSaving || logoutInProgress || logoutCheckingVisits" @click="handleLogout">
             <svg class="p-btn-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-            <span>Đăng xuất</span>
+            <span>{{ logoutCheckingVisits ? 'Đang kiểm tra…' : 'Đăng xuất' }}</span>
           </button>
         </div>
       </div>
     </header>
 
-    <OvernightVisitDialog v-if="isDentist && isPortalRoute && authStore.isAuthenticated" :key="authStore.user?.userId" />
-    <p v-if="logoutError && !showWorkspaceModal" class="staff-logout-error" role="alert">{{ logoutError }}</p>
+    <p v-if="logoutError && !showWorkspaceModal && !logoutConfirmOpen" class="staff-logout-error" role="alert">{{ logoutError }}</p>
 
     <div :class="authStore.isAuthenticated && isPortalRoute && !isPatient ? 'portal-workspace' : 'portal-workspace-plain'">
     <!-- ==================== 1. THANH BÊN TRÁI: DÀNH CHO NHÂN VIÊN & ADMIN ==================== -->
@@ -529,6 +528,55 @@
       </form>
     </dialog>
 
+    <!-- Popup xác nhận hủy ca đang khám khi Nha sĩ đăng xuất -->
+    <div
+      v-if="logoutConfirmOpen"
+      class="logout-cancel-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="dentist-logout-cancel-title"
+      @click.self="closeLogoutConfirm"
+    >
+      <div class="logout-cancel-modal">
+        <div class="logout-cancel-head">
+          <h2 id="dentist-logout-cancel-title">Xác nhận hủy khám &amp; đăng xuất</h2>
+          <button
+            type="button"
+            class="dentist-room-close"
+            :disabled="logoutInProgress"
+            aria-label="Đóng"
+            @click="closeLogoutConfirm"
+          >✕</button>
+        </div>
+        <p class="logout-cancel-lead">Bạn đang có ca khám chưa kết thúc:</p>
+        <ul class="logout-cancel-list">
+          <li v-for="item in logoutActiveEntries" :key="item.queueEntryId">
+            <strong>{{ item.patientName }}</strong>
+            <span> ({{ item.patientCode }} · Lượt #{{ item.queueNumber }})</span>
+          </li>
+        </ul>
+        <div class="logout-cancel-warning" role="note">
+          <p>Nếu xác nhận đăng xuất, hệ thống sẽ <strong>hủy ca khám đang thực hiện</strong>: hủy toàn bộ chẩn đoán, ghi chú lâm sàng, sơ đồ răng FDI, dịch vụ, hình ảnh tải lên trong ca, đơn thuốc chưa cấp phát &amp; hóa đơn nháp, và <strong>không lưu vào lịch sử khám</strong>.</p>
+          <p><strong>Sinh hiệu</strong> và <strong>tiền sử/dị ứng</strong> (nếu đã ghi nhận) vẫn được giữ lại.</p>
+        </div>
+        <p v-if="logoutModalError" class="dentist-room-alert" role="alert">{{ logoutModalError }}</p>
+        <div class="logout-cancel-actions">
+          <button
+            type="button"
+            class="dentist-room-cancel"
+            :disabled="logoutInProgress"
+            @click="closeLogoutConfirm"
+          >Ở lại tiếp tục khám</button>
+          <button
+            type="button"
+            class="logout-cancel-confirm"
+            :disabled="logoutInProgress"
+            @click="confirmCancelAndLogout"
+          >{{ logoutInProgress ? 'Đang hủy khám & đăng xuất…' : 'Xác nhận hủy khám & đăng xuất' }}</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Popup thông báo tự động 15 giây cho Phụ tá khi Nha sĩ đăng xuất / giải phóng phòng -->
     <div
       v-if="assistantReleaseNoticeOpen"
@@ -572,11 +620,11 @@
 </template>
 
 <script setup lang="ts">
-import OvernightVisitDialog from './components/OvernightVisitDialog.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { useRouter, useRoute } from 'vue-router';
 import PageTransitionLoader from '@/components/PageTransitionLoader.vue';
+import { queueService, type QueueEntryResponse } from '@/services/queue';
 import {
   isSelectableWorkspaceChair,
   isWorkingDentist,
@@ -1027,9 +1075,12 @@ onBeforeUnmount(() => {
   window.removeEventListener(WORKSPACE_UPDATED_EVENT, onWorkspaceUpdatedEvent);
 });
 
-async function handleLogout() {
-  if (logoutInProgress.value || workspaceSaving.value) return;
-  logoutError.value = '';
+const logoutConfirmOpen = ref(false);
+const logoutActiveEntries = ref<QueueEntryResponse[]>([]);
+const logoutCheckingVisits = ref(false);
+const logoutModalError = ref('');
+
+async function executeLogout() {
   logoutInProgress.value = true;
   try {
     await authStore.logout();
@@ -1040,6 +1091,73 @@ async function handleLogout() {
   } finally {
     logoutInProgress.value = false;
   }
+}
+
+function closeLogoutConfirm() {
+  if (logoutInProgress.value) return;
+  logoutConfirmOpen.value = false;
+  logoutActiveEntries.value = [];
+  logoutModalError.value = '';
+  if (isDentist.value && authStore.isAuthenticated && !canCloseWorkspaceModal.value) {
+    showWorkspaceModal.value = true;
+    void nextTick(() => workspaceDialog.value?.showModal());
+  }
+}
+
+async function confirmCancelAndLogout() {
+  if (logoutInProgress.value || !logoutConfirmOpen.value) return;
+  logoutModalError.value = '';
+  logoutInProgress.value = true;
+  try {
+    for (const entry of logoutActiveEntries.value) {
+      await queueService.cancelConsultation(
+        entry.queueEntryId,
+        'Nha sĩ đăng xuất và xác nhận hủy ca khám đang thực hiện'
+      );
+    }
+    logoutConfirmOpen.value = false;
+    logoutActiveEntries.value = [];
+    await authStore.logout();
+    await router.push('/login');
+  } catch (err: unknown) {
+    const response = err as { response?: { data?: { message?: string } } };
+    logoutModalError.value = response?.response?.data?.message || 'Chưa thể hủy ca khám hoặc đăng xuất. Vui lòng thử lại.';
+  } finally {
+    logoutInProgress.value = false;
+  }
+}
+
+async function handleLogout() {
+  if (logoutInProgress.value || workspaceSaving.value || logoutCheckingVisits.value) return;
+  logoutError.value = '';
+  logoutModalError.value = '';
+
+  if (isDentist.value && authStore.isAuthenticated && authStore.user?.userId) {
+    logoutCheckingVisits.value = true;
+    try {
+      const activePage = await queueService.getToday(1, 2, authStore.user.userId);
+      const activeItems = (activePage?.items ?? []).filter(
+        item => item.status === 2 && item.dentistId === authStore.user?.userId
+      );
+      if (activeItems.length > 0) {
+        if (showWorkspaceModal.value) {
+          workspaceDialog.value?.close();
+          showWorkspaceModal.value = false;
+        }
+        logoutActiveEntries.value = activeItems;
+        logoutConfirmOpen.value = true;
+        return;
+      }
+    } catch (err: unknown) {
+      const response = err as { response?: { data?: { message?: string } } };
+      logoutError.value = response?.response?.data?.message || 'Không kiểm tra được ca khám đang mở trước khi đăng xuất. Vui lòng thử lại.';
+      return;
+    } finally {
+      logoutCheckingVisits.value = false;
+    }
+  }
+
+  await executeLogout();
 }
 </script>
 
@@ -2158,6 +2276,106 @@ async function handleLogout() {
   justify-content: flex-end;
   gap: 0.6rem;
   flex-wrap: wrap;
+}
+
+.logout-cancel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(4px);
+}
+
+.logout-cancel-modal {
+  width: min(100%, 520px);
+  background: #ffffff;
+  border: 1px solid #fecaca;
+  border-radius: 16px;
+  padding: 1.35rem;
+  box-shadow: 0 24px 56px rgba(15, 23, 42, 0.28);
+  display: grid;
+  gap: 0.85rem;
+}
+
+.logout-cancel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.logout-cancel-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #991b1b;
+}
+
+.logout-cancel-lead {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #334155;
+  font-weight: 600;
+}
+
+.logout-cancel-list {
+  margin: 0;
+  padding: 0.6rem 0.85rem 0.6rem 1.75rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  color: #0f2d59;
+  font-size: 0.9rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.logout-cancel-warning {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.8rem 0.95rem;
+  border-radius: 10px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #7f1d1d;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.logout-cancel-warning p {
+  margin: 0;
+}
+
+.logout-cancel-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.logout-cancel-confirm {
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  border: 1px solid #b91c1c;
+  border-radius: 10px;
+  padding: 0.55rem 1.05rem;
+  background: #b91c1c;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.logout-cancel-confirm:hover:not(:disabled) {
+  background: #991b1b;
+  border-color: #991b1b;
+}
+
+.logout-cancel-confirm:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 @media (max-width: 640px) {

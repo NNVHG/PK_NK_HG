@@ -10,6 +10,7 @@
     <section class="panel detail-panel" aria-label="Hồ sơ khám lâm sàng">
       <div v-if="!selected" class="empty-selection-placeholder">
         <h2>Chưa có ca khám đang mở</h2>
+        <p v-if="successMessage" class="alert-box alert-success" role="status">{{ successMessage }}</p>
         <p v-if="actionError" class="alert-box alert-error" role="alert">{{ actionError }}</p>
         <p>Chọn hoặc gọi số bệnh nhân từ <strong>Hàng đợi hôm nay</strong> để bắt đầu khám.</p>
         <RouterLink to="/management/queue/today" class="btn btn-primary go-queue-btn">Đi tới Hàng đợi hôm nay để gọi số →</RouterLink>
@@ -44,12 +45,63 @@
               >
                 {{ tvCalling ? 'Đang gửi lời mời…' : tvSeconds > 0 ? `TV đang gọi · ${tvSeconds}s` : 'Gọi lại trên TV' }}
               </button>
+              <button
+                v-if="canCancelConsultation"
+                type="button"
+                class="btn btn-danger-outline"
+                :disabled="busy"
+                @click="openCancelDialog"
+              >
+                ✕ Hủy khám
+              </button>
               <button type="button" class="btn btn-outline-sm" :disabled="busy" @click="reloadVisit">
                 {{ dirty ? 'Hủy sửa & tải lại' : 'Tải lại' }}
               </button>
             </div>
           </div>
         </header>
+
+        <div
+          v-if="cancelDialogOpen && selected"
+          class="cancel-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="clinical-cancel-title"
+          @click.self="closeCancelDialog"
+        >
+          <form class="cancel-modal-card" @submit.prevent="confirmCancelConsultation">
+            <div class="cancel-modal-head">
+              <h3 id="clinical-cancel-title">Xác nhận hủy ca khám</h3>
+              <button type="button" class="cancel-modal-close" :disabled="cancellingVisit" aria-label="Đóng" @click="closeCancelDialog">✕</button>
+            </div>
+            <p class="cancel-modal-meta">
+              {{ selected.patientName }} · {{ selected.patientCode }} · Lượt số {{ selected.queueNumber }} · Lần khám #{{ selected.visitId }}
+            </p>
+            <div class="cancel-modal-warning" role="note">
+              <p>Hủy khám sẽ hủy bỏ toàn bộ dữ liệu trong ca hiện tại (chẩn đoán, ghi chú lâm sàng, sơ đồ răng FDI, dịch vụ, hình ảnh tải lên trong ca, đơn thuốc chưa cấp phát và hóa đơn nháp) và <strong>không lưu vào lịch sử khám</strong>.</p>
+              <p><strong>Sinh hiệu</strong> và <strong>tiền sử/dị ứng</strong> (nếu đã ghi nhận) vẫn được giữ lại trong hồ sơ bệnh nhân.</p>
+            </div>
+            <p v-if="cancelDialogError" class="alert-box alert-error" role="alert">{{ cancelDialogError }}</p>
+            <div class="form-group">
+              <label for="clinical-cancel-reason">Lý do hủy khám <span class="required">*</span></label>
+              <textarea
+                id="clinical-cancel-reason"
+                v-model="cancelReason"
+                rows="3"
+                maxlength="500"
+                required
+                :disabled="cancellingVisit"
+                placeholder="Nhập lý do hủy ca khám (tối đa 500 ký tự)…"
+              />
+            </div>
+            <div class="cancel-modal-actions">
+              <button type="button" class="btn btn-outline-sm" :disabled="cancellingVisit" @click="closeCancelDialog">Quay lại</button>
+              <button type="submit" class="btn btn-danger" :disabled="cancellingVisit || !cancelReason.trim()">
+                {{ cancellingVisit ? 'Đang hủy khám…' : 'Xác nhận hủy khám' }}
+              </button>
+            </div>
+          </form>
+        </div>
 
         <div v-if="tvCalledMsg" class="tv-called-banner" role="status">{{ tvCalledMsg }}</div>
         <div v-if="loadingVisit" class="loading-state-sm" role="status">Đang tải chi tiết lần khám…</div>
@@ -264,6 +316,10 @@ const loadingQueue = ref(false);
 const loadingVisit = ref(false);
 const starting = ref(false);
 const saving = ref(false);
+const cancellingVisit = ref(false);
+const cancelDialogOpen = ref(false);
+const cancelReason = ref('');
+const cancelDialogError = ref('');
 const tvCalling = ref(false);
 const tvCalledMsg = ref('');
 const queueError = ref('');
@@ -274,7 +330,7 @@ const needsReview = ref(false), dentists = ref<BookingDentist[]>([]), startDenti
 let life = 0, queueVersion = 0, visitVersion = 0, dentistVersion = 0, preferredVersion = 0;
 const targetDentistId = computed(() => auth.role === 'DENTIST' ? auth.user?.userId : startDentistId.value);
 const visitNavQuery = computed(() => selected.value?.queueEntryId ? { queueEntryId: String(selected.value.queueEntryId) } : undefined);
-const busy = computed(() => loadingQueue.value || loadingVisit.value || starting.value || saving.value || tvCalling.value);
+const busy = computed(() => loadingQueue.value || loadingVisit.value || starting.value || saving.value || cancellingVisit.value || tvCalling.value);
 const canCallOnTv = computed(() => auth.role === 'DENTIST' && selected.value?.status === 6 &&
   selected.value.queueDate === new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }) &&
   selected.value.dentistId === auth.user?.userId && Boolean(selected.value.visitId));
@@ -288,6 +344,9 @@ const canStart = computed(() => !needsReview.value && !visit.value?.isLocked && 
   && (selected.value.dentistId === null || selected.value.dentistId === targetDentistId.value)
   && (visit.value?.dentistId === null || visit.value?.dentistId === targetDentistId.value)
   && (auth.role !== 'ADMIN' || (!dentistsLoading.value && dentists.value.some(d => d.dentistId === targetDentistId.value))));
+const canCancelConsultation = computed(() => !needsReview.value && !visit.value?.isLocked && visit.value?.status === 'InProgress'
+  && selected.value !== null && [1, 2, 5, 6].includes(selected.value.status) && ['ADMIN', 'DENTIST'].includes(auth.role)
+  && (auth.role === 'ADMIN' || visit.value?.dentistId === auth.user?.userId));
 const dirty = computed(() => canEdit.value && Boolean(visit.value)
   && (diagnosis.value !== (visit.value?.diagnosis ?? '') || clinicalNotes.value !== (visit.value?.clinicalNotes ?? '')));
 const visitStatusLabel = computed(() => formatClinicalVisitStatus(visit.value?.status));
@@ -479,6 +538,54 @@ async function triggerTvRecall() {
   }
 }
 
+function openCancelDialog() {
+  if (!canCancelConsultation.value || busy.value) return;
+  cancelReason.value = '';
+  cancelDialogError.value = '';
+  cancelDialogOpen.value = true;
+}
+
+function closeCancelDialog() {
+  if (cancellingVisit.value) return;
+  cancelDialogOpen.value = false;
+  cancelDialogError.value = '';
+}
+
+async function confirmCancelConsultation() {
+  const entry = selected.value;
+  if (!entry || !canCancelConsultation.value || cancellingVisit.value) return;
+  const reason = cancelReason.value.trim();
+  if (!reason || reason.length > 500) {
+    cancelDialogError.value = 'Vui lòng nhập lý do hủy khám (tối đa 500 ký tự).';
+    return;
+  }
+  const ticket = life;
+  cancellingVisit.value = true;
+  cancelDialogError.value = '';
+  actionError.value = '';
+  successMessage.value = '';
+  try {
+    await queueService.cancelConsultation(entry.queueEntryId, reason);
+    if (ticket !== life) return;
+    clearTvCallStatus();
+    cancelDialogOpen.value = false;
+    cancelReason.value = '';
+    selected.value = null;
+    visit.value = null;
+    diagnosis.value = '';
+    clinicalNotes.value = '';
+    needsReview.value = false;
+    entries.value = entries.value.filter(item => item.queueEntryId !== entry.queueEntryId);
+    successMessage.value = 'Đã hủy ca khám. Dữ liệu trong ca đã được hủy (chỉ giữ lại sinh hiệu và tiền sử/dị ứng nếu có).';
+  } catch (error) {
+    if (ticket === life) {
+      cancelDialogError.value = errorMessage(error, 'Không thể hủy ca khám. Vui lòng kiểm tra trạng thái hóa đơn/đơn thuốc.');
+    }
+  } finally {
+    if (ticket === life) cancellingVisit.value = false;
+  }
+}
+
 onMounted(async () => {
   const ticket = life;
   await loadDentists();
@@ -616,6 +723,31 @@ onUnmounted(() => { life++; queueVersion++; visitVersion++; dentistVersion++; pr
 .btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .btn-primary { background: #176864; border-color: #176864; color: #fff; }
 .btn-primary:hover:not(:disabled) { background: #0f524f; border-color: #0f524f; }
+.btn-danger-outline { border-color: #e5b4b1; color: #9f2e27; background: #fff8f7; }
+.btn-danger-outline:hover:not(:disabled) { border-color: #c53030; background: #feeceb; }
+.btn-danger { border-color: #b91c1c; background: #b91c1c; color: #fff; }
+.btn-danger:hover:not(:disabled) { border-color: #991b1b; background: #991b1b; }
+.cancel-modal-backdrop {
+  position: fixed; inset: 0; z-index: 950; display: grid; place-items: center; padding: 1rem;
+  background: rgba(15, 23, 42, 0.56); backdrop-filter: blur(3px);
+}
+.cancel-modal-card {
+  width: min(100%, 520px); background: #fff; border: 1px solid #f1c6c2; border-radius: 14px;
+  padding: 1.2rem; display: grid; gap: 0.85rem; box-shadow: 0 24px 48px rgba(15, 23, 42, 0.24);
+}
+.cancel-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.cancel-modal-head h3 { margin: 0; color: #991b1b; font-size: 1.12rem; }
+.cancel-modal-close {
+  border: 1px solid #cbd5e1; border-radius: 8px; width: 32px; height: 32px;
+  background: #f8fafc; color: #475569; cursor: pointer; font-weight: 700;
+}
+.cancel-modal-meta { margin: 0; font-size: 0.86rem; font-weight: 700; color: #1e3a5f; }
+.cancel-modal-warning {
+  display: grid; gap: 0.45rem; padding: 0.75rem 0.85rem; border-radius: 10px;
+  background: #fff4f2; border: 1px solid #f7c7c2; color: #7f1d1d; font-size: 0.86rem; line-height: 1.48;
+}
+.cancel-modal-warning p { margin: 0; }
+.cancel-modal-actions { display: flex; justify-content: flex-end; gap: 0.6rem; flex-wrap: wrap; }
 .record-val { white-space: pre-wrap; overflow-wrap: anywhere; }
 .alert-box { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; border-radius: 8px; padding: 0.65rem 0.8rem; }
 .alert-error { color: #8d2624; background: #fff0ed; }
