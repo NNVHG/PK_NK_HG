@@ -1,6 +1,7 @@
 import axios from 'axios';
+import { resolveApiBaseUrl } from '@/utils/apiUrl';
 // Public lookup has no account JWT interceptor and never expires a staff login.
-const client = axios.create({ baseURL: '/api/public/prescriptions', headers: { 'Content-Type': 'application/json' } });
+const client = axios.create({ baseURL: resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL, '/api/public/prescriptions'), headers: { 'Content-Type': 'application/json' } });
 export interface PublicRxSummary { prescriptionCode: string; createdAt: string }
 export interface PublicRxSession { token: string; expiresAt: string }
 export interface PublicRxDetails extends PublicRxSummary {

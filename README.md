@@ -344,7 +344,7 @@ Nếu API Development đang chạy và giữ DLL trong `bin/Debug`, dùng `dotne
 
 ## 8. Lưu ý triển khai thực tế (Production)
 
-Quy trình dưới đây dành cho môi trường triển khai của phòng khám. Hạ tầng triển khai Production chưa được chốt. Cấu hình Vercel nằm ở nhánh riêng (DL-391).
+Quy trình dưới đây dành cho môi trường triển khai của phòng khám. Để đưa bản **Demo đồ án lên mạng miễn phí** qua **Vercel (Frontend) + Render Docker .NET 10 (Backend) + Neon PostgreSQL 16**, xem hướng dẫn chi tiết tại [DEPLOY_CLOUD.md](DEPLOY_CLOUD.md).
 
 1. **Cấp bí mật riêng cho môi trường triển khai:** Dùng biến môi trường hoặc trình quản lý bí mật cho JWT, HMAC, PostgreSQL và các nhà cung cấp. `secrets.json` và `start-dev.ps1` dành cho máy phát triển. Với dữ liệu định danh đã tồn tại, giữ các phiên bản HMAC cần dùng để đối soát.
 2. **Tắt nạp dữ liệu thử nghiệm:** Đặt `ASPNETCORE_ENVIRONMENT=Production` và `Seed:DemoUsers=false`.

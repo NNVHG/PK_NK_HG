@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: pk-nk-hg-api
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/queue/display
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Development
+      - key: ReverseProxy__TrustForwardedHeaders
+        value: "true"
+      - key: Seed__DemoUsers
+        value: "true"
+      - key: ConnectionStrings__Default
+        sync: false
+      - key: Jwt__Secret
+        generateValue: true
+      - key: IdentitySecurity__HmacKey
+        generateValue: true
+      - key: Cors__AllowedOrigins
+        sync: false

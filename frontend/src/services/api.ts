@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { resolveApiBaseUrl } from '@/utils/apiUrl';
 
 let accessToken: string | null = null;
 let unauthorizedHandler: (() => void) | null = null;
@@ -12,7 +13,7 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
 }
 
 export const apiClient = axios.create({
-  baseURL: '/api',
+  baseURL: resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL),
   headers: {
     'Content-Type': 'application/json'
   }

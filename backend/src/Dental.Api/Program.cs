@@ -1,9 +1,11 @@
 using System.Text;
+using Dental.Api.Configuration;
 using Dental.Api.Middleware;
 using Dental.Api.Features.MOD_BIL;
 using Dental.Application.Features.MOD_BIL.Services;
 using Dental.Api.Policies;
 using Dental.Api.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
 using Dental.Application.Common;
 using Dental.Application.Features.Auth.Services;
 using Dental.Application.Features.Auth.Validators;
@@ -123,8 +125,12 @@ builder.Services.AddScoped<Dental.Application.Features.MOD_FDI.Services.ToothHis
 builder.Services.AddScoped<Dental.Application.Features.MOD_FDI.Validators.ToothHistoryRequestValidator>();
 
 // ===== 1. Database =====
+var rawConnectionString = builder.Configuration.GetConnectionString("Default");
+if (string.IsNullOrWhiteSpace(rawConnectionString))
+    rawConnectionString = builder.Configuration["DATABASE_URL"];
+var connectionString = HostingConfigurationHelper.NormalizeConnectionString(rawConnectionString);
 builder.Services.AddDbContext<DentalDbContext>(opts =>
-    opts.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
+    opts.UseNpgsql(connectionString));
 
 // ===== 2. Repositories & UnitOfWork =====
 builder.Services.AddScoped<IDiagnosisCatalogRepository, DiagnosisCatalogRepository>();
@@ -303,11 +309,27 @@ builder.Services.AddRateLimiter(PublicPrescriptionRateLimits.Configure);
 builder.Services.AddRateLimiter(DentalImageRateLimits.Configure);
 builder.Services.AddRateLimiter(QueueVoiceRateLimits.Configure);
 
-// ===== 8. CORS (chỉ cho phép frontend dev) =====
+// ===== 8. CORS (cho phép frontend dev hoặc origin cấu hình qua Cors:AllowedOrigins) =====
+var trustForwardedHeaders = builder.Configuration.GetValue<bool>("ReverseProxy:TrustForwardedHeaders");
+if (trustForwardedHeaders)
+{
+    builder.Services.Configure<ForwardedHeadersOptions>(opts =>
+    {
+        opts.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        opts.ForwardLimit = 1;
+        opts.KnownIPNetworks.Clear();
+        opts.KnownProxies.Clear();
+    });
+}
+
+var allowedCorsOrigins = HostingConfigurationHelper.GetAllowedCorsOrigins(
+    builder.Configuration,
+    builder.Environment.IsDevelopment());
+
 builder.Services.AddCors(opts =>
 {
     opts.AddPolicy("FrontendDev", policy =>
-        policy.WithOrigins("http://localhost:5173", "http://127.0.0.1:5173")
+        policy.WithOrigins(allowedCorsOrigins)
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials());
@@ -356,12 +378,17 @@ app.Services.GetRequiredService<IKeyedIdentityHasher>();
 // ===== Middleware pipeline =====
 app.UseMiddleware<GlobalExceptionMiddleware>();
 
+if (trustForwardedHeaders)
+{
+    app.UseForwardedHeaders();
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "Dental API v1"));
 }
-else
+else if (!trustForwardedHeaders)
 {
     app.UseHttpsRedirection();
 }
