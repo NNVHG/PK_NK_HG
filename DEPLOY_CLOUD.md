@@ -77,13 +77,15 @@ Các tệp cấu hình đã chuẩn bị sẵn trong repository:
 
 | Khóa biến môi trường | Giá trị khuyến nghị cho Demo | Ghi chú |
 |---|---|---|
-| `ASPNETCORE_ENVIRONMENT` | `Development` | Bật nạp dữ liệu demo 5 vai trò, Swagger UI và OTP mô phỏng (xem `README.md` §5 và `Q-356`). |
+| `ASPNETCORE_ENVIRONMENT` | `Development` | Cho phép nạp dữ liệu demo và mở Swagger UI. Luồng SMS OTP cần cấu hình gửi hợp lệ. |
 | `ReverseProxy__TrustForwardedHeaders` | `true` | Tin cậy `X-Forwarded-For` / `X-Forwarded-Proto` từ proxy Render để rate limit nhận đúng IP. |
 | `Seed__DemoUsers` | `true` | Tự động nạp 5 vai trò mẫu và kịch bản lâm sàng ở lần khởi động đầu. |
 | `ConnectionStrings__Default` | `postgresql://...` | Chuỗi kết nối lấy từ Neon ở Bước 1. |
 | `Jwt__Secret` | *(tự sinh chuỗi ngẫu nhiên ≥ 48 ký tự)* | Khóa ký JWT; tuyệt đối không dùng chuỗi ngắn hoặc đưa lên Git. |
 | `IdentitySecurity__HmacKey` | *(tự sinh chuỗi ngẫu nhiên ≥ 48 ký tự khác với `Jwt__Secret`)* | Khóa băm HMAC định danh CCCD/Hộ chiếu. Không thay đổi khóa này khi đã có dữ liệu bệnh nhân. |
 | `Cors__AllowedOrigins` | `https://<ten-du-an>.vercel.app` | Có thể nhập nhiều domain cách nhau bởi dấu phẩy `,`. |
+
+Chỉ dùng một biến kết nối. Nếu nền tảng cấp `DATABASE_URL`, ứng dụng ưu tiên biến này khi có giá trị. Nếu để trống, ứng dụng đọc `ConnectionStrings__Default`.
 
 4. Bấm **Create Web Service** và chờ Render build Docker + khởi động (lần đầu thường mất khoảng 3–5 phút).
 5. Khi trạng thái chuyển sang **Live**, kiểm tra nhanh bằng trình duyệt:
@@ -127,6 +129,7 @@ Các tệp cấu hình đã chuẩn bị sẵn trong repository:
    - Nếu muốn thử luồng VNPAY Sandbox trên bản demo online, cấu hình thêm trên Render: `VnpaySandbox__Enabled=true`, `VnpaySandbox__TerminalCode`, `VnpaySandbox__HashSecret` và đặt `VnpaySandbox__ReturnUrl=https://<ten-du-an>.vercel.app/management/invoices/vnpay-result`.
    - Nếu dùng giọng đọc TV tiếng Việt, thêm biến `ViettelTts__Token` trên Render (nếu bỏ trống hoặc hết hạn mức, TV vẫn tự phát chuông *Bing Bong* và hiển thị số bình thường).
 4. **Chuyển sang môi trường Production thật (khi triển khai cho phòng khám):**
+   - Tạo CSDL riêng cho Production. Chỉ dùng dữ liệu tổng hợp trong CSDL demo công khai, vì các tài khoản demo có thông tin đăng nhập được công bố.
    - Đổi `ASPNETCORE_ENVIRONMENT=Production` và `Seed__DemoUsers=false`.
    - Cấp sẵn `Seed__AdminPhone` và `Seed__AdminPassword` mạnh để khởi tạo 1 tài khoản Admin duy nhất.
    - Bổ sung ổ đĩa bền vững (Persistent Disk) gắn vào `/app/uploads` hoặc chuyển dịch vụ lưu ảnh sang kho đối tượng đám mây, đồng thời cấu hình SMS OTP thật và VNPAY Production theo mục 8 của [README.md](README.md).

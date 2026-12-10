@@ -125,9 +125,10 @@ builder.Services.AddScoped<Dental.Application.Features.MOD_FDI.Services.ToothHis
 builder.Services.AddScoped<Dental.Application.Features.MOD_FDI.Validators.ToothHistoryRequestValidator>();
 
 // ===== 1. Database =====
-var rawConnectionString = builder.Configuration.GetConnectionString("Default");
-if (string.IsNullOrWhiteSpace(rawConnectionString))
-    rawConnectionString = builder.Configuration["DATABASE_URL"];
+var databaseUrl = builder.Configuration["DATABASE_URL"];
+var rawConnectionString = string.IsNullOrWhiteSpace(databaseUrl)
+    ? builder.Configuration.GetConnectionString("Default")
+    : databaseUrl;
 var connectionString = HostingConfigurationHelper.NormalizeConnectionString(rawConnectionString);
 builder.Services.AddDbContext<DentalDbContext>(opts =>
     opts.UseNpgsql(connectionString));
