@@ -24,10 +24,11 @@ public sealed class VnpaySandboxController(VnpaySandboxService service, ICurrent
     {
         if (!Available) return NotFound();
         if (user.UserId is not int actor) return Unauthorized();
-        var result = await service.StartAsync(invoiceId, actor, HttpContext.Connection.RemoteIpAddress, ct);
+        var result = await service.StartAsync(invoiceId, actor, user.RoleCode, HttpContext.Connection.RemoteIpAddress, ct);
         return result.IsSuccess ? Ok(result.Value) : StatusCode(result.Error.Code switch
         {
             "GEN_001" => 404,
+            "GEN_002" => 403,
             "GEN_003" => 400,
             "BIL_VNPAY_BUSY" => 503,
             _ => 409
@@ -35,23 +36,23 @@ public sealed class VnpaySandboxController(VnpaySandboxService service, ICurrent
     }
 
     [HttpGet("return")]
-    public IActionResult ReadReturn()
+    public async Task<IActionResult> ReadReturn(CancellationToken ct)
     {
         if (!Available) return NotFound();
         if (user.UserId is not int actor) return Unauthorized();
         if (!VnpayCallbackQuery.TryRead(Request, out var fields)) return BadRequest();
-        var result = service.ReadReturn(fields, actor);
+        var result = await service.ReadReturnAsync(fields, actor, ct);
         return result.IsSuccess ? Ok(result.Value)
             : StatusCode(result.Error.Code == "GEN_001" ? 404 : 400, new { message = result.Error.Message });
     }
 
     [AllowAnonymous]
     [HttpGet("ipn")]
-    public IActionResult Ipn()
+    public async Task<IActionResult> Ipn(CancellationToken ct)
     {
         if (!Available) return NotFound();
         var acknowledgement = VnpayCallbackQuery.TryRead(Request, out var fields)
-            ? service.ReceiveIpn(fields)
+            ? await service.ReceiveIpnAsync(fields, ct)
             : new("97", "Invalid signature");
         return new JsonResult(acknowledgement, new JsonSerializerOptions());
     }

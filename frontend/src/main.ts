@@ -3,6 +3,7 @@ import { createPinia } from 'pinia';
 import App from './App.vue';
 import router from './router';
 import { setUnauthorizedHandler } from './services/api';
+import { installVietnameseFormValidation } from './utils/formValidation';
 import './assets/modern-dental-theme.css';
 
 const app = createApp(App);
@@ -25,6 +26,7 @@ function redirectToLoginOnExpiry() {
 
 setUnauthorizedHandler(redirectToLoginOnExpiry);
 window.addEventListener('auth:expired', redirectToLoginOnExpiry);
+router.afterEach(installVietnameseFormValidation(document));
 
 app.use(pinia);
 app.use(router);

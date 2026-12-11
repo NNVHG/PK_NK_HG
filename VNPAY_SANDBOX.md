@@ -2,7 +2,7 @@
 
 ## Phạm vi demo
 
-VNPAY Sandbox nằm trong **Tra cứu & thu hóa đơn điều trị → Thu tiền và biên lai**. Admin và Lễ tân/Thu ngân bấm **Thanh toán QR VNPAY** để mở cổng thử và chọn **App Ngân hàng và Ví điện tử (VNPAYQR)** trên cổng. Máy chủ đối chiếu hóa đơn và dùng số còn phải thu sau chiết khấu, tính bằng VND. Giao dịch thử có kết quả riêng. Các khoản thu thực tế tiếp tục được ghi nhận theo luồng thu tiền mặt và chuyển khoản của phòng khám.
+VNPAY Sandbox nằm trong **Tra cứu & thu hóa đơn điều trị → Thu tiền và biên lai**. Admin và Lễ tân/Thu ngân bấm **Thanh toán QR VNPAY** để mở cổng thử và chọn **App Ngân hàng và Ví điện tử (VNPAYQR)** trên cổng. Máy chủ đối chiếu hóa đơn và dùng số còn phải thu sau chiết khấu, tính bằng VND. Theo cập nhật DL-392 ngày 12/12/2026 phục vụ demo đồ án trên `localhost` (nơi máy chủ VNPAY không gọi được IPN công khai), khi `ReturnUrl` (đúng thu ngân tạo phiên) hoặc `IPN` trả về kết quả `00/00` kèm chữ ký HMAC-SHA512 hợp lệ, máy chủ lưu phiên vào `VnpayPaymentAttempts`, ghi một `PaymentTransaction` (`VNPAY`) và tất toán hóa đơn (cùng chống ghi trùng). Các khoản thu thực tế khác tiếp tục thực hiện qua tiền mặt hoặc chuyển khoản.
 
 ## Thiết lập cục bộ
 

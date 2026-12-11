@@ -10,10 +10,10 @@
       </p>
       <dl>
         <div><dt>Mã hóa đơn</dt><dd>{{ result.invoiceCode }}</dd></div>
-        <div><dt>{{ mode === 'sandbox' ? 'Số tiền thử' : 'Số tiền giao dịch' }}</dt><dd>{{ formatVnd(result.amount) }}</dd></div>
-        <div><dt>Thông báo máy chủ VNPAY (IPN)</dt><dd>{{ ipnText[result.ipnStatus] }}</dd></div>
+        <div><dt>{{ installment ? 'Số tiền thử' : 'Số tiền giao dịch' }}</dt><dd>{{ formatVnd(result.amount) }}</dd></div>
+        <div><dt>Trạng thái ghi nhận thanh toán</dt><dd>{{ ipnText[result.ipnStatus] }}</dd></div>
       </dl>
-      <p v-if="mode === 'sandbox'">Giao dịch thử không thay đổi công nợ hoặc doanh thu.</p>
+      <p v-if="installment">Giao dịch thử trả góp không thay đổi công nợ hoặc doanh thu.</p>
       <p v-else-if="result.ipnStatus === 'Pending' || result.ipnStatus === 'NeedsReview'">
         Hãy kiểm tra trạng thái trước khi thu thêm hoặc giao thuốc.
       </p>
@@ -40,13 +40,10 @@ const loading = ref(true);
 const error = ref('');
 const result = ref<VnpayResult | null>(null);
 const mode = ref<VnpayMode | null>(null);
-const paymentConfirmed = computed(() => mode.value === 'sandbox' && !installment
-  ? result.value?.gatewaySucceeded === true
-  : result.value?.ipnStatus === 'Succeeded');
+const paymentConfirmed = computed(() => result.value?.ipnStatus === 'Succeeded');
 const paymentMessage = computed(() => {
   const payment = result.value;
   if (!payment) return '';
-  if (mode.value === 'sandbox' && !installment) return payment.gatewaySucceeded ? 'Thanh toán thử thành công' : 'Thanh toán thử không thành công';
   if (installment && payment.ipnStatus !== 'Succeeded' && !payment.gatewaySucceeded) return 'VNPAY báo thanh toán thử không thành công.';
   switch (payment.ipnStatus) {
     case 'Succeeded': return installment ? 'Đã nhận xác nhận giao dịch thử' : 'Đã ghi nhận thanh toán';

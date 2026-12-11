@@ -8,6 +8,24 @@
  * ============================================================================
  */
 
+.app-form-validation-message {
+  position: fixed;
+  inset: auto;
+  z-index: 100000;
+  box-sizing: border-box;
+  max-inline-size: min(22rem, calc(100vw - 16px));
+  margin: 0;
+  padding: .5rem .75rem;
+  border: 1px solid #d98b46;
+  border-radius: .5rem;
+  background: #fff8ef;
+  color: #78350f;
+  box-shadow: 0 4px 14px rgb(15 23 42 / 15%);
+  font: 600 .875rem/1.35 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
 :root {
   /* ================= 1. BẢNG MÀU Y TẾ & THƯƠNG HIỆU HOÀNG GIA ================= */
   --color-primary: #102e56;          /* Deep Royal Navy */
