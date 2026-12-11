@@ -34,6 +34,8 @@ public interface IVnpayPaymentRepository
     Task<Result<VnpayPaymentAttempt>> CreateAsync(int invoiceId, int cashierId, string role, string terminal, DateTime now, CancellationToken ct);
     Task<VnpayPaymentAttempt?> FindAsync(Guid reference, CancellationToken ct);
     Task<string> AcceptAsync(VnpayPaymentNotice notice, string terminal, DateTime now, CancellationToken ct);
+    Task<Result<PaymentTransaction>> ConfirmInstallmentAsync(int invoiceId, int cashierId, string role,
+        string transactionNo, decimal paidAmount, string conversionNote, DateTime now, string? ipAddress, CancellationToken ct);
 }
 
 public sealed class VnpayPaymentService(VnpayPaymentOptions options, IVnpayPaymentRepository repository, TimeProvider clock, VnpaySandboxOptions sandbox)

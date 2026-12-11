@@ -1351,6 +1351,12 @@ public sealed class QueueService
                 return Result<QueueEntryResponse>.Failure(Error.QueueTransitionForbidden);
         }
 
+        return await InviteNextWaitingAsync(actorUserId, actorRole, targetDentistId, ipAddress, ct);
+    }
+
+    private async Task<Result<QueueEntryResponse>> InviteNextWaitingAsync(
+        int actorUserId, string actorRole, int targetDentistId, string? ipAddress, CancellationToken ct, int? selectedEntryId = null)
+    {
         var today = _vietnamClock.Today;
         if (await _queueRepository.HasCallingForDentistAsync(today, targetDentistId, ct))
             return Result<QueueEntryResponse>.Failure(Error.QueueDentistAlreadyCalling);
@@ -1360,6 +1366,9 @@ public sealed class QueueService
             return Result<QueueEntryResponse>.Failure(Error.DentistHasActiveVisit);
         if (nextEntry is null)
             return Result<QueueEntryResponse>.Failure(Error.QueueNoWaitingPatients);
+        if (selectedEntryId.HasValue && nextEntry.QueueEntryId != selectedEntryId)
+            return Result<QueueEntryResponse>.Failure(Error.QueueTvCallBlocked.Code,
+                "Lượt này chưa đến thứ tự gọi. Vui lòng kiểm tra Hàng đợi hôm nay.");
 
         if (nextEntry.Status != QueueStatus.Waiting || nextEntry.QueueDate != today || nextEntry.Visit is null ||
             nextEntry.Visit.IsLocked || nextEntry.Visit.Status is not (VisitStatuses.Created or VisitStatuses.InProgress) ||
@@ -1396,6 +1405,16 @@ public sealed class QueueService
                 var entry = await _queueRepository.GetByIdAsync(queueEntryId, transactionCt);
                 if (entry is null)
                     return Result<QueueEntryResponse>.Failure(Error.QueueEntryNotFound);
+
+                if (actorRole == RoleCodes.Dentist && entry.Status == QueueStatus.Waiting)
+                {
+                    if (entry.DentistId.HasValue && entry.DentistId != actorUserId)
+                        return Result<QueueEntryResponse>.Failure(Error.QueueTransitionForbidden);
+                    if (entry.QueueDate != _vietnamClock.Today)
+                        return Result<QueueEntryResponse>.Failure(Error.QueueTvCallBlocked);
+                    return await InviteNextWaitingAsync(actorUserId, actorRole, actorUserId, ipAddress, transactionCt, queueEntryId);
+                }
+
                 if (entry.DentistId is not { } dentistId ||
                     (actorRole == RoleCodes.Dentist && dentistId != actorUserId) ||
                     (actorRole == RoleCodes.Assistant && !await IsSupportingDentistAsync(actorUserId, dentistId, transactionCt)))

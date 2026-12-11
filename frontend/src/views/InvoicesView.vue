@@ -172,7 +172,7 @@
                 <p class="desk-muted">Còn phải thu <strong>{{ reviewRequired ? 'Đang đối chiếu' : money(invoice.remainingAmount) }}</strong></p>
               </div>
               <div class="payment-actions">
-                <button type="button" class="app-btn app-btn--secondary" :disabled="busy" @click="refresh">
+                <button type="button" class="app-btn app-btn--secondary" :disabled="busy || vnpayOpening" @click="refresh">
                   Đối chiếu lại công nợ
                 </button>
                 <button
@@ -204,12 +204,12 @@
                 :key="method.id"
                 type="button"
                 class="payment-method-button"
-                :aria-pressed="paymentMethod === method.id"
-                :aria-controls="method.id + '-payment-details'"
-                :disabled="paymentMethod !== method.id && !canChangeMethod"
+                :aria-pressed="method.id === 'vnpay' ? undefined : paymentMethod === method.id"
+                :aria-controls="method.id === 'vnpay' ? undefined : method.id + '-payment-details'"
+                :disabled="!canChangeMethod"
                 @click="choosePaymentMethod(method.id)"
               >
-                {{ method.label }}
+                {{ method.id === 'vnpay' && vnpayOpening ? 'Đang mở VNPAY…' : method.label }}
               </button>
             </div>
 
@@ -222,14 +222,16 @@
                 @paid="onPaid"
               />
             </div>
-            <div id="vnpay-payment-details" v-show="canCollect && paymentMethod === 'vnpay'">
-              <VnpaySandboxCheckout
-                v-if="canCollect && paymentMethod === 'vnpay'"
-                ref="vnpayPanel"
+            <div id="installment-payment-details" v-show="canCollect && paymentMethod === 'installment'">
+              <VnpayInstallmentCheckout
+                v-if="canCollect && paymentMethod === 'installment'"
+                ref="installmentPanel"
                 :key="invoice.invoiceId"
                 :invoice-id="invoice.invoiceId"
+                :invoice-code="invoice.invoiceCode"
                 :amount="invoice.remainingAmount"
                 :disabled="busy || reviewRequired || !paymentPanel?.canLeave"
+                @paid="onPaid"
               />
             </div>
           </section>
@@ -245,7 +247,8 @@ import axios from 'axios';
 import { useAuthStore } from '@/stores/auth';
 import { invoiceLookupApi, type InvoiceLookupResponse } from '@/services/invoiceLookup';
 import InvoiceCashPayment from '@/components/InvoiceCashPayment.vue';
-import VnpaySandboxCheckout from '@/components/VnpaySandboxCheckout.vue';
+import { vnpay } from '@/services/vnpayPayment';
+import VnpayInstallmentCheckout from '@/components/VnpayInstallmentCheckout.vue';
 import PaymentReceiptModal from '@/components/PaymentReceiptModal.vue';
 import type { CashPaymentResponse } from '@/services/cashPayments';
 import InvoiceHistoryPanel from '@/components/InvoiceHistoryPanel.vue';
@@ -259,18 +262,20 @@ const confirmed = ref(false);
 const paymentOpen = ref(false);
 const paymentMethods = [
   { id: 'cash', label: 'Tiền mặt' },
-  { id: 'vnpay', label: 'Qua VNPAY' }
+  { id: 'vnpay', label: 'Thanh toán QR VNPAY' },
+  { id: 'installment', label: 'Trả góp qua thẻ' },
 ] as const;
 type PaymentMethod = typeof paymentMethods[number]['id'];
-const paymentMethod = ref<PaymentMethod | null>(null);
+const paymentMethod = ref<Exclude<PaymentMethod, 'vnpay'> | null>(null);
 const reviewRequired = ref(false);
 const busy = ref(false);
+const vnpayOpening = ref(false);
 const error = ref('');
 const lookupSource = ref<'manual' | 'history'>('manual');
 const statuses = ['Nháp', 'Chờ thanh toán', 'Thanh toán một phần', 'Đã thanh toán', 'Đã hủy', 'Đã hoàn một phần', 'Đã hoàn toàn bộ'];
 const invoiceCodeInput = ref<HTMLInputElement | null>(null);
 const paymentPanel = ref<InstanceType<typeof InvoiceCashPayment> | null>(null);
-const vnpayPanel = ref<InstanceType<typeof VnpaySandboxCheckout> | null>(null);
+const installmentPanel = ref<InstanceType<typeof VnpayInstallmentCheckout> | null>(null);
 const paymentHeading = ref<HTMLHeadingElement | null>(null);
 const historyPanel = ref<{ refresh: () => Promise<void> } | null>(null);
 let detailDialogEl: HTMLDialogElement | null = null;
@@ -281,8 +286,8 @@ const dateTime = new Intl.DateTimeFormat('vi-VN', {
 const eligible = computed(() => allowed.value && !!invoice.value && [1, 2, 3, 5, 6].includes(invoice.value.status));
 const canCollect = computed(() => !!invoice.value && invoice.value.remainingAmount > 0 &&
   [1, 2, 5].includes(invoice.value.status));
-const canChangeMethod = computed(() => !busy.value && !reviewRequired.value && !!paymentPanel.value?.canLeave &&
-  vnpayPanel.value?.canLeave !== false);
+const canChangeMethod = computed(() => !busy.value && !vnpayOpening.value && !reviewRequired.value &&
+  !!paymentPanel.value?.canLeave && installmentPanel.value?.canLeave !== false);
 const canCloseDetail = computed(() => !busy.value && (!paymentOpen.value || canChangeMethod.value));
 watch(() => paymentPanel.value?.hasPending, pending => {
   if (pending) paymentMethod.value = 'cash';
@@ -334,8 +339,33 @@ function openPayment() {
   paymentOpen.value = true;
   void nextTick(() => paymentHeading.value?.focus());
 }
-function choosePaymentMethod(method: PaymentMethod) {
-  if (paymentOpen.value && canCollect.value && canChangeMethod.value) paymentMethod.value = method;
+async function choosePaymentMethod(method: PaymentMethod) {
+  if (!allowed.value || !paymentOpen.value || !canCollect.value || !canChangeMethod.value || !invoice.value) return;
+  error.value = '';
+  if (method !== 'vnpay') {
+    paymentMethod.value = method;
+    return;
+  }
+
+  const invoiceId = invoice.value.invoiceId;
+  const ticket = ++version;
+  paymentMethod.value = null;
+  vnpayOpening.value = true;
+  try {
+    const mode = await vnpay.mode();
+    if (ticket !== version) return;
+    if (!mode) {
+      error.value = 'Thanh toán QR VNPAY chưa được kích hoạt.';
+      return;
+    }
+    const url = await vnpay.checkout(invoiceId, mode);
+    if (ticket === version) window.location.assign(url);
+  } catch (cause) {
+    if (ticket === version) error.value = (axios.isAxiosError(cause) && cause.response?.data?.message) ||
+      'Không mở được cổng VNPAY. Vui lòng kiểm tra lại và thử lại.';
+  } finally {
+    if (ticket === version) vnpayOpening.value = false;
+  }
 }
 
 function refreshHistoryIfNeeded() {
@@ -391,7 +421,7 @@ async function onPaid(payment: CashPaymentResponse) {
   await refresh();
 }
 async function refresh() {
-  if (!allowed.value || !paymentOpen.value || !invoice.value || busy.value) return;
+  if (!allowed.value || !paymentOpen.value || !invoice.value || busy.value || vnpayOpening.value) return;
   const original = invoice.value; const ticket = ++version; busy.value = true; reviewRequired.value = true; error.value = '';
   try {
     const row = await invoiceLookupApi.get(original.invoiceCode);

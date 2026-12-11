@@ -4,49 +4,51 @@
       <img src="/logo-ngang.svg" alt="Nha Khoa Hoàng Gia" class="brand-logo" width="158" height="42" />
     </div>
     <h1 id="recovery-title">Khôi phục mật khẩu</h1>
-    <p class="recovery-desc">Bệnh nhân/người giám hộ nhập giấy tờ và số điện thoại đã đăng ký. Nhân viên dùng số điện thoại đăng ký. Mã xác minh sẽ được gửi qua SMS.</p>
+    <p v-if="step === 1" class="recovery-desc">Bệnh nhân/người giám hộ nhập giấy tờ và số điện thoại đã đăng ký. Nhân viên dùng số điện thoại đăng ký. Mã xác minh sẽ được gửi qua SMS.</p>
 
     <!-- Step Indicator -->
     <nav class="step-progress" aria-label="Tiến trình khôi phục">
-      <div class="step-item" :class="{ 'step-item--active': !store.challenge && !done, 'step-item--done': store.challenge || done }">
-        <span class="step-num">1</span>
-        <span class="step-label">Thông tin</span>
-      </div>
-      <div class="step-line" :class="{ 'step-line--filled': store.challenge || done }"></div>
-      <div class="step-item" :class="{ 'step-item--active': store.challenge && !done, 'step-item--done': done }">
-        <span class="step-num">2</span>
-        <span class="step-label">Xác minh &amp; Mật khẩu</span>
-      </div>
+      <template v-for="(label, index) in stepLabels" :key="label">
+        <div v-if="index > 0" class="step-line" :class="{ 'step-line--filled': step > index }" aria-hidden="true"></div>
+        <div class="step-item"
+          :class="{ 'step-item--active': step === index + 1, 'step-item--done': step > index + 1 }"
+          :aria-current="step === index + 1 ? 'step' : undefined">
+          <span class="step-num">{{ index + 1 }}</span>
+          <span class="step-label">{{ label }}</span>
+        </div>
+      </template>
     </nav>
 
     <p v-if="message" class="notice" role="status">{{ message }}</p>
     <form v-if="!done" @submit.prevent="submit" novalidate :aria-busy="busy">
-      <label for="recovery-account">Loại tài khoản</label>
-      <select id="recovery-account" v-model="accountType" :disabled="busy || !!store.challenge" @change="changeDocument">
-        <option value="patient">Bệnh nhân / người giám hộ</option>
-        <option value="staff">Nhân viên phòng khám</option>
-      </select>
-      <label for="recovery-phone">Số điện thoại đã đăng ký</label>
-      <input id="recovery-phone" ref="phoneInput" v-model="phone" type="tel" name="phone" inputmode="numeric"
-        autocomplete="tel" maxlength="10" :disabled="busy || !!store.challenge" :aria-invalid="invalidField === 'phone'" aria-describedby="recovery-error" placeholder="0xxxxxxxxx" />
-      <template v-if="accountType === 'patient'">
-        <label for="recovery-document">Giấy tờ đăng nhập</label>
-        <select id="recovery-document" v-model="documentType" :disabled="busy || !!store.challenge" @change="changeDocument">
-          <option :value="1">CCCD (12 số)</option><option :value="2">Hộ chiếu nước ngoài</option>
+      <template v-if="step === 1">
+        <label for="recovery-account">Loại tài khoản</label>
+        <select id="recovery-account" v-model="accountType" :disabled="busy" @change="changeDocument">
+          <option value="patient">Bệnh nhân / người giám hộ</option>
+          <option value="staff">Nhân viên phòng khám</option>
         </select>
-        <label for="recovery-citizen-id">{{ documentType === 2 ? 'Số hộ chiếu' : 'Số CCCD' }}</label>
-        <input id="recovery-citizen-id" ref="citizenIdInput" v-model="citizenId" type="text" name="identity-document"
-          :inputmode="documentType === 2 ? 'text' : 'numeric'" autocomplete="off" maxlength="12"
-          :disabled="busy || !!store.challenge" :aria-invalid="invalidField === 'citizenId'" aria-describedby="recovery-error" :placeholder="documentType === 2 ? 'Nhập số hộ chiếu' : 'Nhập 12 số CCCD'" />
-        <template v-if="documentType === 2">
-          <label for="recovery-country">Mã quốc gia cấp hộ chiếu</label>
-          <input id="recovery-country" ref="countryInput" v-model="nationalityCode" type="text" name="issuing-country"
-            autocomplete="off" maxlength="3" :disabled="busy || !!store.challenge"
-            :aria-invalid="invalidField === 'country'" aria-describedby="country-help recovery-error" placeholder="VN, US, JP..." />
-          <p id="country-help" class="hint-text">Nhập mã 2–3 chữ cái đã đối soát tại quầy, ví dụ US.</p>
+        <label for="recovery-phone">Số điện thoại đã đăng ký</label>
+        <input id="recovery-phone" ref="phoneInput" v-model="phone" type="tel" name="phone" inputmode="numeric"
+          autocomplete="tel" maxlength="10" :disabled="busy" :aria-invalid="invalidField === 'phone'" aria-describedby="recovery-error" placeholder="0xxxxxxxxx" />
+        <template v-if="accountType === 'patient'">
+          <label for="recovery-document">Giấy tờ đăng nhập</label>
+          <select id="recovery-document" v-model="documentType" :disabled="busy" @change="changeDocument">
+            <option :value="1">CCCD (12 số)</option><option :value="2">Hộ chiếu nước ngoài</option>
+          </select>
+          <label for="recovery-citizen-id">{{ documentType === 2 ? 'Số hộ chiếu' : 'Số CCCD' }}</label>
+          <input id="recovery-citizen-id" ref="citizenIdInput" v-model="citizenId" type="text" name="identity-document"
+            :inputmode="documentType === 2 ? 'text' : 'numeric'" autocomplete="off" maxlength="12"
+            :disabled="busy" :aria-invalid="invalidField === 'citizenId'" aria-describedby="recovery-error" :placeholder="documentType === 2 ? 'Nhập số hộ chiếu' : 'Nhập 12 số CCCD'" />
+          <template v-if="documentType === 2">
+            <label for="recovery-country">Mã quốc gia cấp hộ chiếu</label>
+            <input id="recovery-country" ref="countryInput" v-model="nationalityCode" type="text" name="issuing-country"
+              autocomplete="off" maxlength="3" :disabled="busy"
+              :aria-invalid="invalidField === 'country'" aria-describedby="country-help recovery-error" placeholder="VN, US, JP..." />
+            <p id="country-help" class="hint-text">Nhập mã 2–3 chữ cái đã đối soát tại quầy, ví dụ US.</p>
+          </template>
         </template>
       </template>
-      <template v-if="store.challenge">
+      <template v-else-if="step === 2">
         <p class="hint-text">Mã gồm 6 chữ số, có hiệu lực 5 phút và tối đa 5 lần nhập sai. Có thể yêu cầu mã mới sau 60 giây.</p>
         <div v-if="developmentCode" class="demo-code">
           <div class="demo-code-actions">
@@ -56,6 +58,8 @@
         <label for="recovery-code">{{ developmentCode ? 'Mã OTP demo' : 'Mã OTP từ SMS' }}</label>
         <input id="recovery-code" ref="codeInput" v-model="code" name="code" type="text" inputmode="numeric" maxlength="6"
           autocomplete="one-time-code" :disabled="busy" :aria-invalid="invalidField === 'code'" aria-describedby="recovery-error" class="input-otp" placeholder="••••••" />
+      </template>
+      <template v-else>
         <label for="recovery-password">Mật khẩu mới</label>
         <input id="recovery-password" ref="passwordInput" v-model="password" name="new-password" type="password"
           autocomplete="new-password" maxlength="72" :disabled="busy" :aria-invalid="invalidField === 'password'" aria-describedby="password-help recovery-error" placeholder="Tối thiểu 8 ký tự, gồm hoa, thường và số" />
@@ -65,9 +69,9 @@
           autocomplete="new-password" maxlength="72" :disabled="busy" :aria-invalid="invalidField === 'confirm'" aria-describedby="recovery-error" placeholder="Nhập lại mật khẩu mới" />
       </template>
       <p v-if="error" id="recovery-error" role="alert">{{ error }}</p>
-      <button type="submit" :disabled="busy" class="btn-primary">{{ busy ? 'Đang xử lý…' : store.challenge ? 'Đặt mật khẩu mới' : 'Nhận mã qua SMS' }}</button>
-      <div v-if="store.challenge" class="actions">
-        <button type="button" :disabled="busy" @click="requestCode">Gửi lại mã</button>
+      <button type="submit" :disabled="busy" class="btn-primary">{{ busy ? 'Đang xử lý…' : submitLabels[step - 1] }}</button>
+      <div v-if="step >= 2" class="actions">
+        <button v-if="step === 2" type="button" :disabled="busy" @click="requestCode">Gửi lại mã</button>
         <button type="button" :disabled="busy" @click="changeIdentity">Nhập thông tin khác</button>
       </div>
     </form>
@@ -84,7 +88,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import OtpUnavailableDialog from '@/components/OtpUnavailableDialog.vue';
 import { passwordRecoveryService } from '@/services/passwordRecovery';
@@ -96,6 +100,10 @@ const accountType = ref<'patient' | 'staff'>('patient'), documentType = ref<1 | 
 const countryInput = ref<HTMLInputElement | null>(null);
 const phone = ref(''), citizenId = ref(''), code = ref(''), password = ref(''), confirmPassword = ref('');
 const error = ref(''), message = ref(''), invalidField = ref(''), busy = ref(false), done = ref(false);
+const verified = ref(false);
+const step = computed(() => done.value ? 4 : verified.value ? 3 : store.challenge ? 2 : 1);
+const stepLabels = ['Thông tin', 'Xác minh OTP', 'Mật khẩu mới'];
+const submitLabels = ['Nhận mã qua SMS', 'Xác minh OTP', 'Đặt mật khẩu mới'];
 const developmentCode = ref<string | null>(null), showOtpPopup = ref(false);
 const showOtpUnavailable = ref(false);
 const phoneInput = ref<HTMLInputElement | null>(null), codeInput = ref<HTMLInputElement | null>(null);
@@ -125,7 +133,7 @@ interface ApiErrorLike {
 function asApiError(error: unknown): ApiErrorLike {
   return typeof error === 'object' && error !== null ? (error as ApiErrorLike) : {};
 }
-function clearSecrets() { code.value = ''; password.value = ''; confirmPassword.value = ''; }
+function clearSecrets() { verified.value = false; code.value = ''; password.value = ''; confirmPassword.value = ''; }
 async function dismissOtpDialog() {
   showOtpPopup.value = false;
   showOtpUnavailable.value = false;
@@ -160,7 +168,6 @@ async function requestCode() {
     message.value = developmentCode.value
       ? 'Có vấn đề với gửi mã OTP qua SĐT, hãy dùng mã OTP demo được cấp.'
       : 'Nếu thông tin khớp tài khoản đang hoạt động, bạn sẽ nhận được mã SMS. Nếu chưa nhận được, kiểm tra giấy tờ và số điện thoại đăng ký hoặc liên hệ phòng khám.';
-    await nextTick(); if (active && !showOtpPopup.value) codeInput.value?.focus();
   } catch (err: unknown) {
     if (active && version === requestVersion) {
       clearSecrets();
@@ -170,13 +177,42 @@ async function requestCode() {
       message.value = '';
       error.value = asApiError(err).response?.data?.message || 'Chưa thể yêu cầu mã. Vui lòng thử lại hoặc liên hệ phòng khám.';
     }
-  } finally { if (active && version === requestVersion) busy.value = false; }
+  } finally {
+    if (active && version === requestVersion) {
+      busy.value = false;
+      await nextTick();
+      if (active && version === requestVersion && !error.value && !showOtpPopup.value) codeInput.value?.focus();
+    }
+  }
+}
+async function verifyCode(challengeId: string) {
+  if (!/^[0-9]{6}$/.test(code.value)) return reject('code', 'Nhập mã OTP gồm đúng 6 chữ số.');
+  busy.value = true;
+  const version = ++requestVersion;
+  try {
+    await passwordRecoveryService.verify(challengeId, phone.value, code.value, ...identityArguments());
+    if (!active || version !== requestVersion) return;
+    verified.value = true;
+    developmentCode.value = null;
+    showOtpPopup.value = false;
+    message.value = 'Đã xác minh mã OTP. Hãy đặt mật khẩu mới.';
+  } catch (err: unknown) {
+    if (!active || version !== requestVersion) return;
+    invalidField.value = 'code';
+    error.value = asApiError(err).response?.data?.message || 'Chưa thể xác minh mã OTP. Vui lòng thử lại.';
+  } finally {
+    if (active && version === requestVersion) {
+      busy.value = false;
+      await nextTick();
+      if (active && version === requestVersion) (verified.value ? passwordInput : codeInput).value?.focus();
+    }
+  }
 }
 async function submit() {
   if (busy.value || !active || done.value) return;
   if (!store.challenge) { await requestCode(); return; }
   error.value = ''; invalidField.value = '';
-  if (!/^[0-9]{6}$/.test(code.value)) return reject('code', 'Nhập mã OTP gồm đúng 6 chữ số từ SMS.');
+  if (!verified.value) { await verifyCode(store.challenge.challengeId); return; }
   if (password.value.length < 8 || password.value.includes('\0') || new TextEncoder().encode(password.value).length > 72 ||
       !/[A-Z]/.test(password.value) || !/[a-z]/.test(password.value) || !/[0-9]/.test(password.value))
     return reject('password', 'Mật khẩu cần từ 8 ký tự, gồm chữ hoa, chữ thường và chữ số; tối đa 72 byte UTF-8.');
@@ -189,8 +225,20 @@ async function submit() {
     store.clear(); phone.value = ''; citizenId.value = ''; nationalityCode.value = ''; clearSecrets(); developmentCode.value = null; showOtpPopup.value = false; showOtpUnavailable.value = false; done.value = true;
     message.value = 'Đã đặt mật khẩu mới. Vui lòng đăng nhập lại bằng mật khẩu mới.';
   } catch (err: unknown) {
-    if (active && version === requestVersion) { clearSecrets(); error.value = asApiError(err).response?.data?.message || 'Chưa xác định được kết quả. Hãy thử đăng nhập bằng mật khẩu mới hoặc yêu cầu mã khác.'; }
-  } finally { if (active && version === requestVersion) busy.value = false; }
+    if (active && version === requestVersion) {
+      clearSecrets();
+      message.value = '';
+      error.value = asApiError(err).response?.data?.message || 'Chưa xác định được kết quả. Hãy thử đăng nhập bằng mật khẩu mới hoặc yêu cầu mã khác.';
+    }
+  } finally {
+    if (active && version === requestVersion) {
+      busy.value = false;
+      if (error.value) {
+        await nextTick();
+        if (active && version === requestVersion) codeInput.value?.focus();
+      }
+    }
+  }
 }
 function changeIdentity() {
   if (busy.value) return;
@@ -295,6 +343,7 @@ h1 {
   font-size: 0.75rem;
   font-weight: 600;
   color: #94a3b8;
+  text-align: center;
 }
 
 .step-item--active .step-num {
@@ -504,5 +553,7 @@ button:disabled {
     padding: 1.5rem 1.15rem;
     border-radius: 16px;
   }
+  .step-progress { padding-inline: 0.65rem; }
+  .step-line { margin-inline: 0.4rem; }
 }
 </style>

@@ -16,6 +16,7 @@ function Stop-WithMessage([string]$Message) {
 
 function Get-LocalSecretGroup([string]$Name) {
     switch -Regex ($Name) {
+        '^DevelopmentOtp__Enabled$' { return 'Backend' }
         '^POSTGRES_PASSWORD$' { return 'Docker' }
         '^Vnpay(Sandbox|Payment)__(Enabled|TerminalCode|HashSecret|PaymentUrl|ReturnUrl)$' { return 'Backend' }
         '^(VIETTEL_TTS_(TOKEN|VOICE|SPEED)|ViettelTts__(Token|Voice|Speed))$' { return 'Backend' }

@@ -1,7 +1,8 @@
 <template>
   <main class="vnpay-result" aria-labelledby="vnpay-result-title">
-    <h1 id="vnpay-result-title">Kết quả {{ mode === 'sandbox' ? 'VNPAY Sandbox' : 'VNPAY' }}</h1>
-    <p v-if="loading" role="status">Đang xác minh kết quả từ VNPAY…</p>
+    <h1 id="vnpay-result-title">Kết quả {{ installment ? 'VNPAY Installment Sandbox' : mode === 'sandbox' ? 'VNPAY Sandbox' : 'VNPAY' }}</h1>
+    <p v-if="cancelled" role="status">Đã rời cổng trả góp thử. Hóa đơn không thay đổi.</p>
+    <p v-else-if="loading" role="status">Đang xác minh kết quả từ VNPAY…</p>
     <p v-else-if="error" role="alert">{{ error }}</p>
     <template v-else-if="result">
       <p class="result-status" :class="{ 'result-success': paymentConfirmed }" role="status">
@@ -19,7 +20,7 @@
     </template>
     <div class="result-actions">
       <RouterLink class="app-btn app-btn--primary" to="/management/invoices">Về tra cứu hóa đơn</RouterLink>
-      <button v-if="query" type="button" class="app-btn app-btn--outline" :disabled="loading" @click="load">
+      <button v-if="query && !cancelled" type="button" class="app-btn app-btn--outline" :disabled="loading" @click="load">
         Kiểm tra lại
       </button>
     </div>
@@ -33,19 +34,22 @@ import { formatVnd } from '@/utils/formatters';
 import axios from 'axios';
 
 const query = window.location.search;
+const cancelled = window.location.pathname === '/management/invoices/vnpay-installment-cancel';
+const installment = cancelled || window.location.pathname === '/management/invoices/vnpay-installment-result';
 const loading = ref(true);
 const error = ref('');
 const result = ref<VnpayResult | null>(null);
 const mode = ref<VnpayMode | null>(null);
-const paymentConfirmed = computed(() => mode.value === 'sandbox'
+const paymentConfirmed = computed(() => mode.value === 'sandbox' && !installment
   ? result.value?.gatewaySucceeded === true
   : result.value?.ipnStatus === 'Succeeded');
 const paymentMessage = computed(() => {
   const payment = result.value;
   if (!payment) return '';
-  if (mode.value === 'sandbox') return payment.gatewaySucceeded ? 'Thanh toán thử thành công' : 'Thanh toán thử không thành công';
+  if (mode.value === 'sandbox' && !installment) return payment.gatewaySucceeded ? 'Thanh toán thử thành công' : 'Thanh toán thử không thành công';
+  if (installment && payment.ipnStatus !== 'Succeeded' && !payment.gatewaySucceeded) return 'VNPAY báo thanh toán thử không thành công.';
   switch (payment.ipnStatus) {
-    case 'Succeeded': return 'Đã ghi nhận thanh toán';
+    case 'Succeeded': return installment ? 'Đã nhận xác nhận giao dịch thử' : 'Đã ghi nhận thanh toán';
     case 'Failed': return 'Giao dịch không thành công';
     case 'NeedsReview': return 'Giao dịch cần đối soát với VNPAY';
     default: return payment.gatewaySucceeded
@@ -57,14 +61,15 @@ const ipnText = { Pending: 'Chưa nhận xác nhận', Succeeded: 'Đã xác nh�
 let disposed = false;
 
 async function load() {
+  if (cancelled) return;
   loading.value = true;
   error.value = '';
   result.value = null;
   try {
     if (!query || query.length > 4096) throw new Error('Invalid query');
-    const available = await vnpay.mode();
+    const available = installment ? 'sandbox' : await vnpay.mode();
     if (!available) throw new Error('VNPAY unavailable');
-    const data = await vnpay.result(query, available);
+    const data = installment ? await vnpay.installmentSandboxResult(query) : await vnpay.result(query, available);
     if (!disposed) {
       mode.value = available;
       result.value = data;

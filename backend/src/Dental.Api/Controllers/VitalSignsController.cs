@@ -4,6 +4,7 @@ using Dental.Application.Features.VitalSigns.DTOs;
 using Dental.Application.Features.VitalSigns.Services;
 using Dental.Application.Features.VitalSigns.Validators;
 using Dental.Api.Extensions;
+using Dental.Api.Features.MOD_PAT;
 using Dental.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,17 +19,20 @@ public sealed class VitalSignsController : ControllerBase
     private readonly ICurrentUser _currentUser;
     private readonly RecordVitalSignsRequestValidator _recordValidator;
     private readonly VitalSignQueryRequestValidator _queryValidator;
+    private readonly PatientPreExamChanges? _changes;
 
     public VitalSignsController(
         VitalSignService vitalSignService,
         ICurrentUser currentUser,
         RecordVitalSignsRequestValidator recordValidator,
-        VitalSignQueryRequestValidator queryValidator)
+        VitalSignQueryRequestValidator queryValidator,
+        PatientPreExamChanges? changes = null)
     {
         _vitalSignService = vitalSignService;
         _currentUser = currentUser;
         _recordValidator = recordValidator;
         _queryValidator = queryValidator;
+        _changes = changes;
     }
 
     [HttpPost("visits/{visitId:int}/vital-signs")]
@@ -59,11 +63,13 @@ public sealed class VitalSignsController : ControllerBase
         if (result.IsFailure)
             return Failure(result.Error);
 
+        _changes?.Notify(result.Value!.PatientId);
         return StatusCode(StatusCodes.Status201Created, result.Value);
     }
 
     [HttpGet("patients/{patientId:int}/vital-signs")]
     [Authorize(Policy = AppPolicies.PatientView)]
+    [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
     [ProducesResponseType(typeof(PagedResult<VitalSignRecordResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

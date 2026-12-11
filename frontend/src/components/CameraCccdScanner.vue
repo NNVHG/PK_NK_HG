@@ -101,6 +101,16 @@
               </select>
             </div>
 
+            <button
+              v-if="canRefocus"
+              type="button"
+              class="app-btn app-btn--secondary app-btn--sm"
+              :disabled="refocusing"
+              @click="refocusCamera"
+            >
+              {{ refocusing ? 'Đang lấy nét…' : 'Lấy nét lại' }}
+            </button>
+
             <!-- Torch toggle if supported -->
             <button
               v-if="hasTorch"
@@ -191,7 +201,7 @@
 
       <footer class="scanner-footer">
         <span class="scanner-hint">
-          Giữ mã QR trong khung camera, cách khoảng 15–20 cm.
+          Đặt mã QR trong khung. Nếu hình bị mờ, giữ yên và dịch mã ra xa một chút.
         </span>
         <button type="button" class="app-btn app-btn--secondary" @click="handleClose">
           Đóng
@@ -236,10 +246,12 @@ const videoDevices = ref<MediaDeviceInfo[]>([]);
 const selectedDeviceId = ref<string>('');
 const hasTorch = ref(false);
 const torchOn = ref(false);
+const canRefocus = ref(false);
+const refocusing = ref(false);
 
 let mediaStream: MediaStream | null = null;
-let animFrameId: number | null = null;
 let scanTimer: ReturnType<typeof setTimeout> | null = null;
+let focusTimer: ReturnType<typeof setTimeout> | null = null;
 let currentTicket = 0;
 
 /**
@@ -268,9 +280,8 @@ async function submitUsbCode() {
 }
 
 type WindowWithWebkitAudio = Window & { webkitAudioContext?: typeof AudioContext };
-type TorchMediaTrackCapabilities = MediaTrackCapabilities & { torch?: boolean };
-type TorchConstraintSet = MediaTrackConstraintSet & { torch?: boolean };
-type TorchMediaTrackConstraints = MediaTrackConstraints & { advanced?: TorchConstraintSet[] };
+type CameraCapabilities = MediaTrackCapabilities & { torch?: boolean; focusMode?: string[] };
+type CameraControls = MediaTrackConstraintSet & { torch?: boolean; focusMode?: string };
 interface DetectedBarcodeLike {
   rawValue?: string;
 }
@@ -310,20 +321,13 @@ function playSuccessBeep() {
 /**
  * Enumerate available video inputs for switching between front/back/USB counter cameras
  */
-async function enumerateCameras() {
+async function enumerateCameras(ticket: number, deviceId?: string) {
   try {
     if (!navigator.mediaDevices?.enumerateDevices) return;
     const devices = await navigator.mediaDevices.enumerateDevices();
-    const videoInputs = devices.filter(d => d.kind === 'videoinput');
-    videoDevices.value = videoInputs;
-
-    if (!selectedDeviceId.value && videoInputs.length > 0) {
-      // Prioritize environment / back / USB cameras over front webcam if available
-      const backOrUsb = videoInputs.find(d =>
-        /back|rear|environment|usb|scanner|counter|external/i.test(d.label)
-      );
-      selectedDeviceId.value = backOrUsb ? backOrUsb.deviceId : videoInputs[0].deviceId;
-    }
+    if (ticket !== currentTicket) return;
+    videoDevices.value = devices.filter(d => d.kind === 'videoinput' && d.deviceId);
+    selectedDeviceId.value = deviceId ?? '';
   } catch {
     // Ignore enumeration failure
   }
@@ -347,13 +351,12 @@ async function startScanner() {
   }
 
   try {
-    await enumerateCameras();
-    if (ticket !== currentTicket) return;
-
+    const preferredDevice = selectedDeviceId.value;
+    const videoPreferences = { width: { ideal: 1280 }, height: { ideal: 720 } };
     const constraints: MediaStreamConstraints = {
-      video: selectedDeviceId.value
-        ? { deviceId: { exact: selectedDeviceId.value }, width: { ideal: 1280 }, height: { ideal: 720 } }
-        : { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      video: preferredDevice
+        ? { ...videoPreferences, deviceId: { ideal: preferredDevice } }
+        : { ...videoPreferences, facingMode: { ideal: 'environment' } },
       audio: false
     };
 
@@ -365,6 +368,7 @@ async function startScanner() {
 
     mediaStream = stream;
     await nextTick();
+    if (ticket !== currentTicket) return;
 
     if (!videoRef.value) {
       stopScanner();
@@ -373,12 +377,16 @@ async function startScanner() {
 
     videoRef.value.srcObject = stream;
     await videoRef.value.play();
-
-    // Check torch capability
+    if (ticket !== currentTicket) return;
     const track = stream.getVideoTracks()[0];
     if (track) {
-      const capabilities = (track.getCapabilities?.() || {}) as TorchMediaTrackCapabilities;
+      const capabilities = (track.getCapabilities?.() || {}) as CameraCapabilities;
       hasTorch.value = !!capabilities.torch;
+      canRefocus.value = capabilities.focusMode?.includes('single-shot') === true;
+      if (capabilities.focusMode?.includes('continuous')) {
+        void setCameraControls(track, { focusMode: 'continuous' }).catch(() => {});
+      }
+      void enumerateCameras(ticket, track.getSettings().deviceId);
     }
 
     isStreaming.value = true;
@@ -388,8 +396,7 @@ async function startScanner() {
     startDecodingLoop(ticket);
   } catch (err: unknown) {
     if (ticket !== currentTicket) return;
-    isLoading.value = false;
-    isStreaming.value = false;
+    stopScanner();
     const errorName = err instanceof Error
       ? err.name
       : (typeof err === 'object' && err !== null && 'name' in err
@@ -409,7 +416,9 @@ async function startScanner() {
  * Dual-engine frame decoding: BarcodeDetector + jsQR fallback
  */
 function startDecodingLoop(ticket: number) {
-  let isScanningFrame = false;
+  let softwareFrame = 0;
+  const canvas = canvasRef.value;
+  const context = canvas?.getContext('2d', { willReadFrequently: true });
 
   const DetectorClass = (globalThis as { BarcodeDetector?: BarcodeDetectorConstructor }).BarcodeDetector;
   let nativeDetector: BarcodeDetectorLike | null = null;
@@ -423,72 +432,51 @@ function startDecodingLoop(ticket: number) {
 
   async function processFrame() {
     if (ticket !== currentTicket || !props.isOpen || scanSuccess.value || activeMode.value !== 'camera') return;
-    if (!videoRef.value || !canvasRef.value || videoRef.value.readyState < 2) {
-      scanTimer = setTimeout(processFrame, 150);
+    const video = videoRef.value;
+    if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+      scanTimer = setTimeout(processFrame, 40);
       return;
     }
 
-    if (!isScanningFrame) {
-      isScanningFrame = true;
-      try {
-        const video = videoRef.value;
-        const canvas = canvasRef.value;
-        let qrData: string | null = null;
-
-        // Try Engine 1: Native BarcodeDetector if available
-        if (nativeDetector) {
-          try {
-            const detected = await nativeDetector.detect(video);
-            if (detected && detected.length > 0 && detected[0]?.rawValue) {
-              qrData = detected[0].rawValue;
-            }
-          } catch {
-            // Native detector frame error, proceed to fallback
-          }
+    try {
+      let qrData: string | undefined;
+      if (nativeDetector) {
+        try {
+          const detected = await nativeDetector.detect(video);
+          qrData = detected[0]?.rawValue;
+        } catch {
+          nativeDetector = null;
         }
+      }
+      if (ticket !== currentTicket) return;
 
-        // Try Engine 2: Canvas + jsQR
-        if (!qrData && video.videoWidth > 0 && video.videoHeight > 0) {
-          const width = video.videoWidth;
-          const height = video.videoHeight;
-
-          // Limit canvas processing resolution to ~640px wide for peak performance
-          const scale = Math.min(1, 640 / width);
-          const drawW = Math.round(width * scale);
-          const drawH = Math.round(height * scale);
-
+      if (!qrData && canvas && context) {
+        // Prioritize the center and scan the full image periodically.
+        const fullFrame = ++softwareFrame % 4 === 0;
+        const { videoWidth: width, videoHeight: height } = video;
+        const side = Math.max(1, Math.round(Math.min(width, height) * 0.8));
+        const cropWidth = fullFrame ? width : side;
+        const cropHeight = fullFrame ? height : side;
+        const longEdge = fullFrame ? (softwareFrame % 8 === 0 ? 800 : 640) : 416;
+        const scale = Math.min(1, longEdge / Math.max(cropWidth, cropHeight));
+        const drawW = Math.max(1, Math.round(cropWidth * scale));
+        const drawH = Math.max(1, Math.round(cropHeight * scale));
+        if (canvas.width !== drawW || canvas.height !== drawH) {
           canvas.width = drawW;
           canvas.height = drawH;
-          const ctx = canvas.getContext('2d', { willReadFrequently: true });
-          if (ctx) {
-            ctx.drawImage(video, 0, 0, drawW, drawH);
-            const imgData = ctx.getImageData(0, 0, drawW, drawH);
-            const code = jsQR(imgData.data, drawW, drawH, {
-              inversionAttempts: 'dontInvert'
-            });
-            if (code && code.data) {
-              qrData = code.data;
-            }
-          }
         }
-
-        // If a code was detected, process CCCD
-        if (qrData) {
-          await handleDetectedCode(qrData);
-          if (scanSuccess.value) {
-            isScanningFrame = false;
-            return;
-          }
-        }
-      } catch {
-        // Frame processing exception ignored to continue scanning
-      } finally {
-        isScanningFrame = false;
+        context.drawImage(video, (width - cropWidth) / 2, (height - cropHeight) / 2,
+          cropWidth, cropHeight, 0, 0, drawW, drawH);
+        const pixels = context.getImageData(0, 0, drawW, drawH);
+        qrData = jsQR(pixels.data, drawW, drawH, { inversionAttempts: 'dontInvert' })?.data;
       }
+      if (qrData) await handleDetectedCode(qrData);
+    } catch {
+      // Keep scanning after an unreadable frame.
     }
 
     if (ticket === currentTicket && props.isOpen && !scanSuccess.value && activeMode.value === 'camera') {
-      scanTimer = setTimeout(processFrame, 120);
+      scanTimer = setTimeout(processFrame, 75);
     }
   }
 
@@ -517,7 +505,7 @@ async function handleDetectedCode(rawString: string) {
       if (identity) emit('success', { raw: rawString, identity });
       else if (code) emit('decoded-code', code);
       handleClose();
-    }, 450);
+    }, 180);
   } catch {
     if (ticket === currentTicket) parseError.value = props.parseCode
       ? 'Mã QR không hợp lệ. Vui lòng quét QR trên đơn thuốc.'
@@ -565,6 +553,32 @@ function switchCamera() {
   startScanner();
 }
 
+function setCameraControls(track: MediaStreamTrack, controls: CameraControls) {
+  const constraints = track.getConstraints();
+  return track.applyConstraints({ ...constraints, advanced: [{ ...constraints.advanced?.[0], ...controls }] });
+}
+
+async function refocusCamera() {
+  const track = mediaStream?.getVideoTracks()[0];
+  if (!track || !canRefocus.value || refocusing.value || scanSuccess.value) return;
+  const ticket = currentTicket;
+  refocusing.value = true;
+  try {
+    await setCameraControls(track, { focusMode: 'single-shot' });
+    if (ticket !== currentTicket) return;
+    focusTimer = setTimeout(async () => {
+      if (ticket !== currentTicket) return;
+      const capabilities = track.getCapabilities() as CameraCapabilities;
+      if (capabilities.focusMode?.includes('continuous')) {
+        await setCameraControls(track, { focusMode: 'continuous' }).catch(() => {});
+      }
+      if (ticket === currentTicket) refocusing.value = false;
+    }, 650);
+  } catch {
+    if (ticket === currentTicket) refocusing.value = false;
+  }
+}
+
 /**
  * Toggle flashlight
  */
@@ -572,13 +586,12 @@ async function toggleTorch() {
   if (!mediaStream) return;
   const track = mediaStream.getVideoTracks()[0];
   if (!track) return;
+  const ticket = currentTicket;
   try {
     torchOn.value = !torchOn.value;
-    await track.applyConstraints({
-      advanced: [{ torch: torchOn.value }]
-    } as TorchMediaTrackConstraints);
+    await setCameraControls(track, { torch: torchOn.value });
   } catch {
-    torchOn.value = false;
+    if (ticket === currentTicket) torchOn.value = false;
   }
 }
 
@@ -591,9 +604,9 @@ function stopScanner() {
     clearTimeout(scanTimer);
     scanTimer = null;
   }
-  if (animFrameId) {
-    cancelAnimationFrame(animFrameId);
-    animFrameId = null;
+  if (focusTimer) {
+    clearTimeout(focusTimer);
+    focusTimer = null;
   }
   if (mediaStream) {
     mediaStream.getTracks().forEach(t => t.stop());
@@ -605,6 +618,9 @@ function stopScanner() {
   isStreaming.value = false;
   isLoading.value = false;
   torchOn.value = false;
+  hasTorch.value = false;
+  canRefocus.value = false;
+  refocusing.value = false;
 }
 
 function handleClose() {

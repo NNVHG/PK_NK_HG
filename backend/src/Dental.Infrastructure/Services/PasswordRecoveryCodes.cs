@@ -41,14 +41,19 @@ public sealed class PasswordRecoveryCodes(TimeProvider clock) : IPasswordRecover
         }
     }
 
+    public bool Verify(Guid challengeId, string phone, string code, string? citizenIdHash, string? legacyCitizenIdHash = null)
+        => Check(challengeId, phone, code, citizenIdHash, legacyCitizenIdHash, consume: false) is not null;
+
     public RecoveryAccount? Consume(Guid challengeId, string phone, string code, string? citizenIdHash, string? legacyCitizenIdHash = null)
+        => Check(challengeId, phone, code, citizenIdHash, legacyCitizenIdHash, consume: true);
+
+    private RecoveryAccount? Check(Guid challengeId, string phone, string code, string? citizenIdHash, string? legacyCitizenIdHash, bool consume)
     {
         lock (gate)
         {
             if (!cache.TryGetValue<Challenge>(Digest(phone), out var current) || current is null ||
                 current.Id != challengeId || current.Consumed || current.Attempts >= 5 ||
                 clock.GetUtcNow() - current.CreatedAt >= TimeSpan.FromMinutes(5)) return null;
-            current.Attempts++;
             var candidate = Digest(challengeId.ToString("N") + code);
             var validCode = CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(candidate), Encoding.ASCII.GetBytes(current.Digest));
             var expectedHash = current.Account?.CitizenIdHash;
@@ -57,8 +62,12 @@ public sealed class PasswordRecoveryCodes(TimeProvider clock) : IPasswordRecover
                 : citizenIdHash is not null &&
                     (CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expectedHash), Encoding.ASCII.GetBytes(citizenIdHash)) ||
                      legacyCitizenIdHash is not null && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expectedHash), Encoding.ASCII.GetBytes(legacyCitizenIdHash)));
-            if (!validCode || !validIdentity) return null;
-            current.Consumed = true;
+            if (!validCode || !validIdentity || current.Account is null)
+            {
+                current.Attempts++;
+                return null;
+            }
+            if (consume) current.Consumed = true;
             return current.Account;
         }
     }

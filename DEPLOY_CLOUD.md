@@ -89,7 +89,7 @@ Chỉ dùng một biến kết nối. Nếu nền tảng cấp `DATABASE_URL`, �
 
 Để gửi OTP thật qua Twilio, cấu hình `Enabled=true`, `AccountSid`, `AuthToken` và `From` cho cả hai nhóm `PatientActivation__Sms__*` và `PasswordRecovery__Sms__*` trong **Environment** của API Render. Ví dụ, khóa bật SMS kích hoạt là `PatientActivation__Sms__Enabled`. Với số nhận tại Việt Nam, dùng đúng Sender ID đã đăng ký trong `From` và đăng ký các mẫu SMS có tiền tố `[Sender ID]` tương ứng với nội dung trong mã nguồn. [Hướng dẫn SMS tại Việt Nam của Twilio](https://www.twilio.com/en-us/guidelines/vn/sms)
 
-Khi chạy ở môi trường `Development` mà chưa cấu hình SMS Twilio, API yêu cầu OTP ở màn hình Khôi phục mật khẩu và Kích hoạt tài khoản trả kèm `developmentCode` để popup **Chưa thể gửi mã OTP** hiển thị mã 6 số cho khách nhập khi demo. Khi chạy `Production` mà thiếu cấu hình SMS (hoặc khi mất kết nối mạng), API trả HTTP 503 và popup hiển thị hướng dẫn kiểm tra kết nối hoặc liên hệ phòng khám.
+Trên Render, giữ `DevelopmentOtp__Enabled` ở giá trị mặc định `false` và dùng SMS Twilio cho Khôi phục mật khẩu và Kích hoạt tài khoản. Khi thiếu cấu hình SMS, API trả HTTP 503 và giao diện hướng dẫn thử lại hoặc liên hệ phòng khám. Mã OTP demo dành cho máy cục bộ và CSDL mẫu theo [README](README.md).
 
 Khi kết nối một bản sao của CSDL đã có hồ sơ bệnh nhân, dùng khóa HMAC đã tạo các mã băm trong bản sao đó. Với bản demo dùng khóa đơn phiên bản 1, khôi phục giá trị gốc trong `IdentitySecurity__HmacKey`. Nếu có `IdentitySecurity__Keys__1`, giá trị này được ưu tiên hơn khóa đơn. Chỉ tạo khóa mới khi khởi tạo CSDL trống. Sau khi khởi động API, thử lại đăng nhập Bệnh nhân và người giám hộ. Nhập khóa trong Render **Environment** và giữ giá trị ngoài Git và nhật ký.
 

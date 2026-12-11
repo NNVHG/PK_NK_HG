@@ -33,9 +33,6 @@
               {{ visitStatusLabel || selected.statusText }}
             </span>
             <div v-if="visit" class="visit-actions">
-              <button v-if="canStart" type="button" class="btn btn-primary" :disabled="busy" @click="startConsultation">
-                {{ starting ? 'Đang bắt đầu…' : '▶ Bắt đầu khám' }}
-              </button>
               <button
                 v-if="canCallOnTv"
                 type="button"
@@ -43,7 +40,10 @@
                 :disabled="busy || needsReview || tvSeconds > 0"
                 @click="triggerTvRecall"
               >
-                {{ tvCalling ? 'Đang gửi lời mời…' : tvSeconds > 0 ? `TV đang gọi · ${tvSeconds}s` : 'Gọi lại trên TV' }}
+                {{ tvCalling ? 'Đang gửi lời mời…' : tvSeconds > 0 ? `TV đang gọi · ${tvSeconds}s` : selected.status === 1 ? 'Gọi số trên TV' : 'Gọi lại trên TV' }}
+              </button>
+              <button v-if="canStart" type="button" class="btn btn-primary" :disabled="busy" @click="startConsultation">
+                {{ starting ? 'Đang bắt đầu…' : '▶ Bắt đầu khám' }}
               </button>
               <button
                 v-if="canCancelConsultation"
@@ -125,7 +125,8 @@
 
           <!-- TRẠNG THÁI TIỀN KHÁM (Chờ / Đang gọi số) -->
           <div v-if="[1, 6].includes(selected.status) && !canEdit" class="pre-exam-grid">
-            <SafetyAlertBanner live v-if="selected.patientId" :patient-id="selected.patientId" :refresh-key="visit?.visitId ?? selected.queueEntryId" />
+            <SafetyAlertBanner live v-if="selected.patientId" :patient-id="selected.patientId" :refresh-key="alertRefreshKey" />
+            <PreExamHistorySummary class="pre-exam-card" :history="latestHistory" :error="historyError" />
 
             <div class="pre-exam-card">
               <h3>Sinh hiệu tiền khám</h3>
@@ -203,7 +204,8 @@
             </div>
 
             <aside class="clinical-side-col" aria-label="An toàn và thao tác nhanh trong ca khám">
-              <SafetyAlertBanner live v-if="selected.patientId" :patient-id="selected.patientId" :refresh-key="visit?.visitId ?? selected.queueEntryId" />
+              <SafetyAlertBanner live v-if="selected.patientId" :patient-id="selected.patientId" :refresh-key="alertRefreshKey" />
+              <PreExamHistorySummary class="side-card" :history="latestHistory" :error="historyError" />
 
               <div class="side-card vitals-card">
                 <h3>Sinh hiệu lần khám</h3>
@@ -263,7 +265,8 @@
             </div>
 
             <aside class="clinical-side-col">
-              <SafetyAlertBanner live v-if="selected.patientId" :patient-id="selected.patientId" :refresh-key="visit?.visitId ?? selected.queueEntryId" />
+              <SafetyAlertBanner live v-if="selected.patientId" :patient-id="selected.patientId" :refresh-key="alertRefreshKey" />
+              <PreExamHistorySummary class="side-card" :history="latestHistory" :error="historyError" />
               <div v-if="!dirty && !busy" class="side-card care-links-panel">
                 <h3>Xem hồ sơ lần khám</h3>
                 <nav class="care-links" aria-label="Nghiệp vụ cùng lần khám">
@@ -291,13 +294,15 @@ import { onBeforeRouteUpdate, useRoute } from 'vue-router';
 import axios from 'axios';
 import DiagnosisAutocomplete from '@/components/DiagnosisAutocomplete.vue';
 import SafetyAlertBanner from '@/components/SafetyAlertBanner.vue';
+import PreExamHistorySummary from '@/components/PreExamHistorySummary.vue';
 
 import { useAuthStore } from '@/stores/auth';
 import { useQueueTvCountdown } from '@/composables/useQueueTvCountdown';
+import { usePreExamUpdates } from '@/composables/usePreExamUpdates';
 import { queueService, type QueueEntryResponse } from '@/services/queue';
 import { visitsService } from '@/services/visits';
 import { appointmentsService, type BookingDentist } from '@/services/appointments';
-import { patientsService, type VisitDetails, type VitalSignRecord } from '@/services/patients';
+import { patientsService, type MedicalHistoryRecord, type VisitDetails, type VitalSignRecord } from '@/services/patients';
 import { formatClinicalVisitStatus } from '@/utils/statusLabels';
 
 const auth = useAuthStore();
@@ -307,6 +312,9 @@ const selected = ref<QueueEntryResponse | null>(null);
 const visit = ref<VisitDetails | null>(null);
 const vitals = ref<VitalSignRecord | null>(null);
 const vitalSignsError = ref('');
+const latestHistory = ref<MedicalHistoryRecord | null>(null);
+const historyError = ref('');
+const alertRefreshKey = ref(0);
 const patientHeading = ref<HTMLHeadingElement | null>(null);
 const diagnosis = ref('');
 const clinicalNotes = ref('');
@@ -331,11 +339,18 @@ let life = 0, queueVersion = 0, visitVersion = 0, dentistVersion = 0, preferredV
 const targetDentistId = computed(() => auth.role === 'DENTIST' ? auth.user?.userId : startDentistId.value);
 const visitNavQuery = computed(() => selected.value?.queueEntryId ? { queueEntryId: String(selected.value.queueEntryId) } : undefined);
 const busy = computed(() => loadingQueue.value || loadingVisit.value || starting.value || saving.value || cancellingVisit.value || tvCalling.value);
-const canCallOnTv = computed(() => auth.role === 'DENTIST' && selected.value?.status === 6 &&
-  selected.value.queueDate === new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }) &&
-  selected.value.dentistId === auth.user?.userId && Boolean(selected.value.visitId));
+const canCallOnTv = computed(() => {
+  const entry = selected.value;
+  const dentistId = auth.user?.userId;
+  return auth.role === 'DENTIST' && Boolean(dentistId) && !!entry && Boolean(entry.visitId) &&
+    entry.queueDate === new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }) &&
+    !!visit.value && !visit.value.isLocked && ['Created', 'InProgress'].includes(visit.value.status) &&
+    (visit.value.dentistId === null || visit.value.dentistId === dentistId) &&
+    (entry.dentistId === dentistId && entry.status === 6 ||
+      entry.status === 1 && (entry.dentistId === null || entry.dentistId === dentistId));
+});
 const tvCallSeconds = useQueueTvCountdown(canCallOnTv);
-const tvSeconds = computed(() => tvCallSeconds(selected.value));
+const tvSeconds = computed(() => selected.value?.status === 6 ? tvCallSeconds(selected.value) : 0);
 const canEdit = computed(() => !needsReview.value && !visit.value?.isLocked && ['InProgress', 'Correcting'].includes(visit.value?.status ?? '')
   && (auth.role === 'ADMIN' || (auth.role === 'DENTIST' && visit.value?.dentistId === auth.user?.userId)));
 const canStart = computed(() => !needsReview.value && !visit.value?.isLocked && ['Created', 'InProgress'].includes(visit.value?.status ?? '')
@@ -350,6 +365,36 @@ const canCancelConsultation = computed(() => !needsReview.value && !visit.value?
 const dirty = computed(() => canEdit.value && Boolean(visit.value)
   && (diagnosis.value !== (visit.value?.diagnosis ?? '') || clinicalNotes.value !== (visit.value?.clinicalNotes ?? '')));
 const visitStatusLabel = computed(() => formatClinicalVisitStatus(visit.value?.status));
+usePreExamUpdates(() => !loadingVisit.value && visit.value && !visit.value.isLocked &&
+  ['Created', 'InProgress'].includes(visit.value.status) ? visit.value.patientId : undefined, refreshPreExam);
+
+async function refreshPreExam(patientId: number, signal?: AbortSignal) {
+  const ticket = visitVersion;
+  const visitId = visit.value?.visitId;
+  if (!visitId || selected.value?.patientId !== patientId) return;
+  const [signs, history] = await Promise.allSettled([
+    patientsService.getVitalSigns(patientId, 1, 20, signal),
+    patientsService.getLatestMedicalHistory(patientId, signal),
+  ]);
+  if (signal?.aborted || ticket !== visitVersion) return;
+
+  if (signs.status === 'fulfilled') {
+    vitals.value = signs.value.items.find(record => record.visitId === visitId) ?? null;
+    vitalSignsError.value = '';
+  } else {
+    vitalSignsError.value = 'Không tải được sinh hiệu. Hệ thống sẽ tự thử lại.';
+  }
+  if (history.status === 'fulfilled') {
+    latestHistory.value = history.value;
+    historyError.value = '';
+  } else if (axios.isAxiosError(history.reason) && history.reason.response?.status === 404) {
+    latestHistory.value = null;
+    historyError.value = '';
+  } else {
+    historyError.value = 'Không tải được tiền sử. Hệ thống sẽ tự thử lại.';
+  }
+  alertRefreshKey.value++;
+}
 
 function errorMessage(error: unknown, fallback: string): string {
   if (axios.isAxiosError(error)) {
@@ -451,11 +496,12 @@ async function reloadVisit() {
   visit.value = null;
   vitals.value = null;
   vitalSignsError.value = '';
+  latestHistory.value = null;
+  historyError.value = '';
   try {
     const entry = selected.value;
-    const [result, currentEntry, recentVitals] = await Promise.all([
+    const [result, currentEntry] = await Promise.all([
       visitsService.getById(entry.visitId!), queueService.getEntry(entry.queueEntryId),
-      [1, 2, 6].includes(entry.status) ? patientsService.getVitalSigns(entry.patientId, 1, 20).catch(() => null) : null
     ]);
     if (ticket !== visitVersion) return;
     if (currentEntry.visitId !== result.visitId || currentEntry.patientId !== result.patientId) throw new Error('Visit mismatch');
@@ -465,8 +511,7 @@ async function reloadVisit() {
     needsReview.value = false; visit.value = result;
     diagnosis.value = result.diagnosis ?? '';
     clinicalNotes.value = result.clinicalNotes ?? '';
-    vitals.value = recentVitals?.items.find(record => record.visitId === result.visitId) ?? null;
-    if (!recentVitals && [1, 2, 6].includes(currentEntry.status)) vitalSignsError.value = 'Không tải được sinh hiệu. Có thể tải lại hồ sơ để kiểm tra.';
+    await refreshPreExam(result.patientId);
   } catch (error) {
     if (ticket !== visitVersion) return; needsReview.value = true;
     visitError.value = errorMessage(error, 'Không tải được hồ sơ khám. Vui lòng thử lại.');
@@ -530,6 +575,7 @@ async function triggerTvRecall() {
     if (result.queueEntryId !== entry.queueEntryId || result.visitId !== entry.visitId ||
       result.status !== 6 || result.dentistId !== auth.user?.userId) throw new Error('Unexpected invitation');
     selected.value = result;
+    entries.value = entries.value.map(row => row.queueEntryId === result.queueEntryId ? result : row);
     tvCalledMsg.value = 'Đã gửi lời mời tới TV phòng chờ.';
   } catch (error) {
     if (ticket === life) actionError.value = errorMessage(error, 'Không thể gửi lời mời tới TV. Tải lại hồ sơ và thử lại.');

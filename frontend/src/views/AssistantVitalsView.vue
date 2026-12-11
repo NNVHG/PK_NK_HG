@@ -290,6 +290,7 @@ import { useRoute, useRouter } from 'vue-router';
 import SafetyAlertBanner from '@/components/SafetyAlertBanner.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useQueueTvCountdown } from '@/composables/useQueueTvCountdown';
+import { usePreExamUpdates } from '@/composables/usePreExamUpdates';
 import { queueService, type QueueEntryResponse } from '@/services/queue';
 import { visitsService } from '@/services/visits';
 import {
@@ -364,6 +365,35 @@ const canWriteVisit = computed(() =>
   !visit.value!.isLocked &&
   ['Created', 'InProgress'].includes(visit.value!.status)
 );
+usePreExamUpdates(() => !loadingVisit.value && canWriteVisit.value ? visit.value?.patientId : undefined, refreshPreExam);
+
+async function refreshPreExam(patientId: number, signal: AbortSignal) {
+  const ticket = loadVersion;
+  const previousVitals = vitalSigns.value;
+  const previousHistory = latestHistory.value;
+  const [signs, history] = await Promise.allSettled([
+    patientsService.getVitalSigns(patientId, 1, 20, signal),
+    patientsService.getLatestMedicalHistory(patientId, signal),
+  ]);
+  if (signal.aborted || ticket !== loadVersion) return;
+
+  if (vitalSigns.value === previousVitals) {
+    if (signs.status === 'fulfilled') vitalSigns.value = signs.value.items;
+    vitalSignsError.value = signs.status === 'fulfilled' ? '' : 'Không tải được sinh hiệu. Hệ thống sẽ tự thử lại.';
+  }
+  if (latestHistory.value === previousHistory) {
+    if (history.status === 'fulfilled') {
+      latestHistory.value = history.value;
+      historyError.value = '';
+    } else if (axios.isAxiosError(history.reason) && history.reason.response?.status === 404) {
+      latestHistory.value = null;
+      historyError.value = '';
+    } else {
+      historyError.value = 'Không tải được tiền sử. Hệ thống sẽ tự thử lại.';
+    }
+  }
+  alertRefreshKey.value++;
+}
 const canRecallOnTv = computed(() => {
   const entry = selected.value;
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
@@ -453,25 +483,24 @@ async function saveVitalSigns() {
   if (!activeVisitId || !activePatientId) return;
 
   const ticket = life;
+  const context = loadVersion;
   savingVitalSigns.value = true;
   try {
-    await patientsService.recordVitalSigns(activeVisitId, {
+    const recorded = await patientsService.recordVitalSigns(activeVisitId, {
       systolicBp: parseOptionalNumber(vitalForm.value.systolicBp),
       diastolicBp: parseOptionalNumber(vitalForm.value.diastolicBp),
       pulseBpm: parseOptionalNumber(vitalForm.value.pulseBpm),
       temperatureC: parseOptionalNumber(vitalForm.value.temperatureC),
       note: vitalForm.value.note.trim() || null
     });
-    if (ticket !== life) return;
+    if (ticket !== life || context !== loadVersion) return;
+    vitalSigns.value = [recorded, ...vitalSigns.value.filter(row => row.vitalSignRecordId !== recorded.vitalSignRecordId)].slice(0, 20);
+    vitalSignsError.value = '';
     resetVitalForm();
     successMessage.value = 'Đã lưu chỉ số sinh hiệu và đồng bộ với hồ sơ khám của nha sĩ.';
     alertRefreshKey.value += 1;
-    const updatedVitals = await patientsService.getVitalSigns(activePatientId, 1, 20).catch(() => null);
-    if (ticket === life && updatedVitals) {
-      vitalSigns.value = updatedVitals.items;
-    }
   } catch (error: unknown) {
-    if (ticket === life) vitalFormError.value = errorMessage(error, 'Không lưu được sinh hiệu. Vui lòng thử lại.');
+    if (ticket === life && context === loadVersion) vitalFormError.value = errorMessage(error, 'Không lưu được sinh hiệu. Vui lòng thử lại.');
   } finally {
     if (ticket === life) savingVitalSigns.value = false;
   }
@@ -544,17 +573,18 @@ async function saveMedicalHistory() {
   };
 
   const ticket = life;
+  const context = loadVersion;
   savingMedicalHistory.value = true;
   try {
-    await patientsService.recordMedicalHistory(activeVisitId, payload);
-    if (ticket !== life) return;
+    const recorded = await patientsService.recordMedicalHistory(activeVisitId, payload);
+    if (ticket !== life || context !== loadVersion) return;
+    latestHistory.value = recorded;
+    historyError.value = '';
     medicalHistoryFormVisible.value = false;
     alertRefreshKey.value += 1;
     successMessage.value = 'Đã lưu bản chụp tiền sử & dị ứng mới.';
-    const refreshed = await patientsService.getLatestMedicalHistory(activePatientId).catch(() => null);
-    if (ticket === life) latestHistory.value = refreshed;
   } catch (error: unknown) {
-    if (ticket === life) medicalHistoryFormError.value = errorMessage(error, 'Không lưu được tiền sử. Vui lòng thử lại.');
+    if (ticket === life && context === loadVersion) medicalHistoryFormError.value = errorMessage(error, 'Không lưu được tiền sử. Vui lòng thử lại.');
   } finally {
     if (ticket === life) savingMedicalHistory.value = false;
   }

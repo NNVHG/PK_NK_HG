@@ -198,8 +198,8 @@ export const patientsService = {
     return response.data;
   },
 
-  async getLatestMedicalHistory(patientId: number): Promise<MedicalHistoryRecord | null> {
-    const response = await apiClient.get<MedicalHistoryRecord | null>(`/patients/${patientId}/medical-history/latest`);
+  async getLatestMedicalHistory(patientId: number, signal?: AbortSignal): Promise<MedicalHistoryRecord | null> {
+    const response = await apiClient.get<MedicalHistoryRecord | null>(`/patients/${patientId}/medical-history/latest`, { signal });
     return response.data;
   },
 
@@ -221,10 +221,17 @@ export const patientsService = {
     return response.data;
   },
 
-  async getVitalSigns(patientId: number, page = 1, pageSize = 1): Promise<PagedResult<VitalSignRecord>> {
+  async getVitalSigns(patientId: number, page = 1, pageSize = 1, signal?: AbortSignal): Promise<PagedResult<VitalSignRecord>> {
     const response = await apiClient.get<PagedResult<VitalSignRecord>>(`/patients/${patientId}/vital-signs`, {
-      params: { page, pageSize }
+      params: { page, pageSize }, signal
     });
     return response.data;
+  },
+
+  async waitForPreExamChanges(patientId: number, after: string | undefined, signal: AbortSignal): Promise<string> {
+    const { data } = await apiClient.get<{ revision: string }>(`/patients/${patientId}/pre-exam/changes`, {
+      params: { after }, signal, timeout: 20_000,
+    });
+    return data.revision;
   }
 };

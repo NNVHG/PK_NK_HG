@@ -102,6 +102,15 @@ builder.Services.AddScoped<VnpaySandboxService>();
 builder.Services.AddSingleton(builder.Configuration.GetSection("VnpayPayment").Get<VnpayPaymentOptions>() ?? new());
 builder.Services.AddScoped<IVnpayPaymentRepository, VnpayPaymentRepository>();
 builder.Services.AddScoped<VnpayPaymentService>();
+builder.Services.AddSingleton(builder.Configuration.GetSection("VnpayInstallment").Get<VnpayInstallmentOptions>() ?? new());
+builder.Services.AddScoped<VnpayInstallmentService>();
+builder.Services.AddSingleton(builder.Configuration.GetSection("VnpayInstallmentSandbox").Get<VnpayInstallmentSandboxOptions>() ?? new());
+builder.Services.AddHttpClient<VnpayInstallmentSandboxService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
+    client.MaxResponseContentBufferSize = 256 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+  .RemoveAllLoggers();
 builder.Services.AddScoped<Dental.Application.Features.MOD_BIL.Services.BankTransferWebhookService>();
 builder.Services.AddScoped<Dental.Application.Features.MOD_BIL.Services.ManualBankTransferService>();
 builder.Services.AddScoped<Dental.Application.Features.MOD_BIL.Validators.BankTransferRequestValidator>();
@@ -175,6 +184,7 @@ builder.Services.AddScoped<LegacyPatientAccountConversion>();
 builder.Services.AddScoped<ITokenService, JwtTokenService>();
 builder.Services.AddScoped<IAuditLogger, AuditLogger>();
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<Dental.Application.Features.MOD_AUTH.ILocalDevelopmentOtpAccess, Dental.Api.Features.MOD_AUTH.LocalDevelopmentOtpAccess>();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddSingleton<IKeyedIdentityHasher, KeyedIdentityHasher>();
 builder.Services.AddSingleton<ILoginLockoutService, LoginLockoutService>();
@@ -221,6 +231,7 @@ builder.Services.AddScoped<VisitService>();
 builder.Services.AddScoped<PostTreatmentNoteService>();
 builder.Services.AddScoped<MedicalHistoryService>();
 builder.Services.AddScoped<VitalSignService>();
+builder.Services.AddSingleton<Dental.Api.Features.MOD_PAT.PatientPreExamChanges>();
 builder.Services.AddScoped<ServiceCatalogService>();
 builder.Services.AddScoped<AppointmentService>();
 builder.Services.AddScoped<IDentalChairRepository, DentalChairRepository>();

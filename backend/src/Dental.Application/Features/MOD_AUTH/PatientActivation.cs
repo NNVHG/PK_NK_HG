@@ -111,8 +111,9 @@ public sealed class PatientActivationService(IPatientActivationRepository reposi
         var issued = proofs.Issue(phone, validPassword ? account?.Target : null);
         if (issued.IsFailure) return Result<ActivationChallenge>.Failure(issued.Error);
         var dispatch = issued.Value!;
-        if (account is not null && validPassword && !delivery.Enqueue(dispatch)) proofs.Revoke(phone, dispatch.ChallengeId);
-        return Result<ActivationChallenge>.Success(new(dispatch.ChallengeId, DevelopmentCode: delivery.ShowDevelopmentCode && account is not null && validPassword ? dispatch.Code : null));
+        var showDevelopmentCode = delivery.ShowDevelopmentCode;
+        if (account is not null && validPassword && !showDevelopmentCode && !delivery.Enqueue(dispatch)) proofs.Revoke(phone, dispatch.ChallengeId);
+        return Result<ActivationChallenge>.Success(new(dispatch.ChallengeId, DevelopmentCode: showDevelopmentCode && account is not null && validPassword ? dispatch.Code : null));
     }
     public async Task<Result<ActivationGrant>> VerifyAsync(ActivationVerification request, CancellationToken ct = default)
     {

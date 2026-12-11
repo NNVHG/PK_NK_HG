@@ -4,6 +4,7 @@ using Dental.Application.Features.MedicalHistory.DTOs;
 using Dental.Application.Features.MedicalHistory.Services;
 using Dental.Application.Features.MedicalHistory.Validators;
 using Dental.Api.Extensions;
+using Dental.Api.Features.MOD_PAT;
 using Dental.Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,17 +19,20 @@ public sealed class MedicalHistoryController : ControllerBase
     private readonly ICurrentUser _currentUser;
     private readonly RecordMedicalHistoryRequestValidator _recordValidator;
     private readonly MedicalHistoryQueryRequestValidator _queryValidator;
+    private readonly PatientPreExamChanges? _changes;
 
     public MedicalHistoryController(
         MedicalHistoryService medicalHistoryService,
         ICurrentUser currentUser,
         RecordMedicalHistoryRequestValidator recordValidator,
-        MedicalHistoryQueryRequestValidator queryValidator)
+        MedicalHistoryQueryRequestValidator queryValidator,
+        PatientPreExamChanges? changes = null)
     {
         _medicalHistoryService = medicalHistoryService;
         _currentUser = currentUser;
         _recordValidator = recordValidator;
         _queryValidator = queryValidator;
+        _changes = changes;
     }
 
     [HttpPost("visits/{visitId:int}/medical-history")]
@@ -59,11 +63,13 @@ public sealed class MedicalHistoryController : ControllerBase
         if (result.IsFailure)
             return Failure(result.Error);
 
+        _changes?.Notify(result.Value!.PatientId);
         return StatusCode(StatusCodes.Status201Created, result.Value);
     }
 
     [HttpGet("patients/{patientId:int}/medical-history/latest")]
     [Authorize(Policy = AppPolicies.PatientView)]
+    [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
     [ProducesResponseType(typeof(MedicalHistoryRecordResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetLatest(int patientId, CancellationToken ct)

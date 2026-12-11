@@ -118,6 +118,64 @@ public sealed class VnpayPaymentRepository(DentalDbContext db) : IVnpayPaymentRe
         }
     }
 
+    public async Task<Result<PaymentTransaction>> ConfirmInstallmentAsync(int invoiceId, int cashierId, string role,
+        string transactionNo, decimal paidAmount, string conversionNote, DateTime now, string? ipAddress, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        try
+        {
+            if (role is not (RoleCodes.Admin or RoleCodes.Receptionist) ||
+                !await db.Users.AnyAsync(user => user.UserId == cashierId && user.IsActive &&
+                    !user.RequiresPhoneActivation && user.Role.RoleCode == role, ct))
+                return Result<PaymentTransaction>.Fail(Error.Forbidden);
+
+            var reference = "VN:" + transactionNo;
+            var existing = await db.PaymentTransactions.AsNoTracking().SingleOrDefaultAsync(row => row.TransactionReference == reference, ct);
+            if (existing is not null)
+            {
+                if (existing.InvoiceId != invoiceId || existing.Amount != paidAmount ||
+                    existing.Source != VnpayPaymentAttempt.InstallmentSource)
+                    return Result<PaymentTransaction>.Fail(ManualBankTransferService.ReferenceConflict);
+                await transaction.CommitAsync(ct);
+                return Result<PaymentTransaction>.Ok(existing);
+            }
+
+            var invoice = await db.Invoices.Include(row => row.Visit).SingleOrDefaultAsync(row => row.Id == invoiceId, ct);
+            if (invoice is null) return Result<PaymentTransaction>.Fail(Error.NotFound);
+            if (await HasUnresolvedPaymentAsync(db, invoiceId, now, ct)) return Result<PaymentTransaction>.Fail(PaymentLocked);
+            if (invoice.FinalAmount - invoice.PaidAmount != paidAmount)
+                return Result<PaymentTransaction>.Fail(ManualBankTransferService.StaleBalance);
+
+            var apply = CashPaymentRules.Apply(invoice, paidAmount);
+            if (apply.IsFailure) return Result<PaymentTransaction>.Fail(apply.Error);
+
+            var payment = new PaymentTransaction
+            {
+                InvoiceId = invoiceId, CashierId = cashierId, Amount = paidAmount, PaidAt = now,
+                AmountTendered = paidAmount, BankReceivedAmount = paidAmount, ChangeAmount = 0,
+                PaymentMethod = VnpayPaymentAttempt.Method, Source = VnpayPaymentAttempt.InstallmentSource,
+                TransactionReference = reference, RequestId = Guid.NewGuid(), Note = conversionNote,
+            };
+            db.PaymentTransactions.Add(payment);
+            await db.SaveChangesAsync(ct);
+            db.AuditLogs.Add(new AuditLog
+            {
+                UserId = cashierId, Action = "MOD_BIL_VNPAY_INSTALLMENT_CONFIRMED", EntityType = "Invoice",
+                EntityId = invoiceId, CreatedAt = now, IpAddress = ipAddress,
+                Detail = JsonSerializer.Serialize(new { paymentId = payment.Id, paidAmount, reference, conversionNote }),
+            });
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return Result<PaymentTransaction>.Ok(payment);
+        }
+        catch (Exception error) when (PostgresConflictDetector.IsPostgresWriteConflict(error))
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            db.ChangeTracker.Clear();
+            return Result<PaymentTransaction>.Fail("BIL_006", "Có thao tác đồng thời. Đối chiếu hóa đơn và thử lại cùng mã giao dịch đã thu.");
+        }
+    }
+
     private void RecordAudit(VnpayPaymentAttempt attempt, DateTime now, string action)
     {
         db.AuditLogs.Add(new AuditLog

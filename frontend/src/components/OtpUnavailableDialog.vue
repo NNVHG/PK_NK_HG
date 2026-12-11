@@ -28,7 +28,13 @@ onMounted(() => dialog.value?.showModal());
 
 <style scoped>
 .otp-unavailable {
-  width: min(26rem, calc(100% - 2rem));
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  inline-size: min(26rem, calc(100% - 2rem));
+  max-block-size: calc(100% - 2rem);
+  overflow: auto;
   padding: 1.5rem;
   border: 1px solid #cbd5e1;
   border-radius: 1rem;
@@ -36,7 +42,12 @@ onMounted(() => dialog.value?.showModal());
   color: #1e293b;
   box-shadow: 0 16px 40px rgb(15 23 42 / 22%);
 }
-.otp-unavailable::backdrop { background: rgb(15 23 42 / 55%); }
+.otp-unavailable:modal { overscroll-behavior: contain; }
+.otp-unavailable::backdrop {
+  background: rgb(15 23 42 / 55%);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
 h2 { margin: 0; font-size: 1.25rem; }
 p { margin: 0.75rem 0 1rem; line-height: 1.5; }
 .otp-unavailable-code {

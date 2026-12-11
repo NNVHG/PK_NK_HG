@@ -2,7 +2,7 @@
 
 ## Phạm vi demo
 
-VNPAY Sandbox nằm trong **Tra cứu & thu hóa đơn điều trị → Thu tiền và biên lai**. Admin và Lễ tân/Thu ngân chọn **Qua VNPAY** trong phần **Thanh toán** của hóa đơn còn tiền phải thu. Máy chủ đối chiếu hóa đơn và dùng số còn phải thu sau chiết khấu, tính bằng VND. Giao dịch thử có kết quả riêng. Các khoản thu thực tế tiếp tục được ghi nhận theo luồng thu tiền mặt và chuyển khoản của phòng khám.
+VNPAY Sandbox nằm trong **Tra cứu & thu hóa đơn điều trị → Thu tiền và biên lai**. Admin và Lễ tân/Thu ngân bấm **Thanh toán QR VNPAY** để mở cổng thử và chọn **App Ngân hàng và Ví điện tử (VNPAYQR)** trên cổng. Máy chủ đối chiếu hóa đơn và dùng số còn phải thu sau chiết khấu, tính bằng VND. Giao dịch thử có kết quả riêng. Các khoản thu thực tế tiếp tục được ghi nhận theo luồng thu tiền mặt và chuyển khoản của phòng khám.
 
 ## Thiết lập cục bộ
 
@@ -21,12 +21,16 @@ Khởi động lại API sau khi sửa cấu hình. Giữ khóa ký và thông t
 ## Luồng kiểm thử
 
 1. Đăng nhập Lễ tân/Thu ngân hoặc Admin và mở hóa đơn đang chờ thu trong dữ liệu demo.
-2. Xác nhận hóa đơn, nhấn **Thanh toán**, chọn **Qua VNPAY** và bấm **Thanh toán thử VNPAY** ở phần bên dưới.
-3. Trên trang VNPAY có nhãn **Test**, mở **Thẻ nội địa và tài khoản ngân hàng**, chọn **NCB** và dùng thông tin thẻ thử nghiệm trong email.
+2. Xác nhận hóa đơn, nhấn **Thanh toán**, rồi bấm **Thanh toán QR VNPAY** để chuyển ngay đến cổng thử.
+3. Trên trang VNPAY có nhãn **Test**, chọn **App Ngân hàng và Ví điện tử (VNPAYQR)** và kiểm tra mã QR cùng số tiền. Để hoàn tất giao dịch thử, dùng ứng dụng hoặc công cụ thanh toán QR Sandbox do VNPAY cấp cho merchant.
 4. Trang kết quả tại đồ án hiển thị trạng thái trả về đã kiểm chữ ký và trạng thái thông báo IPN. Nếu chưa nhận IPN, có thể dùng **Kiểm tra lại**.
 5. Để thử IPN từ VNPAY, cung cấp URL HTTPS công khai của API Sandbox có đường dẫn `/api/vnpay/sandbox/ipn` cho VNPAY hoặc cấu hình trong trang quản trị Sandbox theo tài khoản. VNPAY cần truy cập được URL từ máy chủ của họ. Với cấu hình localhost, có thể kiểm thử đường quay về trình duyệt và xem trạng thái IPN đang chờ.
 
 Phiên thử kéo dài 15 phút trên cổng VNPAY. API giữ phiên và trạng thái IPN trong bộ nhớ của tiến trình Development tối đa 2 giờ. Khởi động lại API sẽ làm mất các phiên thử còn mở.
+
+Cổng thử của merchant này trả “Ngân hàng thanh toán không được hỗ trợ” khi truyền sẵn `vnp_BankCode=VNPAYQR`. Sandbox để khách chọn QR trên cổng. Tham số chọn QR vẫn được gửi trong môi trường Production. [Đặc tả PAY 2.1.0](https://sandbox.vnpayment.vn/apis/docs/thanh-toan-pay/pay.html)
+
+Lượt kiểm tra 11/12/2026 dùng hóa đơn cô lập còn nợ **690.000 đồng**. Mã QR VNPAY hiển thị và giải mã được. Hủy trên cổng trả mã `24` về màn kết quả. Thử riêng với thẻ NCB Sandbox thành công, trả mã `00` về đồ án và IPN hiển thị đang chờ. Số dư và lịch sử thu của hóa đơn giữ nguyên sau cả hai ca. Chưa hoàn tất ca thanh toán qua quét QR bằng ứng dụng Sandbox của đối tác.
 
 ## Mô tả kỹ thuật cho báo cáo
 

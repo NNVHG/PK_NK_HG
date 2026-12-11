@@ -39,7 +39,7 @@
         </table>
       </section>
       <h4 class="receipt-group-title">Hóa đơn chung</h4>
-      <p>Tổng giá niêm yết: {{ money(receipt.subTotalAmount) }}<br />Giảm giá: {{ money(receipt.discountAmount) }}<br />Phải thanh toán: {{ money(receipt.finalAmount) }}<br />Phương thức: {{ receipt.paymentMethod === 'Cash' ? 'Tiền mặt' : receipt.paymentMethod === 'VNPAY' ? 'VNPAY' : 'Chuyển khoản VietQR' }}</p>
+      <p>Tổng giá niêm yết: {{ money(receipt.subTotalAmount) }}<br />Giảm giá: {{ money(receipt.discountAmount) }}<br />Phải thanh toán: {{ money(receipt.finalAmount) }}<br />Phương thức: {{ receipt.source === 'VNPAY_INSTALLMENT' ? 'VNPAY · Thẻ tín dụng (đối soát trả góp)' : receipt.paymentMethod === 'Cash' ? 'Tiền mặt' : receipt.paymentMethod === 'VNPAY' ? 'VNPAY' : 'Chuyển khoản VietQR' }}</p>
       <p><strong>Thu kỳ này: {{ money(receipt.amount) }}</strong><template v-if="receipt.paymentMethod !== 'VNPAY'"><br />{{ receipt.paymentMethod === 'Cash' ? 'Khách đưa' : 'Ngân hàng nhận' }}: {{ money(receipt.amountTendered) }}<br />{{ receipt.paymentMethod === 'Cash' ? 'Tiền thối' : 'Chuyển dư cần đối soát' }}: {{ money(receipt.changeAmount) }}</template></p>
       <p v-if="receipt.paymentMethod === 'VNPAY' && receipt.transactionReference">Mã giao dịch VNPAY: {{ receipt.transactionReference }}</p>
       <p>Tổng đã thu hiện tại: {{ money(receipt.paidAmount) }}<br /><strong>Còn nợ: {{ money(receipt.remainingAmount) }}</strong></p>

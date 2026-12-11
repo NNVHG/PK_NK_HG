@@ -7,22 +7,7 @@
     <template v-if="canPay || pending">
       <div class="cash-amount-grid">
       <label>Số tiền thu cho hóa đơn (VND)
-        <input
-          type="text"
-          inputmode="numeric"
-          autocomplete="off"
-          autocorrect="off"
-          autocapitalize="off"
-          spellcheck="false"
-          placeholder="VD: 5,000,000"
-          :value="amountDisplay"
-          :disabled="busy || !!pending"
-          @compositionstart="onAmountCompositionStart"
-          @compositionend="onAmountCompositionEnd"
-          @input="onAmountInput"
-          @keydown="onAmountKeydown"
-          @blur="onAmountBlur"
-        />
+        <input type="text" :value="amountDisplay" readonly />
       </label>
       <label>Tiền khách đưa (VND)
         <input
@@ -49,7 +34,7 @@
       <button type="button" class="cash-submit" :disabled="busy || !historyReady || !confirmed || (!pending && !valid)" @click="receive">
         {{ pending ? 'Kiểm tra / thử lại lần thu trước' : 'Xác nhận thu tiền mặt' }}
       </button>
-      <p v-if="!pending && !valid">Nhập số nguyên VND: số tiền thu không vượt nợ, tiền khách đưa đủ số tiền thu.</p>
+      <p v-if="!pending && !valid">Nhập tiền khách đưa đủ để thanh toán toàn bộ số dư.</p>
     </template>
     <p v-else>Hóa đơn hiện không còn khoản tiền mặt có thể thu.</p>
     <h3 v-if="history.length">Các lần thu đã ghi nhận</h3>
@@ -57,7 +42,7 @@
       #{{ payment.id }} · {{ new Date(payment.paidAt).toLocaleString('vi-VN') }} · Thu ngân #{{ payment.cashierId }}
       <p v-if="payment.amount < 0">Chi hoàn {{ money(-payment.amount) }} · {{ payment.paymentMethod }}. Admin xem phiếu chi trong lịch sử hoàn / điều chỉnh.</p>
       <p v-else-if="payment.paymentMethod === 'Cash'">Tiền mặt · Đã thu {{ money(payment.amount) }} · Khách đưa {{ money(payment.amountTendered ?? 0) }} · Thối {{ money(payment.changeAmount ?? 0) }}</p>
-      <p v-else-if="payment.paymentMethod === 'VNPAY'">VNPAY · Đã thu {{ money(payment.amount) }} · Mã {{ payment.transactionReference }}</p>
+      <p v-else-if="payment.paymentMethod === 'VNPAY'">{{ payment.source === 'VNPAY_INSTALLMENT' ? 'VNPAY · Thẻ tín dụng (đối soát trả góp)' : 'VNPAY' }} · Đã thu {{ money(payment.amount) }} · Mã {{ payment.transactionReference }}</p>
       <p v-else>Chuyển khoản · Ghi vào hóa đơn {{ money(payment.amount) }} · Ngân hàng nhận {{ money(payment.bankReceivedAmount ?? 0) }} · Mã {{ payment.transactionReference }}
         <span v-if="payment.source === 'Manual'"> · Xác nhận thủ công</span>
         <strong v-if="payment.source === 'Simulation'"> · MÔ PHỎNG</strong></p>
@@ -84,20 +69,6 @@ const auth = useAuthStore();
 const store = useCashPaymentsStore();
 const key = computed(() => `${auth.user?.userId}:${props.invoiceId}`);
 const pending = computed(() => store.pending[key.value]);
-const formatAmountInput = formatVndAmountInput;
-const {
-  amount,
-  display: amountDisplay,
-  composing: amountComposing,
-  setValue: setAmountValue,
-  clear: clearAmount,
-  resetComposing: resetAmountComposing,
-  onCompositionStart: onAmountCompositionStart,
-  onCompositionEnd: onAmountCompositionEnd,
-  onInput: onAmountInput,
-  onKeydown: onAmountKeydown,
-  onBlur: onAmountBlur
-} = useVndAmountInput();
 const {
   amount: tendered,
   display: tenderedDisplay,
@@ -119,20 +90,17 @@ const canLeave = computed(() => !busy.value && !pending.value);
 const hasPending = computed(() => !!pending.value);
 defineExpose({ canLeave, hasPending });
 const canPay = computed(() => [1, 2, 5].includes(props.status) && props.remainingAmount > 0);
+const amount = computed(() => pending.value?.amount ?? props.remainingAmount);
+const amountDisplay = computed(() => formatVndAmountInput(amount.value));
 const valid = computed(() => canPay.value && Number.isSafeInteger(Number(amount.value)) && Number(amount.value) > 0 &&
-  Number(amount.value) <= props.remainingAmount && Number.isSafeInteger(Number(tendered.value)) && Number(tendered.value) >= Number(amount.value));
+  amount.value === props.remainingAmount && Number.isSafeInteger(Number(tendered.value)) && Number(tendered.value) >= amount.value);
 const change = computed(() => Math.max(0, Number(tendered.value) - Number(amount.value)));
 const money = formatVnd;
 let version = 0;
-function defaultAmount() {
-  const due = props.remainingAmount;
-  return canPay.value && Number.isSafeInteger(due) ? due : '';
-}
 async function loadHistory() {
   const ticket = ++version; busy.value = true; historyReady.value = false; confirmed.value = false; error.value = ''; history.value = [];
-  setAmountValue(pending.value?.amount ?? defaultAmount());
   setTenderedValue(pending.value?.amountTendered ?? '');
-  resetAmountComposing(); resetTenderedComposing();
+  resetTenderedComposing();
   try {
     const rows = await cashPaymentsApi.history(props.invoiceId);
     if (ticket !== version) return;
@@ -140,17 +108,13 @@ async function loadHistory() {
     historyReady.value = true;
     if (pending.value && rows.some(x => x.requestId === pending.value?.requestId)) {
       store.clear(key.value);
-      setAmountValue(defaultAmount());
       clearTendered();
     }
   } catch { if (ticket === version) error.value = 'Không thể tải các lần thu. Tải lại hóa đơn để đối chiếu trước khi thu tiếp.'; }
   finally { if (ticket === version) busy.value = false; }
 }
 watch(() => props.invoiceId, loadHistory, { immediate: true });
-watch(() => props.remainingAmount, (_due, previousDue) => {
-  if (pending.value || amountComposing.value || (amount.value !== '' && amount.value !== previousDue)) return;
-  setAmountValue(defaultAmount());
-});
+watch(() => props.remainingAmount, () => { if (!pending.value) confirmed.value = false; });
 async function receive() {
   if (busy.value || !historyReady.value || !confirmed.value || (!pending.value && !valid.value)) return;
   const ticket = version; const requestKey = key.value;
@@ -161,7 +125,6 @@ async function receive() {
     store.clear(requestKey);
     if (ticket === version) {
       confirmed.value = false;
-      clearAmount();
       clearTendered();
       emit('paid', payment);
     }
@@ -169,7 +132,10 @@ async function receive() {
     const axiosErr = isAxiosApiError(cause);
     const status = getApiErrorStatus(cause) ?? 0;
     const code = getApiErrorCode(cause);
-    if (axiosErr && ([400, 403, 404].includes(status) || code === 'BIL_VNPAY_PENDING')) store.clear(requestKey);
+    if (axiosErr && ([400, 403, 404].includes(status) || code === 'BIL_VNPAY_PENDING' || code === 'BIL_CASH_FULL')) {
+      store.clear(requestKey);
+      confirmed.value = false;
+    }
     if (ticket === version) {
       const conflict = axiosErr && code === 'BIL_006';
       if (conflict) confirmed.value = false;

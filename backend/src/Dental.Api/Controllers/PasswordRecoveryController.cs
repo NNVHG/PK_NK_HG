@@ -23,6 +23,15 @@ public sealed class PasswordRecoveryController(PasswordRecoveryService service) 
         return result.IsSuccess ? Accepted(result.Value) : Failure(result.Error);
     }
 
+    [HttpPost("verify")]
+    [AllowAnonymous]
+    [EnableRateLimiting(AuthRateLimitPolicies.RecoveryReset)]
+    public IActionResult VerifyCode(VerifyRecoveryCodeRequest request)
+    {
+        var result = service.Verify(request);
+        return result.IsSuccess ? NoContent() : Failure(result.Error);
+    }
+
     [HttpPost("reset")]
     [AllowAnonymous] // Possession of the single-use SMS OTP authorizes this operation only.
     [EnableRateLimiting(AuthRateLimitPolicies.RecoveryReset)]

@@ -33,7 +33,7 @@ public sealed record VnpaySandboxCheckout(string PaymentUrl);
 public sealed record VnpaySandboxResult(string InvoiceCode, decimal Amount, bool GatewaySucceeded, string IpnStatus);
 public sealed record VnpayIpnAcknowledgement(string RspCode, string Message);
 
-public sealed record VnpaySandboxAttempt(Guid Reference, int UserId, string InvoiceCode, decimal Amount);
+public sealed record VnpaySandboxAttempt(Guid Reference, int UserId, string InvoiceCode, decimal Amount, long? InstallmentCallbackAmount = null);
 
 public interface IVnpaySandboxAttempts
 {
@@ -105,7 +105,7 @@ public sealed class VnpaySandboxService(VnpaySandboxOptions options, IBankTransf
             return (null, "97", false);
 
         if (!Guid.TryParseExact(fields.GetValueOrDefault("vnp_TxnRef"), "N", out var reference) ||
-            attempts.Find(reference) is not { } attempt)
+            attempts.Find(reference) is not { InstallmentCallbackAmount: null } attempt)
             return (null, "01", false);
         if (!long.TryParse(fields.GetValueOrDefault("vnp_Amount"), NumberStyles.None, CultureInfo.InvariantCulture, out var amount) ||
             amount != attempt.Amount * 100)

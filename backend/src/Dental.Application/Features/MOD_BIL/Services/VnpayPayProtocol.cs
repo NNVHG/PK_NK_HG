@@ -21,6 +21,8 @@ internal static class VnpayPayProtocol
             ["vnp_IpAddr"] = (client.IsIPv4MappedToIPv6 ? client.MapToIPv4() : client).ToString(),
             ["vnp_CreateDate"] = FormatTimestamp(created), ["vnp_ExpireDate"] = FormatTimestamp(expires)
         };
+        // This sandbox merchant accepts QR from VNPAY's method picker but rejects it as a preset bank code.
+        if (!sandbox) fields["vnp_BankCode"] = "VNPAYQR";
         var canonical = Encode(fields);
         return $"{gateway}?{canonical}&vnp_SecureHash={Convert.ToHexStringLower(Sign(secret, canonical))}";
     }

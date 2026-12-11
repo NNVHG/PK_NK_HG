@@ -31,7 +31,7 @@ Hệ thống được xây dựng cho **Phòng khám Nha khoa Hoàng Gia** nhằ
 1. **Phối hợp nhân sự theo vai trò:** Phân tách không gian làm việc và phân quyền RBAC trên API cho 5 vai trò: Quản trị viên (`ADMIN`), Lễ tân / Thu ngân (`RECEPTIONIST`), Nha sĩ (`DENTIST`), Phụ tá (`ASSISTANT`) và Bệnh nhân (`PATIENT`).
 2. **Sơ đồ răng điện tử chuẩn FDI:** Hỗ trợ bộ răng người lớn (32 răng: `11–18`, `21–28`, `31–38`, `41–48`) và răng sữa trẻ em (20 răng: `51–55`, `61–65`, `71–75`, `81–85`) kèm 5 mặt răng (`M`, `D`, `B`, `L`, `O`), mô hình xem 3D và lưu lịch sử bệnh lý/dịch vụ qua từng đợt khám.
 3. **An toàn trong điều trị lâm sàng:** Tự động hiển thị cảnh báo dị ứng thuốc, tiền sử bệnh nền (tim mạch, tiểu đường, rối loạn đông máu) và sinh hiệu ngay khi mở tiền khám/khám; hỗ trợ khóa/chốt hồ sơ sau khi kết thúc khám.
-4. **Minh bạch tài chính và kho vật tư:** Tạo hóa đơn nháp từ dịch vụ và đơn thuốc, hỗ trợ thu một lần hoặc nhiều đợt theo tiến độ điều trị, cảnh báo tồn thuốc khi kê đơn và xác nhận tiêu hao vật tư thực tế theo ca khám.
+4. **Minh bạch tài chính và kho vật tư:** Tạo hóa đơn nháp từ dịch vụ và đơn thuốc, thu toàn bộ số còn nợ hoặc thử trả góp qua thẻ tín dụng VNPAY, cảnh báo tồn thuốc khi kê đơn và xác nhận tiêu hao vật tư thực tế theo ca khám.
 
 ### 1.2. Danh mục 12 phân hệ và 52 chức năng
 
@@ -44,7 +44,7 @@ Hệ thống được xây dựng cho **Phòng khám Nha khoa Hoàng Gia** nhằ
 | `MOD_FDI` | Sơ đồ răng FDI | 7 | Hiển thị sơ đồ 2D 32/20 răng và mô hình xem 3D, chọn răng/5 mặt răng, gán bệnh lý, chỉ định dịch vụ theo răng, cập nhật sau điều trị, lịch sử răng, ghi chú lâm sàng. |
 | `MOD_IMG` | Hình ảnh hồ sơ | 2 | Tải ảnh X-quang/chụp trong miệng gắn với ca khám và răng; xem/thu phóng và so sánh Trước/Sau qua API kiểm tra quyền truy cập. |
 | `MOD_RX` | Đơn thuốc | 4 | Kê đơn điện tử, kiểm tra và cảnh báo tồn thuốc, in đơn mẫu A5 ký tay kèm QR tra cứu, lịch sử đơn thuốc và phát thuốc theo điều kiện thanh toán. |
-| `MOD_BIL` | Thanh toán & hóa đơn | 5 | Tạo hóa đơn từ dịch vụ và thuốc, giảm giá, thu một hoặc nhiều đợt (tiền mặt, VNPAY Sandbox/Production, chuyển khoản thủ công), in biên lai K80, điều chỉnh theo quyền. |
+| `MOD_BIL` | Thanh toán & hóa đơn | 5 | Tạo hóa đơn từ dịch vụ và thuốc, giảm giá, thu toàn bộ số còn nợ bằng tiền mặt hoặc VNPAY PAY, đối soát chuyển khoản, thử trả góp thẻ qua VNPAY Installment Sandbox và in biên lai K80. |
 | `MOD_INV` | Kho & vật tư | 2 | Lập và xác nhận phiếu nhập vật tư/thuốc kèm cảnh báo tồn tối thiểu, xác nhận trừ kho vật tư thực tế theo ca khám. |
 | `MOD_ASS` | Nghiệp vụ phụ tá | 1 | Trạng thái phòng điều trị (`ClinicRooms`) và phân công nhóm Nha sĩ–Phụ tá theo ngày. |
 | `MOD_MST` | Danh mục hệ thống | 7 | Dịch vụ & bảng giá, bệnh lý/triệu chứng, Thuốc & Tồn kho gộp, vật tư & ngưỡng tồn, phòng điều trị, cấu hình hệ thống, tài khoản nhân viên. |
@@ -193,8 +193,11 @@ Backend đọc cấu hình từ [appsettings.json](backend/src/Dental.Api/appset
 | `IdentitySecurity__HmacKey` | Có | Chuỗi khóa HMAC tối thiểu **32 byte** để băm/đối soát CCCD và Hộ chiếu (có thể dùng thêm `IdentitySecurity__Keys__1` + `IdentitySecurity__CurrentVersion`). |
 | `Seed__DemoUsers` | Tùy chọn | Đặt `true` trong `Development` để API tự tạo tài khoản mẫu và dữ liệu demo ở lần chạy đầu trên CSDL trống. |
 | `Seed__AdminPhone`, `Seed__AdminPassword`, `Seed__DemoPassword` | Tùy chọn | Ghi đè SĐT/mật khẩu Admin ban đầu và mật khẩu nhóm tài khoản demo khi khởi tạo CSDL mới. |
-| `PasswordRecovery__Sms__*`, `PatientActivation__Sms__*` | Tùy chọn | Cấu hình Twilio SMS (`Enabled`, `AccountSid`, `AuthToken`, `From`). Nếu để mặc định chưa cấu hình ở `Development`, hệ thống hiển thị mã OTP demo 6 số trong popup. |
+| `PasswordRecovery__Sms__*`, `PatientActivation__Sms__*` | Tùy chọn | Cấu hình Twilio SMS (`Enabled`, `AccountSid`, `AuthToken`, `From`). |
+| `DevelopmentOtp__Enabled` | Mặc định `false` | Chỉ bật trong `secrets.json` cục bộ để demo OTP trên dữ liệu mẫu, khi API chạy Development qua loopback và chưa cấu hình SMS cho luồng đang thử. |
 | `VnpaySandbox__*`, `VnpayPayment__*` | Tùy chọn | Cấu hình VNPAY Sandbox / Production ([VNPAY_SANDBOX.md](VNPAY_SANDBOX.md), [VNPAY_THANH_TOAN_TRA_GOP.md](VNPAY_THANH_TOAN_TRA_GOP.md)). |
+| `VnpayInstallment__Enabled` | Mặc định `false` | Bật đối soát giao dịch QR trả góp tại quầy sau khi Merchant View của phòng khám được cấp quyền. [Quy trình trả góp](VNPAY_THANH_TOAN_TRA_GOP.md#trả-góp-qua-thẻ-tại-quầy). |
+| `VnpayInstallmentSandbox__Enabled` | Mặc định `false` | Bật thử nghiệm API Installment trực tiếp trong Development với bộ thông tin riêng do VNPAY cấp. [Cấu hình Installment Sandbox](VNPAY_THANH_TOAN_TRA_GOP.md#tích-hợp-api-installment-sandbox). |
 | `Payment__WebhookSecretKey`, `Payment__WebhookActorUserId` | Tùy chọn | Cấu hình webhook ngân hàng (xác nhận chuyển khoản thủ công qua API hoạt động độc lập). |
 | `ViettelTts__Token`, `ViettelTts__Voice`, `ViettelTts__Speed` | Tùy chọn | Đọc tên gọi số trên màn hình TV (`/queue/display`) bằng Viettel AI TTS (nếu bỏ trống vẫn phát chuông và hiển thị số). |
 
@@ -290,8 +293,8 @@ Tài khoản mẫu bổ sung: Lễ tân 2 `0900000012`, Nha sĩ 2 `0900000013`, 
 
 1. **Đặt lịch & tiếp đón:** Khách công khai hoặc `PATIENT` đặt lịch theo **Buổi sáng** (`08:00–12:00`) / **Buổi chiều** (`13:30–20:00`) → lịch vào thẳng **Lịch Hẹn Chờ Đến** (tự hủy quá 7 ngày chưa đến). Lễ tân đối soát CCCD/hộ chiếu hoặc quét QR để cấp số chờ (trẻ dưới 14 tuổi không nhập CCCD trẻ và liên kết giám hộ sau xác minh tại quầy).
 2. **Khám lâm sàng & gọi số TV:** Nha sĩ chọn phòng điều trị trong ngày (Phụ tá chọn Nha sĩ hỗ trợ hoặc làm việc độc lập). Khi Nha sĩ nhấn **Gọi số** hoặc **Vào khám ngay →** trên lượt đang mời lúc đồng hồ TV hết đếm ngược, hệ thống gọi lên màn hình TV (`/queue/display`). Trong ca khám có thể cập nhật FDI 2D, tải ảnh, kê đơn, hoàn tất khám hoặc **Hủy khám** kèm lý do.
-3. **Thanh toán & phát thuốc:** Thu ngân thu 1 lần hoặc nhiều đợt qua Tiền mặt / VNPAY tại `/management/invoices`, sau đó bàn giao đơn thuốc tại `/management/medicine-dispensing`.
-4. **OTP Demo (`Development`):** Khi chưa cấu hình Twilio SMS, **Quên mật khẩu** (`/forgot-password`) và **Kích hoạt tài khoản** (`/activate-account`) trả kèm `developmentCode` để popup **`Chưa thể gửi mã OTP`** hiển thị mã 6 số cho người dùng nhập tay trải nghiệm. Khi `ASPNETCORE_ENVIRONMENT=Production` và thiếu SMS, API trả `503`.
+3. **Thanh toán & phát thuốc:** Tại `/management/invoices`, thu ngân thu toàn bộ số còn nợ qua Tiền mặt hoặc VNPAY PAY. Mục **Trả góp qua thẻ** mở phương án do VNPAY cung cấp khi cấu hình Sandbox đã sẵn sàng. Bàn giao thuốc tại `/management/medicine-dispensing` sau khi hóa đơn đã thanh toán đủ.
+4. **OTP demo cục bộ:** Với CSDL mẫu, đặt `DevelopmentOtp__Enabled` thành `true` trong `secrets.json`, chạy bằng `start-dev.ps1` và mở web qua `http://localhost:5173`. Khi thiếu SMS, **Quên mật khẩu** và **Kích hoạt tài khoản** hiển thị mã demo 6 chữ số. Khi không đủ điều kiện demo và chưa cấu hình SMS, yêu cầu OTP trả `503`.
 
 ---
 
