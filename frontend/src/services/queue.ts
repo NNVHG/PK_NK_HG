@@ -190,7 +190,7 @@ export const queueService = {
       headers: { Accept: 'audio/mpeg' },
       responseType: 'arraybuffer',
       signal,
-      timeout: 4000,
+      timeout: 9000,
     });
     const contentType = String(response.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase();
     if (contentType !== 'audio/mpeg' || !response.data.byteLength) throw new Error('Invalid queue audio');
