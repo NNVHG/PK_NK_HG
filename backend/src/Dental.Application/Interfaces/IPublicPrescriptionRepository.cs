@@ -9,7 +9,9 @@ public interface IPublicPrescriptionRepository
 public interface IPublicPrescriptionAccess
 {
     bool IsLocked(string code);
+    bool IsIpLocked(string ipAddress);
     bool RecordResult(string code, bool success);
+    bool RecordIpFailure(string ipAddress);
     PublicPrescriptionSession Issue(string code, int prescriptionId, int citizenIdVersion);
     bool Validate(string code, int prescriptionId, int citizenIdVersion, string token);
 }
