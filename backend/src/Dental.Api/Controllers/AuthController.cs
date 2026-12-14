@@ -105,6 +105,7 @@ public sealed class AuthController : ControllerBase
     [ProducesResponseType(typeof(MeResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> UpdateProfile(
         [FromBody] UpdateProfileRequest request,
         [FromServices] IValidator<UpdateProfileRequest> profileValidator,
@@ -124,9 +125,12 @@ public sealed class AuthController : ControllerBase
         var result = await _authService.UpdateProfileAsync(userId.Value, request, ipAddress, ct);
 
         if (result.IsFailure)
-            return result.Error.ToActionResult(result.Error.Code == Error.NotFound.Code
-                ? StatusCodes.Status404NotFound
-                : StatusCodes.Status400BadRequest);
+            return result.Error.ToActionResult(result.Error.Code switch
+            {
+                var code when code == Error.NotFound.Code => StatusCodes.Status404NotFound,
+                var code when code == Error.Forbidden.Code => StatusCodes.Status403Forbidden,
+                _ => StatusCodes.Status400BadRequest,
+            });
 
         return Ok(result.Value);
     }
