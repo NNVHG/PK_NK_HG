@@ -164,7 +164,7 @@ async function verifyCode() {
     const data = await patientActivationService.verify(challenge.value.challengeId, code.value);
     if (!alive(t, owner)) return;
     if (!/^[A-F0-9]{64}$/.test(data.completionToken) || data.expiresInSeconds !== 300 || typeof data.mustChangePassword !== 'boolean') throw Error();
-    grant.value = data; challenge.value = null; choice.value = data.mustChangePassword ? 'new' : 'default'; message.value = data.mustChangePassword ? 'Đã xác minh OTP. Bệnh nhân cần đổi mật khẩu trước khi đăng nhập.' : 'Đã xác minh OTP. Chọn đổi hoặc giữ mật khẩu để hoàn tất.';
+    grant.value = data; challenge.value = null; choice.value = data.mustChangePassword ? 'new' : 'default'; message.value = data.mustChangePassword ? 'Đã xác minh OTP. Cần đổi mật khẩu trước khi đăng nhập.' : 'Đã xác minh OTP. Chọn đổi hoặc giữ mật khẩu để hoàn tất.';
   } catch (cause) { if (alive(t, owner)) error.value = failure(cause, 'Chưa xác minh được mã. Nếu mã đã dùng hoặc hết hạn, xin mã mới.'); }
   finally { if (alive(t, owner)) { busy.value = false; code.value = ''; } }
 }

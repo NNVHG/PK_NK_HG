@@ -89,6 +89,7 @@ public sealed class StaffService
             Phone = phone,
             PasswordHash = _passwordHasher.Hash(phone),
             RequiresPhoneActivation = true,
+            PhoneActivationReason = PhoneActivationReason.InitialActivation,
             FullName = request.FullName.Trim(),
             AcademicTitle = NormalizeOptional(request.AcademicTitle),
             Email = NormalizeOptional(request.Email),

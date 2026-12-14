@@ -53,7 +53,7 @@ public sealed class PatientActivationRepository(DentalDbContext db, VietnamClock
             user = await EligibleStaff().AsNoTracking().SingleOrDefaultAsync(u => u.Phone == identifier, ct);
         }
 
-        return user is null ? null : new(new(user.UserId, Stamp(user), isPatient && (user.PhoneActivationReason is null or PhoneActivationReason.InitialActivation)), user.PasswordHash, user.Phone);
+        return user is null ? null : new(new(user.UserId, Stamp(user), user.PhoneActivationReason is null or PhoneActivationReason.InitialActivation), user.PasswordHash, user.Phone);
     }
     public async Task<bool> IsCurrentAsync(ActivationTarget target, CancellationToken ct)
     {
