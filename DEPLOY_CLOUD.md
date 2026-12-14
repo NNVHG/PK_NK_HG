@@ -112,6 +112,7 @@ Khi kết nối một bản sao của CSDL đã có hồ sơ bệnh nhân, dùng
 4. Mở mục **Environment Variables**, thêm biến:
    - **Name:** `VITE_API_BASE_URL`
    - **Value:** `https://<ten-service>.onrender.com` *(origin của Backend trên Render, không thêm `/api` hoặc dấu `/` ở cuối)*.
+   > **Lưu ý quan trọng về CSP trên Vercel:** `frontend/vercel.json` hiện đang cố định origin API trong `connect-src 'self' https://pk-nk-hg.onrender.com`. Nếu bạn thay đổi `VITE_API_BASE_URL` sang origin khác, **bắt buộc phải cập nhật đồng thời `connect-src` trong `frontend/vercel.json`**. Do trình duyệt áp dụng **đồng thời tất cả chính sách CSP** (cả HTTP header `Content-Security-Policy` từ `vercel.json` lẫn thẻ `<meta http-equiv="Content-Security-Policy">` do bản build Vite sinh ra — [MDN Multiple Content Security Policies](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy#multiple_content_security_policies)), nếu chỉ cập nhật `VITE_API_BASE_URL` lúc build mà quên sửa HTTP header thì yêu cầu API vẫn bị trình duyệt chặn.
 5. Bấm **Deploy** và đợi khoảng 1–2 phút để nhận URL miễn phí dạng `https://<ten-du-an>.vercel.app`.
 
 ### Render Static Site
@@ -120,7 +121,7 @@ Khi kết nối một bản sao của CSDL đã có hồ sơ bệnh nhân, dùng
 2. Trong **Environment**, đặt `VITE_API_BASE_URL` là origin của Web Service API như ở cấu hình trên.
 3. Trong **Redirects/Rewrites**, thêm **Rewrite** với **Source** `/*` và **Destination** `/index.html`. Lưu quy tắc và mở trực tiếp `/login`, `/book-appointment` và `/queue/display`, sau đó thử tải lại. [Hướng dẫn Rewrite của Render](https://render.com/docs/redirects-rewrites)
 4. Trong **Headers** của Static Site, thêm 5 HTTP security headers (áp dụng cho đường dẫn `/*`) để đồng bộ với bản dựng Vite và `vercel.json`:
-   - `Content-Security-Policy`: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://img.vietqr.io; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://pk-nk-hg.onrender.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` (nếu dùng origin API khác ngoài `https://pk-nk-hg.onrender.com`, cập nhật thêm origin đó vào `connect-src`).
+   - `Content-Security-Policy`: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://img.vietqr.io; font-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://pk-nk-hg.onrender.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` (nếu dùng hoặc đổi `VITE_API_BASE_URL` sang origin API khác ngoài `https://pk-nk-hg.onrender.com`, cần cập nhật đồng thời origin đó vào HTTP header trên Render Dashboard vì trình duyệt áp dụng đồng thời cả HTTP header và thẻ `<meta>` CSP).
    - `X-Content-Type-Options`: `nosniff`
    - `X-Frame-Options`: `DENY`
    - `Referrer-Policy`: `strict-origin-when-cross-origin`
