@@ -40,6 +40,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 builder.Services.AddScoped<Dental.Application.Features.MOD_MST.Services.ISchedulingSettingsRepository, SchedulingSettingsRepository>();
 builder.Services.AddScoped<Dental.Application.Features.MOD_MST.Services.SchedulingSettingsService>();
 builder.Services.AddScoped<Dental.Application.Features.MOD_INV.IStockIssueRepository, StockIssueRepository>();
@@ -316,7 +317,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddAuthorization(opts => opts.AddApplicationPolicies());
 
 // [CẦN XÁC NHẬN] Ngưỡng mặc định là 10 lần/phút cho đăng nhập và 5 lần/phút cho đăng ký.
-builder.Services.AddRateLimiter(options => { AuthRateLimitPolicies.Configure(options, builder.Configuration); BookingRequestRateLimits.Configure(options); PatientActivationRateLimits.Configure(options); StaffPhoneChangeRateLimits.Configure(options); PatientPhoneChangeRateLimits.Configure(options); });
+builder.Services.AddRateLimiter(options => { AuthRateLimitPolicies.Configure(options, builder.Configuration); BookingRequestRateLimits.Configure(options); PatientActivationRateLimits.Configure(options); StaffPhoneChangeRateLimits.Configure(options); PatientPhoneChangeRateLimits.Configure(options); PreExamChangesRateLimits.Configure(options, builder.Configuration); });
 builder.Services.AddRateLimiter(PublicPrescriptionRateLimits.Configure);
 builder.Services.AddRateLimiter(DentalImageRateLimits.Configure);
 builder.Services.AddRateLimiter(QueueVoiceRateLimits.Configure);
@@ -388,12 +389,13 @@ var app = builder.Build();
 app.Services.GetRequiredService<IKeyedIdentityHasher>();
 
 // ===== Middleware pipeline =====
-app.UseMiddleware<GlobalExceptionMiddleware>();
-
 if (trustForwardedHeaders)
 {
     app.UseForwardedHeaders();
 }
+
+app.UseMiddleware<SecurityHeadersMiddleware>();
+app.UseMiddleware<GlobalExceptionMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -407,9 +409,9 @@ else if (!trustForwardedHeaders)
 
 app.UseCors("FrontendDev");
 app.UseRouting();
-app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
 
 // ===== Auto-migrate + Seed khi khởi động =====
