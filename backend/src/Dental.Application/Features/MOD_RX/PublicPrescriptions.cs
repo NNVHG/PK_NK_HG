@@ -26,17 +26,34 @@ public sealed class PublicPrescriptionService(IPublicPrescriptionRepository repo
         var result = await repository.SummaryAsync(code, ct);
         return result is null ? Result<PublicPrescriptionSummary>.Failure(Error.NotFound) : Result<PublicPrescriptionSummary>.Success(result);
     }
-    public async Task<Result<PublicPrescriptionSession>> VerifyAsync(string code, PublicPrescriptionVerifyRequest input, CancellationToken ct = default)
+    public Task<Result<PublicPrescriptionSession>> VerifyAsync(string code, PublicPrescriptionVerifyRequest input, CancellationToken ct = default) =>
+        VerifyAsync(code, input, null, ct);
+
+    public async Task<Result<PublicPrescriptionSession>> VerifyAsync(string code, PublicPrescriptionVerifyRequest input, string? clientIp, CancellationToken ct = default)
     {
         if (!ValidCode(code) || !new PublicPrescriptionVerifyValidator().Validate(input).IsValid)
             return Result<PublicPrescriptionSession>.Failure(Error.Validation);
-        if (access.IsLocked(code)) return Result<PublicPrescriptionSession>.Failure(Locked);
+        var normalizedIp = string.IsNullOrWhiteSpace(clientIp) ? null : clientIp.Trim();
+        if (access.IsLocked(code) || (normalizedIp is not null && access.IsIpLocked(normalizedIp)))
+            return Result<PublicPrescriptionSession>.Failure(Locked);
         var proof = await repository.ProofAsync(code, ct);
-        if (proof is null) return Result<PublicPrescriptionSession>.Failure(Error.Forbidden);
+        if (proof is null)
+        {
+            // Count well-formed unknown codes toward cross-code IP lockout without polluting the per-code cache.
+            if (normalizedIp is not null && !access.RecordIpFailure(normalizedIp))
+                return Result<PublicPrescriptionSession>.Failure(Locked);
+            return Result<PublicPrescriptionSession>.Failure(Error.Forbidden);
+        }
         var matches = identityHasher.Matches(proof.CitizenIdHash, input.CitizenId, IdentityDocumentType.CitizenId);
-        if (!access.RecordResult(code, matches)) return Result<PublicPrescriptionSession>.Failure(Locked);
-        if (!matches) return Result<PublicPrescriptionSession>.Failure(Error.Forbidden);
-        return Result<PublicPrescriptionSession>.Success(access.Issue(code, proof!.Id, proof.CitizenIdVersion));
+        if (!matches)
+        {
+            var codeAllowed = access.RecordResult(code, false);
+            var ipAllowed = normalizedIp is null || access.RecordIpFailure(normalizedIp);
+            if (!codeAllowed || !ipAllowed) return Result<PublicPrescriptionSession>.Failure(Locked);
+            return Result<PublicPrescriptionSession>.Failure(Error.Forbidden);
+        }
+        if (!access.RecordResult(code, true)) return Result<PublicPrescriptionSession>.Failure(Locked);
+        return Result<PublicPrescriptionSession>.Success(access.Issue(code, proof.Id, proof.CitizenIdVersion));
     }
     public async Task<Result<PublicPrescriptionDetails>> DetailsAsync(string code, string? token, CancellationToken ct = default)
     {

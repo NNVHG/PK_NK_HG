@@ -20,9 +20,10 @@ public sealed class PublicPrescriptionsController(PublicPrescriptionService serv
         return r.IsSuccess ? Ok(r.Value) : Failure(r.Error);
     }
     [HttpPost("verify")]
+    [EnableRateLimiting(PublicPrescriptionRateLimits.VerifyPolicy)]
     public async Task<IActionResult> Verify(string code, PublicPrescriptionVerifyRequest request, CancellationToken ct)
     {
-        var r = await service.VerifyAsync(code, request, ct);
+        var r = await service.VerifyAsync(code, request, PublicPrescriptionRateLimits.ResolveClientIp(HttpContext), ct);
         return r.IsSuccess ? Ok(r.Value) : Failure(r.Error);
     }
     [HttpGet("details")]
