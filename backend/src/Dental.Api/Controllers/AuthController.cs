@@ -1,3 +1,4 @@
+using System.IdentityModel.Tokens.Jwt;
 using Dental.Application.Common;
 using Dental.Application.Features.Auth.DTOs;
 using Dental.Application.Features.Auth.Services;
@@ -175,7 +176,7 @@ public sealed class AuthController : ControllerBase
         [FromServices] StaffWorkspaceService? workspaceService = null)
     {
         var userId = _currentUser.UserId;
-        if (userId is null)
+        if (userId is null || !Guid.TryParseExact(User.FindFirst(JwtRegisteredClaimNames.Jti)?.Value, "D", out var sessionId))
             return Unauthorized(new { code = "AUTH_003", message = "Bạn chưa đăng nhập." });
 
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
@@ -193,7 +194,10 @@ public sealed class AuthController : ControllerBase
             }
         }
 
-        await _authService.LogoutAsync(userId.Value, ipAddress, ct);
+        var result = await _authService.LogoutAsync(userId.Value, sessionId, ipAddress, ct);
+        if (result.IsFailure)
+            return result.Error.ToActionResult(StatusCodes.Status401Unauthorized);
+
 
         return Ok(new { message = "Đăng xuất thành công." });
     }
