@@ -304,13 +304,12 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function logout() {
     const sessionToken = token.value;
-    const releasesWorkspace = role.value === 'DENTIST' || role.value === 'ASSISTANT';
     try {
       if (sessionToken) {
         await apiClient.post('/auth/logout');
       }
     } catch (error) {
-      if (releasesWorkspace && token.value === sessionToken) {
+      if (token.value === sessionToken) {
         const response = error as { response?: { status?: number } };
         if (response?.response?.status !== 401) throw error;
       }

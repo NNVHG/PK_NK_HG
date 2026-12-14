@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Dental.Application.Common;
 using Dental.Application.Features.Auth.DTOs;
+using Dental.Application.Features.MOD_AUTH;
 using Dental.Application.Interfaces;
 using Dental.Domain.Constants;
 using Dental.Domain.Entities;
@@ -397,9 +398,10 @@ public sealed class AuthService
         return Result<bool>.Success(true);
     }
 
-    /// <summary>Đăng xuất ghi nhận audit log (POST /api/auth/logout).</summary>
+    /// <summary>Ghi dấu thu hồi phiên hiện tại vào nhật ký đăng xuất.</summary>
     public async Task<Result<bool>> LogoutAsync(
         int userId,
+        Guid sessionId,
         string? ipAddress,
         CancellationToken ct = default)
     {
@@ -407,12 +409,12 @@ public sealed class AuthService
         if (user is null)
             return Result<bool>.Failure(Error.NotFound);
 
-        await _auditLogger.LogAsync(
+        await _auditLogger.LogRequiredAsync(
             action: AuditActions.Logout,
             entityType: "User",
             entityId: user.UserId,
             userId: user.UserId,
-            detail: "{\"action\":\"user_logout\"}",
+            detail: LogoutAudit.DetailFor(sessionId),
             ipAddress: ipAddress,
             ct: ct);
 
