@@ -1,5 +1,10 @@
 export const DEFAULT_DEPLOYED_API_ORIGIN = 'https://pk-nk-hg.onrender.com';
 
+export const VNPAY_INSTALLMENT_SANDBOX_FORM_ACTIONS = [
+  'https://sandbox.vnpayment.vn/isp-svc/payment/pay',
+  'https://sandbox.vnpaytest.vn/isp-svc/payment/pay'
+] as const;
+
 export interface FrontendCspOptions {
   apiBaseUrl?: string | null;
   isDev?: boolean;
@@ -58,7 +63,7 @@ export function buildFrontendCsp(options: FrontendCspOptions = {}): string {
     `connect-src ${Array.from(connectSources).join(' ')}`,
     "object-src 'none'",
     "base-uri 'self'",
-    "form-action 'self'"
+    `form-action 'self' ${VNPAY_INSTALLMENT_SANDBOX_FORM_ACTIONS.join(' ')}`
   ];
 
   if (!forMeta) {
