@@ -25,13 +25,14 @@
         <form class="form" @submit.prevent="handleUpdateProfile">
           <div class="field">
             <label for="fullName">Họ và tên <span aria-hidden="true">*</span></label>
-            <input id="fullName" v-model="fullName" autocomplete="name" maxlength="100" required />
+            <input id="fullName" v-model="fullName" autocomplete="name" maxlength="100" :readonly="isPatient" :aria-readonly="isPatient ? 'true' : undefined" required />
+            <small v-if="isPatient">Họ tên, ngày sinh và giới tính gắn với giấy tờ định danh; vui lòng liên hệ Lễ tân tại quầy để đối soát nếu cần chỉnh sửa.</small>
           </div>
 
           <div class="field">
             <label for="phone">Số điện thoại</label>
             <input id="phone" :value="phone" type="tel" readonly aria-readonly="true" />
-            <small>{{ authStore.role === 'PATIENT' ? 'Số điện thoại liên hệ của tài khoản cá nhân.' : 'Số điện thoại hiện dùng để đăng nhập.' }}</small>
+            <small>{{ isPatient ? 'Số điện thoại liên hệ của tài khoản cá nhân.' : 'Số điện thoại hiện dùng để đăng nhập.' }}</small>
           </div>
 
           <div class="field">
@@ -42,11 +43,11 @@
           <div class="form-row">
             <div class="field">
               <label for="dateOfBirth">Ngày sinh</label>
-              <input id="dateOfBirth" v-model="dateOfBirth" type="date" />
+              <input id="dateOfBirth" v-model="dateOfBirth" type="date" :max="maxBirthDate" :readonly="isPatient" :disabled="isPatient" :aria-readonly="isPatient ? 'true' : undefined" />
             </div>
             <div class="field">
               <label for="gender">Giới tính</label>
-              <select id="gender" v-model="gender">
+              <select id="gender" v-model="gender" :disabled="isPatient">
                 <option value="">Chưa cung cấp</option>
                 <option value="Male">Nam</option>
                 <option value="Female">Nữ</option>
@@ -134,6 +135,10 @@ const passwordError = ref('');
 const passwordMessage = ref('');
 
 const phone = computed(() => authStore.user?.phone ?? '');
+const isPatient = computed(() => authStore.role === 'PATIENT');
+const maxBirthDate = computed(() =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+);
 
 function cleanPatientFullName(name?: string | null): string {
   const value = (name ?? '').trim();

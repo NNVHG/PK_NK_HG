@@ -237,61 +237,87 @@ public sealed class AuthService
         if (request.Phone != user.Phone)
             return Result<MeResponse>.Failure(Error.PhoneChangeNotAllowed);
 
+        var isPatient = user.Role.RoleCode == RoleCodes.Patient;
         var fullName = request.FullName.Trim();
         var email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim();
+        var gender = string.IsNullOrWhiteSpace(request.Gender) ? null : request.Gender.Trim();
+
+        if (isPatient)
+        {
+            if (request.DateOfBirth.HasValue &&
+                request.DateOfBirth.Value > PatientAccountAge.LatestEligibleBirthDate(_clock.Today))
+            {
+                return Result<MeResponse>.Failure(
+                    Error.Validation.Code,
+                    "Tài khoản bệnh nhân phải từ đủ 14 tuổi trở lên.");
+            }
+
+            var resolvedFullName = ResolveDisplayFullName(user, isPatient);
+            var fullNameChanged =
+                !string.Equals(fullName, user.FullName.Trim(), StringComparison.Ordinal) &&
+                !string.Equals(fullName, resolvedFullName.Trim(), StringComparison.Ordinal) &&
+                !(user.Patient is not null && string.Equals(fullName, user.Patient.FullName.Trim(), StringComparison.Ordinal));
+
+            var effectiveDob = user.Patient?.DateOfBirth ?? user.DateOfBirth;
+            var dobChanged = request.DateOfBirth != effectiveDob && request.DateOfBirth != user.DateOfBirth;
+
+            var normalizedRequestedGender = NormalizeGender(gender);
+            var effectiveGender = NormalizeGender(user.Patient?.Gender ?? user.Gender);
+            var genderChanged =
+                !string.Equals(normalizedRequestedGender, effectiveGender, StringComparison.Ordinal) &&
+                !string.Equals(normalizedRequestedGender, NormalizeGender(user.Gender), StringComparison.Ordinal);
+
+            if (fullNameChanged || dobChanged || genderChanged)
+            {
+                return Result<MeResponse>.Failure(
+                    Error.Forbidden.Code,
+                    "Họ tên, ngày sinh và giới tính gắn với giấy tờ định danh. Vui lòng liên hệ Lễ tân để đối soát và cập nhật tại quầy.");
+            }
+        }
+
         var changedFields = new List<string>();
 
-        if (user.FullName != fullName)
+        if (!isPatient)
         {
-            user.FullName = fullName;
-            changedFields.Add(nameof(User.FullName));
-        }
-
-        if (user.Email != email)
-        {
-            user.Email = email;
-            changedFields.Add(nameof(User.Email));
-        }
-
-        if (user.DateOfBirth != request.DateOfBirth)
-        {
-            user.DateOfBirth = request.DateOfBirth;
-            changedFields.Add(nameof(User.DateOfBirth));
-        }
-
-        var gender = string.IsNullOrWhiteSpace(request.Gender) ? null : request.Gender.Trim();
-        if (user.Gender != gender)
-        {
-            user.Gender = gender;
-            changedFields.Add(nameof(User.Gender));
-        }
-
-        if (user.Role.RoleCode == RoleCodes.Patient && user.Patient is not null)
-        {
-            var patientChanged = false;
-            if (user.Patient.FullName != fullName)
+            if (user.FullName != fullName)
             {
-                user.Patient.FullName = fullName;
-                patientChanged = true;
+                user.FullName = fullName;
+                changedFields.Add(nameof(User.FullName));
             }
-            if (user.Patient.Email != email)
+
+            if (user.Email != email)
             {
-                user.Patient.Email = email;
-                patientChanged = true;
+                user.Email = email;
+                changedFields.Add(nameof(User.Email));
             }
-            if (request.DateOfBirth.HasValue && user.Patient.DateOfBirth != request.DateOfBirth.Value)
+
+            if (user.DateOfBirth != request.DateOfBirth)
             {
-                user.Patient.DateOfBirth = request.DateOfBirth.Value;
-                patientChanged = true;
+                user.DateOfBirth = request.DateOfBirth;
+                changedFields.Add(nameof(User.DateOfBirth));
             }
-            if (gender is not null && user.Patient.Gender != gender)
+
+            if (user.Gender != gender)
             {
-                user.Patient.Gender = gender;
-                patientChanged = true;
+                user.Gender = gender;
+                changedFields.Add(nameof(User.Gender));
             }
-            if (patientChanged)
+        }
+        else
+        {
+            var currentEmail = user.Email ?? user.Patient?.Email;
+            if (user.Email != email || (user.Patient is not null && user.Patient.Email != email))
             {
-                user.Patient.UpdatedAt = DateTime.UtcNow;
+                user.Email = email;
+                if (user.Patient is not null)
+                {
+                    user.Patient.Email = email;
+                    user.Patient.UpdatedAt = DateTime.UtcNow;
+                }
+                if (currentEmail != email || user.Email != currentEmail)
+                {
+                    changedFields.Add(nameof(User.Email));
+                }
             }
         }
 
@@ -319,10 +345,10 @@ public sealed class AuthService
         var response = new MeResponse(
             UserId: user.UserId,
             Phone: user.Phone,
-            FullName: user.FullName,
-            Email: user.Email,
-            DateOfBirth: user.DateOfBirth,
-            Gender: user.Gender,
+            FullName: ResolveDisplayFullName(user, isPatient),
+            Email: isPatient ? (user.Email ?? user.Patient?.Email) : user.Email,
+            DateOfBirth: isPatient ? (user.DateOfBirth ?? user.Patient?.DateOfBirth) : user.DateOfBirth,
+            Gender: isPatient ? (user.Gender ?? user.Patient?.Gender) : user.Gender,
             RoleCode: user.Role.RoleCode,
             RoleName: user.Role.RoleName,
             IsActive: user.IsActive,
@@ -330,6 +356,30 @@ public sealed class AuthService
         );
 
         return Result<MeResponse>.Success(response);
+    }
+
+    private static string ResolveDisplayFullName(User user, bool isPatient)
+    {
+        return isPatient &&
+            user.Patient is not null &&
+            !string.IsNullOrWhiteSpace(user.Patient.FullName) &&
+            user.FullName.StartsWith("Bệnh nhân ", StringComparison.OrdinalIgnoreCase)
+                ? user.Patient.FullName
+                : user.FullName;
+    }
+
+    private static string? NormalizeGender(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+
+        return value.Trim() switch
+        {
+            "Nam" or "Male" => "Male",
+            "Nữ" or "Female" => "Female",
+            "Khác" or "Other" => "Other",
+            var other => other,
+        };
     }
 
     /// <summary>Đổi mật khẩu người dùng (POST /api/auth/change-password).</summary>
