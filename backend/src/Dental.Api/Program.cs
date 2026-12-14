@@ -40,6 +40,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 builder.Services.AddScoped<Dental.Application.Features.MOD_MST.Services.ISchedulingSettingsRepository, SchedulingSettingsRepository>();
 builder.Services.AddScoped<Dental.Application.Features.MOD_MST.Services.SchedulingSettingsService>();
 builder.Services.AddScoped<Dental.Application.Features.MOD_INV.IStockIssueRepository, StockIssueRepository>();
@@ -388,12 +389,13 @@ var app = builder.Build();
 app.Services.GetRequiredService<IKeyedIdentityHasher>();
 
 // ===== Middleware pipeline =====
-app.UseMiddleware<GlobalExceptionMiddleware>();
-
 if (trustForwardedHeaders)
 {
     app.UseForwardedHeaders();
 }
+
+app.UseMiddleware<SecurityHeadersMiddleware>();
+app.UseMiddleware<GlobalExceptionMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
