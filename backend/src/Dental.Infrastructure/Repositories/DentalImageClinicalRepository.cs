@@ -19,7 +19,16 @@ public sealed class DentalImageClinicalRepository(DentalDbContext db, VietnamClo
         if (role is not (RoleCodes.Admin or RoleCodes.Dentist or RoleCodes.Receptionist or RoleCodes.Patient) ||
             !await db.Users.AnyAsync(u => u.UserId == actor && u.IsActive && u.Role.RoleCode == role, ct)) return null;
         var query = tracking ? db.DentalImages : db.DentalImages.AsNoTracking();
-        var image = await query.SingleOrDefaultAsync(i => i.Id == id && !i.IsDeleted && db.Patients.Any(p => p.PatientId == i.PatientId && p.IsActive && (role != RoleCodes.Patient || p.UserId == actor)), ct);
+        var image = await query.SingleOrDefaultAsync(
+            i => i.Id == id && !i.IsDeleted && db.Patients.Any(p =>
+                p.PatientId == i.PatientId && p.IsActive && (
+                    role != RoleCodes.Patient ||
+                    p.UserId == actor ||
+                    db.PatientGuardians.Any(g =>
+                        g.WardPatientId == p.PatientId &&
+                        g.IsActive &&
+                        g.GuardianPatient!.UserId == actor))),
+            ct);
         if (image is null) return null;
         var visit = image.VisitId is int visitId ? await db.Visits.AsNoTracking().SingleOrDefaultAsync(v => v.VisitId == visitId && v.PatientId == image.PatientId, ct) : null;
         var paid = visit is not null && await db.Invoices.AnyAsync(i => i.VisitId == visit.VisitId &&
