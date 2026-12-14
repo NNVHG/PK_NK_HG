@@ -289,24 +289,12 @@ builder.Services.AddValidatorsFromAssemblyContaining<LoginRequestValidator>();
 // ===== 6. JWT Authentication =====
 builder.Configuration["Jwt:StaffAccessTokenMinutes"] ??= "1440";
 builder.Configuration["Jwt:PatientAccessTokenMinutes"] ??= "1440";
-var jwtSecret = builder.Configuration["Jwt:Secret"]
-    ?? throw new InvalidOperationException(
-        "Jwt:Secret chưa được cấu hình. Dùng 'dotnet user-secrets set Jwt:Secret <giá_trị>'");
+var tokenValidationParameters = JwtAuthenticationConfiguration.CreateTokenValidationParameters(builder.Configuration);
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(opts =>
     {
-        opts.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer           = true,
-            ValidateAudience         = true,
-            ValidateLifetime         = true,
-            ValidateIssuerSigningKey = true,
-            ValidIssuer              = builder.Configuration["Jwt:Issuer"] ?? "DentalClinic",
-            ValidAudience            = builder.Configuration["Jwt:Audience"] ?? "DentalClinicClient",
-            IssuerSigningKey         = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)),
-            ClockSkew                = TimeSpan.Zero, // không cho phép slack thời gian
-        };
+        opts.TokenValidationParameters = tokenValidationParameters;
         opts.Events = new JwtBearerEvents
         {
             OnTokenValidated = AccessTokenVersionValidation.ValidateAsync
