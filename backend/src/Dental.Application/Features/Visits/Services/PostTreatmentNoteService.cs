@@ -16,6 +16,7 @@ public sealed class PostTreatmentNoteService
     private readonly IPostTreatmentNoteRepository _notes;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditLogger _audit;
+    private readonly IPatientGuardianRepository? _guardians;
 
     public PostTreatmentNoteService(
         IVisitRepository visits,
@@ -23,7 +24,8 @@ public sealed class PostTreatmentNoteService
         IInvoiceRepository invoices,
         IPostTreatmentNoteRepository notes,
         IUnitOfWork unitOfWork,
-        IAuditLogger audit)
+        IAuditLogger audit,
+        IPatientGuardianRepository? guardians = null)
     {
         _visits = visits;
         _patients = patients;
@@ -31,6 +33,7 @@ public sealed class PostTreatmentNoteService
         _notes = notes;
         _unitOfWork = unitOfWork;
         _audit = audit;
+        _guardians = guardians;
     }
 
     public async Task<Result<IReadOnlyList<PostTreatmentNoteResponse>>> GetAsync(
@@ -46,7 +49,10 @@ public sealed class PostTreatmentNoteService
         if (role == RoleCodes.Patient)
         {
             var patient = await _patients.GetByIdAsync(visit.PatientId, ct);
-            if (patient is null || patient.UserId != userId)
+            var isOwner = patient is not null && patient.UserId == userId;
+            var isGuardian = patient is not null && !isOwner && _guardians is not null
+                && await _guardians.HasActiveGuardianshipAsync(userId, visit.PatientId, ct);
+            if (!isOwner && !isGuardian)
                 return Result<IReadOnlyList<PostTreatmentNoteResponse>>.Failure(Error.NotFound);
         }
 

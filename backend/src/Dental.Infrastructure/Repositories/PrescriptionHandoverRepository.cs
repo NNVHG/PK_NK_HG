@@ -21,7 +21,14 @@ public sealed class PrescriptionHandoverRepository(DentalDbContext db, VietnamCl
         if (!await db.Users.AnyAsync(u => u.UserId == actorId && u.IsActive && u.Role.RoleCode == role, ct)) return null;
         var rx = await db.Prescriptions.Include(p => p.Visit).Include(p => p.Invoice).SingleOrDefaultAsync(p => p.Id == id, ct);
         if (rx is null || role == RoleCodes.Dentist && rx.Visit.DentistId != actorId ||
-            role == RoleCodes.Patient && !await db.Patients.AnyAsync(p => p.PatientId == rx.Visit.PatientId && p.UserId == actorId, ct)) return null;
+            role == RoleCodes.Patient && !await db.Patients.AnyAsync(p =>
+                p.PatientId == rx.Visit.PatientId && p.IsActive && (
+                    p.UserId == actorId ||
+                    db.PatientGuardians.Any(g =>
+                        g.WardPatientId == p.PatientId &&
+                        g.IsActive &&
+                        g.GuardianPatient!.UserId == actorId)),
+                ct)) return null;
         return rx;
     }
     private static bool Active(Prescription p) => !p.IsCancelled && p.Visit.Status != VisitStatuses.Cancelled;
