@@ -12,6 +12,7 @@ namespace Dental.Application.Features.Auth.Services;
 /// <summary>Nghiệp vụ xác thực: đăng nhập, lấy thông tin bản thân.</summary>
 public sealed class AuthService
 {
+    public const string DummyPasswordHash = "$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW";
     private readonly IUserRepository _userRepo;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPasswordHasher _passwordHasher;
@@ -97,9 +98,12 @@ public sealed class AuthService
             user = await _userRepo.FindByPhoneAsync(identifier, ct);
         }
 
-        // Không tìm thấy User → ghi nhận lần sai + trả lỗi chung (chống dò tài khoản)
+        // Không tìm thấy User → vẫn chạy Verify giả (BCrypt work factor 12) để cân bằng thời gian phản hồi,
+        // ghi nhận lần sai và trả lỗi chung (chống dò tài khoản, SEC-D-005)
         if (user is null)
         {
+            _ = _passwordHasher.Verify(request.Password ?? string.Empty, DummyPasswordHash);
+
             var nowLocked = false;
             _lockoutService?.RecordFailedAttempt(lockoutKey, out nowLocked, out _);
 
