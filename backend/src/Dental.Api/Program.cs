@@ -317,7 +317,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddAuthorization(opts => opts.AddApplicationPolicies());
 
 // [CẦN XÁC NHẬN] Ngưỡng mặc định là 10 lần/phút cho đăng nhập và 5 lần/phút cho đăng ký.
-builder.Services.AddRateLimiter(options => { AuthRateLimitPolicies.Configure(options, builder.Configuration); BookingRequestRateLimits.Configure(options); PatientActivationRateLimits.Configure(options); StaffPhoneChangeRateLimits.Configure(options); PatientPhoneChangeRateLimits.Configure(options); });
+builder.Services.AddRateLimiter(options => { AuthRateLimitPolicies.Configure(options, builder.Configuration); BookingRequestRateLimits.Configure(options); PatientActivationRateLimits.Configure(options); StaffPhoneChangeRateLimits.Configure(options); PatientPhoneChangeRateLimits.Configure(options); PreExamChangesRateLimits.Configure(options, builder.Configuration); });
 builder.Services.AddRateLimiter(PublicPrescriptionRateLimits.Configure);
 builder.Services.AddRateLimiter(DentalImageRateLimits.Configure);
 builder.Services.AddRateLimiter(QueueVoiceRateLimits.Configure);
@@ -409,9 +409,9 @@ else if (!trustForwardedHeaders)
 
 app.UseCors("FrontendDev");
 app.UseRouting();
-app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
 
 // ===== Auto-migrate + Seed khi khởi động =====
