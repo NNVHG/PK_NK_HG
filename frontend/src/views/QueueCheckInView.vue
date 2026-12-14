@@ -1623,6 +1623,7 @@ function todayLocal(): string {
 
 <style scoped>
 .checkin-page {
+  container-type: inline-size;
   width: 100%;
   max-width: none;
   margin: 0;
@@ -1691,6 +1692,7 @@ function todayLocal(): string {
 
 .checkin-col-left,
 .checkin-col-right {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--spacing-6);
@@ -1705,7 +1707,7 @@ function todayLocal(): string {
 
 .search-input {
   flex: 1;
-  min-width: 220px;
+  min-width: min(100%, 220px);
 }
 
 .patient-results-list {
@@ -2399,6 +2401,18 @@ function todayLocal(): string {
   line-height: 1.35;
 }
 
+@container (max-width: 640px) {
+  .guest-personal-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@container (max-width: 920px) {
+  .checkin-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 640px) {
   .checkin-form-card .app-card-header {
     flex-wrap: wrap;
@@ -2637,6 +2651,18 @@ function todayLocal(): string {
 
 .guest-personal-wide {
   grid-column: 1 / -1;
+}
+
+@container (max-width: 640px) {
+  .guest-personal-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@container (max-width: 920px) {
+  .checkin-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 640px) {

@@ -231,6 +231,7 @@ async function handleChangePassword() {
 
 <style scoped>
 .profile-page {
+  container-type: inline-size;
   width: 100%;
   max-width: none;
   margin: 0;
@@ -430,6 +431,22 @@ h1 {
   background: #fff;
   color: #657587;
   text-align: center;
+}
+
+@container (max-width: 760px) {
+  .profile-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@container (max-width: 480px) {
+  .panel {
+    padding: 1.15rem;
+  }
+
+  .form-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 760px) {

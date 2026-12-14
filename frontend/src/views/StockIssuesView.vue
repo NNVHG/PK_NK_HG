@@ -468,6 +468,7 @@ onMounted(() => { void loadTargets(); void loadStock(); if (visitId.value > 0) v
 
 <style scoped>
 .issue-page {
+  container-type: inline-size;
   width: 100%;
   max-width: none;
   margin: 0;
@@ -844,6 +845,16 @@ onMounted(() => { void loadTargets(); void loadStock(); if (visitId.value > 0) v
 
 .confirm-checkbox { display: flex; align-items: flex-start; gap: 0.45rem; font-size: 0.8rem; color: #334155; line-height: 1.35; }
 .btn-submit { width: 100%; height: 42px; margin-top: 0.75rem; font-size: 0.94rem; }
+
+@container (max-width: 1080px) {
+  .workspace-grid { grid-template-columns: minmax(0, 1fr); }
+  .workspace-side { position: static; }
+}
+
+@container (max-width: 640px) {
+  .issue-page { padding: 0; }
+  .visit-strip-controls, .inline-search { width: 100%; }
+}
 
 @media (max-width: 1080px) {
   .workspace-grid { grid-template-columns: minmax(0, 1fr); }

@@ -104,6 +104,7 @@ onUnmounted(() => { confirmed.value = false; Object.assign(form, { workStartTime
 </template>
 <style scoped>
 .page-container {
+  container-type: inline-size;
   width: 100%;
   max-width: none;
   margin: 0;
@@ -362,6 +363,18 @@ input:focus {
   background: #fffbeb;
   color: #92400e;
   border: 1px solid #fef3c7;
+}
+
+@container (min-width: 960px) {
+  .form-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 640px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (min-width: 1200px) {

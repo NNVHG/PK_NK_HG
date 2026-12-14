@@ -472,6 +472,7 @@ async function confirmStatusChange() {
 
 <style scoped>
 .staff-page {
+  container-type: inline-size;
   width: 100%;
   max-width: none;
   margin: 0;
@@ -568,6 +569,7 @@ h1 {
 
 /* Panel & Filter */
 .panel {
+  min-width: 0;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   background: #fff;
@@ -576,7 +578,7 @@ h1 {
 
 .filters {
   display: grid;
-  grid-template-columns: minmax(240px, 1.8fr) minmax(180px, 1fr) minmax(180px, 1fr) auto;
+  grid-template-columns: minmax(min(100%, 220px), 1.8fr) minmax(150px, 1fr) minmax(150px, 1fr) auto;
   align-items: end;
   gap: 1rem;
   padding: 1.15rem 1.25rem;
@@ -993,6 +995,39 @@ td small {
 
 .confirm-card strong {
   color: #26394c;
+}
+
+@container (max-width: 850px) {
+  .filters {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .search-field {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 600px) {
+  .page-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .filters,
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .search-field,
+  .field-wide {
+    grid-column: auto;
+  }
+
+  .pagination {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 1rem;
+  }
 }
 
 @media (max-width: 850px) {

@@ -134,6 +134,7 @@ function clearSelections() {
 
 <style scoped>
 .fdi-preview-page {
+  container-type: inline-size;
   width: 100%;
   max-width: none;
   margin: 0;
@@ -238,6 +239,12 @@ function clearSelections() {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
+}
+
+@container (max-width: 768px) {
+  .inspector-panel {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 768px) {

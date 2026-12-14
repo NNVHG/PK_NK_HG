@@ -117,6 +117,7 @@ onMounted(() => load()); onUnmounted(() => { disposed = true; generation++; clea
 </script>
 <style scoped>
 .page-container {
+  container-type: inline-size;
   width: 100%;
   max-width: none;
   margin: 0;
@@ -429,7 +430,7 @@ input:focus {
   font-size: 0.925rem;
 }
 
-@media (min-width: 1024px) {
+@container (min-width: 960px) {
   .panel-body {
     display: grid;
     grid-template-columns: minmax(340px, 0.95fr) minmax(0, 1.2fr);

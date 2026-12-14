@@ -857,6 +857,7 @@ onUnmounted(() => {
   --teal: #0f746f;
   --teal-dark: #0a5c59;
   --surface: #ffffff;
+  container-type: inline-size;
   width: 100%;
   max-width: none;
   margin: 0 0 1.5rem;
@@ -1183,7 +1184,7 @@ input:focus-visible {
   grid-column: 1 / -1;
 }
 
-@media (min-width: 1360px) {
+@container (min-width: 1120px) {
   .entries {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
@@ -1608,6 +1609,79 @@ nav[aria-label="Phân trang hàng đợi"] {
 
 [role="alert"] {
   overflow-wrap: anywhere;
+}
+
+@container (max-width: 760px) {
+  .page {
+    padding: 0 0 1.5rem;
+  }
+  .queue-entry-header {
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: 0.65rem;
+  }
+  .status-pill {
+    grid-column: 2;
+  }
+  .queue-entry-meta,
+  .care-note,
+  .queue-card-actions {
+    margin-left: 0;
+  }
+  .queue-card-actions > * {
+    flex: 1 1 160px;
+  }
+}
+
+@container (max-width: 640px) {
+  .queue-context {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.45rem;
+  }
+  .queue-context-info {
+    display: contents;
+  }
+  .queue-context-date,
+  .queue-shortcuts--with-check-in {
+    grid-column: 1 / -1;
+  }
+  .queue-context-date {
+    min-block-size: 28px;
+  }
+  .queue-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .queue-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .queue-field select {
+    inline-size: 100%;
+  }
+  .queue-team-filter {
+    grid-column: 1 / -1;
+  }
+  .queue-call-controls > * {
+    flex: 1 1 12rem;
+  }
+}
+
+@container (max-width: 420px) {
+  .queue-summary {
+    flex-wrap: wrap;
+  }
+  .queue-entry {
+    padding: 0.9rem;
+  }
+  .queue-card-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .queue-card-actions > * {
+    width: 100%;
+    min-width: 0;
+  }
 }
 
 @media (max-width: 760px) {
