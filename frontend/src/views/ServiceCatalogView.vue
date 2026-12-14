@@ -452,6 +452,7 @@ onUnmounted(() => { version++; store.reset(); form.value = emptyForm(); mode.val
 
 <style scoped>
 .catalog-page {
+  container-type: inline-size;
   width: 100%;
   max-width: none;
   margin: 0;
@@ -524,6 +525,7 @@ h1 {
 
 .list-filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.4rem;
   padding: 0.75rem;
   background: #f8fafc;
@@ -531,7 +533,7 @@ h1 {
 }
 
 .list-filters input {
-  flex: 1;
+  flex: 1 1 160px;
   min-width: 0;
 }
 
@@ -740,6 +742,12 @@ h1 {
 .alert-success { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
 .alert-info { background: #f0f9ff; color: #0369a1; border: 1px solid #bae6fd; }
 
+@container (max-width: 980px) {
+  .catalog-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 600px) {
+  .form-grid { grid-template-columns: 1fr; }
+}
 @media (max-width: 1024px) {
   .catalog-layout { grid-template-columns: 1fr; }
 }

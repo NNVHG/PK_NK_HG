@@ -655,6 +655,7 @@ function formatDate(value: string): string {
 
 <style scoped>
 .patients-page {
+  container-type: inline-size;
   width: 100%;
   max-width: none;
   margin: 0;
@@ -704,7 +705,7 @@ h1 {
 
 .search-panel {
   display: grid;
-  grid-template-columns: minmax(260px, 1fr) 160px;
+  grid-template-columns: minmax(min(100%, 220px), 1fr) 160px;
   align-items: end;
   gap: 0.9rem;
   padding: 1rem;
@@ -1089,6 +1090,57 @@ tbody tr:hover { background: #f7fbfd; }
 .duplicate-actions {
   flex-wrap: wrap;
   margin-top: 1rem;
+}
+
+@container (max-width: 700px) {
+  .table-scroll { overflow: visible; }
+  table, tbody { display: block; }
+  thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid #edf1f4;
+  }
+  td { padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+  .patient-identity { grid-column: 1 / -1; }
+  .mobile-field { display: block; color: #52677d; font-size: 0.76rem; margin-bottom: 0.1rem; }
+  .row-actions { align-self: end; }
+
+  .page-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .search-panel {
+    grid-template-columns: 1fr 100px;
+  }
+
+  .pagination {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@container (max-width: 520px) {
+  .search-panel,
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .field-wide {
+    grid-column: auto;
+  }
+
+  .page-controls {
+    flex-wrap: wrap;
+  }
+
+  .modal-card,
+  .confirm-card {
+    padding: 1.1rem;
+  }
 }
 
 @media (max-width: 700px) {

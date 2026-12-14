@@ -1177,6 +1177,8 @@ async function handleLogout() {
 .portal-workspace {
   display: flex;
   flex: 1;
+  min-width: 0;
+  width: 100%;
   min-height: 0;
 }
 
@@ -1709,6 +1711,8 @@ async function handleLogout() {
 }
 
 .main-content--portal {
+  container-type: inline-size;
+  container-name: portal-main;
   max-width: none;
   margin: 0;
   width: 100%;
@@ -1721,6 +1725,7 @@ async function handleLogout() {
 
 .page-transition-stage {
   min-width: 0;
+  width: 100%;
 }
 
 .page-route-enter-active,
@@ -1818,6 +1823,14 @@ async function handleLogout() {
 }
 
 /* Responsive adjustments */
+@media (min-width: 1025px) and (max-width: 1380px) {
+  .portal-workspace:has(.navbar-right-actors) .navbar-left:not(.navbar-staff--collapsed),
+  .navbar-right-actors:not(.navbar-right-actors--collapsed) {
+    width: 220px;
+    padding: 0.85rem 0.6rem 1rem;
+  }
+}
+
 @media (max-width: 1024px) {
   .patient-topbar-inner {
     padding: 0 1rem;

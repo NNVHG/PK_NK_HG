@@ -92,23 +92,25 @@
                   </span>
                 </td>
                 <td class="text-right actions-cell" @click.stop>
-                  <button
-                    type="button"
-                    v-if="auth.role === 'ADMIN'"
-                    class="button button-quiet"
-                    :disabled="saving || loading || needsReview || Boolean(store.pending)"
-                    @click="open(item)"
-                  >
-                    Sửa
-                  </button>
-                  <button
-                    type="button"
-                    class="button button-stock"
-                    :disabled="stockBusy || Boolean(store.pending)"
-                    @click="selectStock(item.id)"
-                  >
-                    Kho
-                  </button>
+                  <div class="actions-cell-group">
+                    <button
+                      type="button"
+                      v-if="auth.role === 'ADMIN'"
+                      class="button button-quiet"
+                      :disabled="saving || loading || needsReview || Boolean(store.pending)"
+                      @click="open(item)"
+                    >
+                      Sửa
+                    </button>
+                    <button
+                      type="button"
+                      class="button button-stock"
+                      :disabled="stockBusy || Boolean(store.pending)"
+                      @click="selectStock(item.id)"
+                    >
+                      Kho
+                    </button>
+                  </div>
                 </td>
               </tr>
               <tr v-if="!loading && !items.length">
@@ -589,6 +591,7 @@ onUnmounted(() => {
 
 <style scoped>
 .page-container {
+  container-type: inline-size;
   width: 100%;
   max-width: none;
   margin: 0;
@@ -659,7 +662,7 @@ h1 { font-size: 1.38rem; font-weight: 800; color: #0f2d59; margin: 0; line-heigh
 }
 .form-field textarea { height: auto; padding: 0.5rem 0.65rem; }
 
-.table-wrap { overflow: auto; max-height: calc(100vh - 255px); }
+.table-wrap { width: 100%; max-width: 100%; overflow: auto; max-height: calc(100vh - 255px); }
 .data-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; text-align: left; }
 .data-table th, .data-table td { padding: 0.5rem 0.65rem; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
 .data-table thead th {
@@ -670,11 +673,11 @@ h1 { font-size: 1.38rem; font-weight: 800; color: #0f2d59; margin: 0; line-heigh
 .catalog-row:hover { background: #f8fafc; }
 .catalog-row--selected { background: #f0f9ff !important; }
 
-.med-top-cell { display: flex; align-items: center; gap: 0.35rem; margin-bottom: 0.15rem; }
+.med-top-cell { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-bottom: 0.15rem; }
 .code-badge { font-family: monospace; font-size: 0.74rem; font-weight: 750; color: #0369a1; background: #e0f2fe; padding: 0.1rem 0.4rem; border-radius: 4px; }
 .strength-pill { font-size: 0.7rem; font-weight: 650; background: #f1f5f9; color: #475569; padding: 0.08rem 0.38rem; border-radius: 4px; }
-.med-name { font-weight: 700; color: #0f2d59; }
-.med-usage-hint { font-size: 0.73rem; color: #64748b; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.med-name { font-weight: 700; color: #0f2d59; overflow-wrap: anywhere; }
+.med-usage-hint { font-size: 0.73rem; color: #64748b; max-width: min(320px, 28vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .active-sub { color: #334155; font-size: 0.81rem; }
 .unit-badge { font-size: 0.75rem; font-weight: 650; color: #475569; background: #f8fafc; border: 1px solid #e2e8f0; padding: 0.1rem 0.4rem; border-radius: 4px; }
 .price-val { font-family: monospace; font-size: 0.86rem; font-weight: 750; color: #0f2d59; white-space: nowrap; }
@@ -684,7 +687,8 @@ h1 { font-size: 1.38rem; font-weight: 800; color: #0f2d59; margin: 0; line-heigh
 .status-pill--inactive { background: #fef2f2; color: #dc2626; }
 .text-right { text-align: right; }
 .text-center { text-align: center; }
-.actions-cell { white-space: nowrap; display: flex; justify-content: flex-end; gap: 0.3rem; }
+.actions-cell { white-space: nowrap; }
+.actions-cell-group { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.3rem; }
 
 .pagination { display: flex; align-items: center; justify-content: space-between; padding: 0.6rem 0.85rem; border-top: 1px solid #e2e8f0; background: #f8fafc; }
 .page-info { font-size: 0.8rem; color: #64748b; font-weight: 600; }
@@ -767,11 +771,24 @@ h1 { font-size: 1.38rem; font-weight: 800; color: #0f2d59; margin: 0; line-heigh
 .modal-form { padding: 1.15rem; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid #f1f5f9; }
 
+@container (max-width: 1140px) {
+  .unified-grid { grid-template-columns: minmax(0, 1fr); }
+  .stock-col { position: static; }
+  .med-usage-hint { max-width: min(360px, 42cqi); }
+}
+@container (max-width: 640px) {
+  .form-grid { grid-template-columns: 1fr; }
+  .stock-hero { flex-wrap: wrap; }
+  .pagination { flex-wrap: wrap; gap: 0.5rem; }
+  .toolbar-search { flex: 1 1 100%; }
+}
 @media (max-width: 1080px) {
-  .unified-grid { grid-template-columns: 1fr; }
+  .unified-grid { grid-template-columns: minmax(0, 1fr); }
   .stock-col { position: static; }
 }
 @media (max-width: 600px) {
   .form-grid { grid-template-columns: 1fr; }
+  .stock-hero { flex-wrap: wrap; }
+  .pagination { flex-wrap: wrap; gap: 0.5rem; }
 }
 </style>

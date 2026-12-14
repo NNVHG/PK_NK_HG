@@ -742,6 +742,7 @@ onUnmounted(() => {
 
 <style scoped>
 .fdi-page {
+  container-type: inline-size;
   width: 100%;
   max-width: none;
   margin: 0;
@@ -923,6 +924,12 @@ button, select, input, textarea {
   gap: 1.25rem;
   align-items: start;
   margin-top: 1.25rem;
+}
+
+@container (max-width: 900px) {
+  .clinical-work-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 900px) {

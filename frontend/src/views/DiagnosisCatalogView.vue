@@ -212,6 +212,7 @@ onUnmounted(() => { life++; version++; items.value = []; Object.assign(form, { c
 
 <style scoped>
 .page-container {
+  container-type: inline-size;
   width: 100%;
   max-width: none;
   margin: 0;
@@ -262,6 +263,8 @@ h1 {
 }
 
 .panel {
+  min-width: 0;
+  max-width: 100%;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
@@ -285,7 +288,7 @@ h1 {
 }
 
 .toolbar-search {
-  flex: 1 1 260px;
+  flex: 1 1 min(100%, 260px);
 }
 
 .toolbar-search input,
@@ -319,6 +322,7 @@ h1 {
 }
 
 .table-wrap {
+  max-width: 100%;
   overflow: auto;
   max-height: calc(100vh - 245px);
 }
@@ -419,6 +423,11 @@ h1 {
 .confirm-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.65rem 0.85rem; }
 .box-hint { margin: 0.25rem 0 0; font-size: 0.76rem; color: #64748b; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1rem; padding-top: 0.85rem; border-top: 1px solid #f1f5f9; }
+
+@container (max-width: 600px) {
+  .form-grid { grid-template-columns: 1fr; }
+  .toolbar-search { flex: 1 1 100%; }
+}
 
 @media (max-width: 600px) {
   .form-grid { grid-template-columns: 1fr; }

@@ -362,6 +362,8 @@ h1 {
 }
 
 .panel {
+  min-width: 0;
+  max-width: 100%;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   background: #ffffff;
@@ -427,6 +429,7 @@ h1 {
 }
 
 .table-scroll {
+  max-width: 100%;
   overflow: auto;
   max-height: calc(100vh - 255px);
 }

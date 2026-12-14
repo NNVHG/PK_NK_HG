@@ -357,6 +357,7 @@ onUnmounted(() => { requestGuard.dispose(); report.value = null; loadedKey.value
 
 <style scoped>
 .revenue-report {
+  container-type: inline-size;
   width: 100%;
   max-width: none;
   margin: 0;
@@ -700,6 +701,7 @@ h1 {
 }
 
 .table-panel {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -802,6 +804,11 @@ h1 {
   background: #fffbeb;
   color: #92400e;
   border: 1px solid #fef3c7;
+}
+
+@container (max-width: 900px) {
+  .tables-row { grid-template-columns: minmax(0, 1fr); }
+  .kpi-cards { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 900px) {

@@ -374,6 +374,7 @@ onMounted(() => { void loadStock(); void loadHistory(); });
 
 <style scoped>
 .stock-page {
+  container-type: inline-size;
   width: 100%;
   max-width: none;
   margin: 0;
@@ -749,6 +750,21 @@ onMounted(() => { void loadStock(); void loadHistory(); });
 .detail-lines li { display: flex; justify-content: space-between; gap: 0.5rem; }
 .empty-history { text-align: center; color: #64748b; font-size: 0.88rem; padding: 1.5rem 0; }
 .load-more-wrap { display: flex; justify-content: center; margin-top: 0.75rem; }
+
+@container (max-width: 1080px) {
+  .workspace-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workspace-side {
+    position: static;
+  }
+}
+
+@container (max-width: 640px) {
+  .stock-page { padding: 0; }
+  .input-with-icon input { width: 100%; }
+  .inline-search { width: 100%; }
+}
 
 @media (max-width: 1080px) {
   .workspace-grid {

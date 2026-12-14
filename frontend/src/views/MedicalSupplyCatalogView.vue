@@ -243,6 +243,7 @@ onUnmounted(() => { requestGuard.dispose(); items.value = []; Object.assign(form
 </script>
 <style scoped>
 .page-container {
+  container-type: inline-size;
   width: 100%;
   max-width: none;
   margin: 0;
@@ -344,7 +345,7 @@ h1 {
 
 .filters-grid {
   display: grid;
-  grid-template-columns: minmax(280px, 1.8fr) auto auto;
+  grid-template-columns: minmax(min(100%, 240px), 1.8fr) auto auto;
   align-items: end;
   gap: 1rem;
 }
@@ -755,6 +756,15 @@ h1 {
 
 .mr-auto {
   margin-right: auto;
+}
+
+@container (max-width: 768px) {
+  .filters-grid {
+    grid-template-columns: 1fr;
+  }
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 768px) {

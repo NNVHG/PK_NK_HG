@@ -288,6 +288,7 @@ onUnmounted(() => { version++; listVersion++; });
 
 <style scoped>
 .dispensing-page {
+  container-type: inline-size;
   display: grid;
   gap: 1.25rem;
   width: 100%;
@@ -379,6 +380,14 @@ onUnmounted(() => { version++; listVersion++; });
 }
 .entry-medicines li strong { margin-inline-start: .3rem; color: #174e68; white-space: nowrap; }
 .entry-medicines-empty { grid-column: 1 / -1; }
+
+@container (max-width: 960px) {
+  .entry-actions { flex-direction: column; align-items: flex-end; }
+}
+
+@container (max-width: 760px) {
+  .invoice-columns { grid-template-columns: 1fr; }
+}
 
 @media (max-width: 1100px) {
   .entry-actions { flex-direction: column; align-items: flex-end; }

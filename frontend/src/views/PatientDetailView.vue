@@ -954,7 +954,7 @@ function formatDateTime(value: string): string {
 </script>
 
 <style scoped>
-.detail-page { width: 100%; max-width: none; margin: 0; display: grid; gap: 1rem; color: #26394c; }
+.detail-page { container-type: inline-size; width: 100%; max-width: none; margin: 0; display: grid; gap: 1rem; color: #26394c; }
 .back-row a { color: #267da8; font-weight: 700; text-decoration: none; }
 .panel { padding: 1.35rem; border: 1px solid #dce7f0; border-radius: 16px; background: #fff; box-shadow: 0 10px 28px rgba(16, 46, 86, 0.05); }
 .profile-header, .section-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
@@ -987,6 +987,8 @@ function formatDateTime(value: string): string {
 .section-heading h2 { margin: 0; font-size: 1.25rem; font-weight: 800; color: #102e56; }
 .profile-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.85rem; margin: 0; }
 .vital-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem; margin: 0; }
+@container (min-width: 1120px) { .profile-grid, .vital-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (max-width: 820px) { .profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1360px) { .profile-grid, .vital-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 960px) { .profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .profile-grid > div, .vital-grid > div { padding: 0.85rem 1rem; border-radius: 12px; background: #f8fbff; border: 1px solid #e4eef7; transition: border-color 0.15s ease; }
@@ -1093,6 +1095,8 @@ dd { margin: 0.3rem 0 0; color: #102e56; font-size: 0.98rem; font-weight: 700; w
 .addendum-form label { font-size: 0.82rem; font-weight: 650; color: #41596b; }
 .addendum-form textarea { width: 100%; border: 1px solid #cbdbe4; border-radius: 7px; padding: 0.5rem; font: inherit; font-size: 0.88rem; box-sizing: border-box; }
 .addendum-actions { display: flex; justify-content: space-between; align-items: center; }
+@container (max-width: 760px) { .editable-record-row { grid-template-columns: 1fr 1fr; } .editable-record-row label:nth-child(3) { grid-column: 1 / -1; } }
+@container (max-width: 640px) { .vital-history .vital-grid { grid-template-columns: 1fr; } .timeline-list { padding-left: 1.3rem; } .timeline-list::before { left: 0.35rem; } .timeline-item { padding-left: 0.45rem; } .timeline-dot { left: calc(-0.95rem - 6px); } .timeline-top, .timeline-body, .timeline-footer { padding-inline: 0.95rem; } .post-treatment-section { padding: 0 0.95rem 0.9rem; } .timeline-footer { flex-direction: column; align-items: stretch; } .visit-links { display: grid; grid-template-columns: 1fr; } .visit-link-btn { justify-content: space-between; } .post-treatment-toolbar { width: 100%; } .post-treatment-toggle { flex: 1 1 auto; text-align: center; } .profile-header { align-items: flex-start; flex-direction: column; } .profile-grid, .vital-grid, .edit-form, .vital-form { grid-template-columns: 1fr; } .edit-form label:nth-of-type(6), .edit-form .notice, .modal-actions, .vital-form .form-context, .vital-form .field-label, .vital-form .notice { grid-column: auto; } .editable-record-row { grid-template-columns: 1fr; } .editable-record-row label:nth-child(3) { grid-column: auto; } .tabs { overflow-x: auto; flex-wrap: nowrap; } .tabs button { white-space: nowrap; } }
 @media (max-width: 760px) { .editable-record-row { grid-template-columns: 1fr 1fr; } .editable-record-row label:nth-child(3) { grid-column: 1 / -1; } }
 @media (max-width: 640px) { .vital-history .vital-grid { grid-template-columns: 1fr; } .timeline-list { padding-left: 1.3rem; } .timeline-list::before { left: 0.35rem; } .timeline-item { padding-left: 0.45rem; } .timeline-dot { left: calc(-0.95rem - 6px); } .timeline-top, .timeline-body, .timeline-footer { padding-inline: 0.95rem; } .post-treatment-section { padding: 0 0.95rem 0.9rem; } .timeline-footer { flex-direction: column; align-items: stretch; } .visit-links { display: grid; grid-template-columns: 1fr; } .visit-link-btn { justify-content: space-between; } .post-treatment-toolbar { width: 100%; } .post-treatment-toggle { flex: 1 1 auto; text-align: center; } }
 @media (prefers-reduced-motion: reduce) { .visit-link-btn, .visit-link-arrow, .timeline-card { transition: none; } .visit-link-btn:hover { transform: none; } }

@@ -700,7 +700,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.dashboard-container { width: 100%; }
+.dashboard-container { width: 100%; container-type: inline-size; }
 
 .patient-banner {
   background: linear-gradient(135deg, #102e56 0%, #1d5ca3 100%);
@@ -775,7 +775,7 @@ onBeforeUnmount(() => {
 .panel {
   background: #ffffff; border: 1px solid #dce7f0; border-radius: 16px;
   padding: 1.25rem 1.35rem; box-shadow: 0 8px 24px rgba(15, 45, 89, 0.04);
-  display: flex; flex-direction: column; gap: 1rem;
+  display: flex; flex-direction: column; gap: 1rem; min-width: 0;
 }
 .panel-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
 .panel-title { margin: 0; font-size: 1.05rem; font-weight: 800; color: #0f2d59; }
@@ -859,6 +859,15 @@ onBeforeUnmount(() => {
 .chair-code { font-size: 0.74rem; font-weight: 800; color: #64748b; }
 
 @keyframes spin { to { transform: rotate(360deg); } }
+
+@container (max-width: 960px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workspace-grid { grid-template-columns: 1fr; }
+}
+
+@container (max-width: 560px) {
+  .kpi-grid { grid-template-columns: 1fr; }
+}
 
 @media (max-width: 1100px) {
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
