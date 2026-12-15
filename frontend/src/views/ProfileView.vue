@@ -70,7 +70,7 @@
           <div>
             <h2>Đổi mật khẩu</h2>
             <p>Nhập mật khẩu hiện tại để đặt mật khẩu mới.</p>
-            <p id="password-session-policy">Các phiên đang đăng nhập giữ thời hạn cũ (tối đa 30 phút từ lúc đăng nhập), không được gia hạn khi đổi mật khẩu. Dùng mật khẩu mới cho lần đăng nhập sau.</p>
+            <p id="password-session-policy">Các phiên đang đăng nhập giữ nguyên thời hạn ban đầu và không được gia hạn khi đổi mật khẩu. Dùng mật khẩu mới cho lần đăng nhập sau.</p>
           </div>
         </div>
 
