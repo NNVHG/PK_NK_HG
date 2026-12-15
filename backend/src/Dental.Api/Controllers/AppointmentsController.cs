@@ -139,7 +139,7 @@ public sealed class AppointmentsController : ControllerBase
     }
 
     [HttpPut("{id:int}/cancel")]
-    [Authorize(Policy = AppPolicies.AppointmentView)]
+    [Authorize(Policy = AppPolicies.AppointmentReschedule)]
     [ProducesResponseType(typeof(AppointmentResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
