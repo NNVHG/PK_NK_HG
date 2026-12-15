@@ -16,19 +16,41 @@ namespace Dental.Infrastructure.Services;
 /// </summary>
 public sealed class JwtTokenService : ITokenService
 {
+    public const int MinimumSecretByteLength = 32;
+    public const string SigningAlgorithm = SecurityAlgorithms.HmacSha256;
     private const int DefaultAccessTokenMinutes = 30;
     private readonly IConfiguration _config;
 
     public JwtTokenService(IConfiguration config) => _config = config;
 
+    /// <summary>
+    /// Đọc và kiểm tra khóa bí mật JWT phải đủ tối thiểu 32 byte UTF-8 (256 bit) cho HS256.
+    /// </summary>
+    public static byte[] ResolveValidatedSecretBytes(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var secretKey = configuration["Jwt:Secret"];
+        if (string.IsNullOrWhiteSpace(secretKey))
+        {
+            throw new InvalidOperationException(
+                "Jwt:Secret chưa được cấu hình. Dùng 'dotnet user-secrets set Jwt:Secret <giá_trị>'.");
+        }
+
+        var secretBytes = Encoding.UTF8.GetBytes(secretKey);
+        if (secretBytes.Length < MinimumSecretByteLength)
+        {
+            throw new InvalidOperationException(
+                $"Jwt:Secret phải có tối thiểu {MinimumSecretByteLength} byte UTF-8 (256 bit) cho thuật toán {SigningAlgorithm}.");
+        }
+
+        return secretBytes;
+    }
+
     public string GenerateAccessToken(User user)
     {
-        var secretKey = _config["Jwt:Secret"]
-            ?? throw new InvalidOperationException(
-                "Jwt:Secret chưa được cấu hình. Dùng 'dotnet user-secrets set Jwt:Secret <value>'.");
-
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey));
-        var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+        var key = new SymmetricSecurityKey(ResolveValidatedSecretBytes(_config));
+        var creds = new SigningCredentials(key, SigningAlgorithm);
 
         var claims = new[]
         {
