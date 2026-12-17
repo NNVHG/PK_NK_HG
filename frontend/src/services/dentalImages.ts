@@ -30,6 +30,27 @@ export function imageFileError(file: Pick<File, 'size' | 'name' | 'type'> | null
   if (!(file.type === 'image/jpeg' && ['jpg', 'jpeg'].includes(ext ?? '') || file.type === 'image/png' && ext === 'png' || file.type === 'image/webp' && ext === 'webp')) return 'Chọn ảnh JPG, PNG hoặc WebP có định dạng khớp tên tệp.';
   return '';
 }
+export const DENTAL_IMAGE_CATEGORY_LABELS: Record<string, string> = {
+  Panorama: 'Phim X-quang toàn cảnh',
+  Periapical: 'Phim X-quang cận chóp',
+  Bitewing: 'Phim X-quang cắn cánh',
+  Cephalometric: 'Phim X-quang sọ nghiêng',
+  Intraoral: 'Ảnh chụp trong miệng',
+};
+export const DENTAL_IMAGE_SHORT_CATEGORY_LABELS: Record<string, string> = {
+  Panorama: 'Toàn cảnh',
+  Periapical: 'Cận chóp',
+  Bitewing: 'Cắn cánh',
+  Cephalometric: 'Sọ nghiêng',
+  Intraoral: 'Trong miệng',
+};
+export function isXrayCategory(category: string): boolean {
+  return category !== 'Intraoral';
+}
+export function formatDentalImageCategory(category: string, short = false): string {
+  const dict = short ? DENTAL_IMAGE_SHORT_CATEGORY_LABELS : DENTAL_IMAGE_CATEGORY_LABELS;
+  return dict[category] ?? category;
+}
 export function validImageTooth(tooth: number | null): boolean {
   return tooth === null || Number.isInteger(tooth) && (Math.floor(tooth / 10) >= 1 && Math.floor(tooth / 10) <= 4 && tooth % 10 >= 1 && tooth % 10 <= 8 || Math.floor(tooth / 10) >= 5 && Math.floor(tooth / 10) <= 8 && tooth % 10 >= 1 && tooth % 10 <= 5);
 }

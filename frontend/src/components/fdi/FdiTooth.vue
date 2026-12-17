@@ -127,7 +127,10 @@
           :x="textCoords[pos].x"
           :y="textCoords[pos].y"
           class="surface-code"
-          :class="{ 'is-selected': isSurfaceSelected(surfacesByPos[pos]) }"
+          :class="{
+            'is-selected': isSurfaceSelected(surfacesByPos[pos]),
+            'has-dark-condition': ['caries', 'restored', 'missing', 'prosthetic'].includes(toothConditionColor(conditionCodeFor(surfacesByPos[pos])) ?? '')
+          }"
         >
           {{ getSurfaceCode(surfacesByPos[pos]) }}
         </text>
@@ -460,7 +463,7 @@ function onToothNumberClick() {
 .anat-surface { fill: transparent; stroke: rgba(148, 163, 184, 0.45); stroke-width: 0.7; transition: fill 0.15s ease, stroke 0.15s ease, stroke-width 0.15s ease; }
 .anat-surface.condition-healthy { fill: #dcfce7; fill-opacity: 0.72; stroke: #22c55e; }
 .anat-surface.condition-caries { fill: #ef4444; fill-opacity: 0.88; stroke: #b91c1c; }
-.anat-surface.condition-restored { fill: #2563eb; fill-opacity: 0.88; stroke: #1d4ed8; }
+.anat-surface.condition-restored { fill: #0d9488; fill-opacity: 0.88; stroke: #0f766e; }
 .anat-surface.condition-missing { fill: #64748b; fill-opacity: 0.72; stroke: #334155; }
 .anat-surface.condition-treatment { fill: #f59e0b; fill-opacity: 0.88; stroke: #b45309; }
 .anat-surface.condition-prosthetic { fill: #8b5cf6; fill-opacity: 0.86; stroke: #6d28d9; }
@@ -545,7 +548,7 @@ function onToothNumberClick() {
 
 .tooth-surface.condition-healthy { --condition-fill: #ffffff; fill: var(--condition-fill); stroke: #cbd5e1; }
 .tooth-surface.condition-caries { --condition-fill: #ef4444; fill: var(--condition-fill); }
-.tooth-surface.condition-restored { --condition-fill: #1857b6; fill: var(--condition-fill); }
+.tooth-surface.condition-restored { --condition-fill: #0d9488; fill: var(--condition-fill); stroke: #0f766e; }
 .tooth-surface.condition-missing { --condition-fill: #64748b; fill: var(--condition-fill); }
 .tooth-surface.condition-treatment { --condition-fill: #e5b95e; fill: var(--condition-fill); }
 .tooth-surface.condition-prosthetic { --condition-fill: #8b5cf6; fill: var(--condition-fill); }
@@ -564,7 +567,7 @@ function onToothNumberClick() {
   fill: #102e56;
 }
 
-.tooth-surface.has-condition.is-selected { stroke: #102e56; stroke-width: 2.5; }
+.tooth-surface.has-condition.is-selected { stroke: #1857b6; stroke-width: 2.8; }
 .tooth-surface.has-condition.is-selected:hover:not(.is-readonly) { fill: var(--condition-fill); }
 .missing-tooth-mark { stroke: #424242; stroke-width: 3; stroke-linecap: round; pointer-events: none; }
 
@@ -589,7 +592,8 @@ function onToothNumberClick() {
   transition: fill 0.15s ease;
 }
 
-.surface-code.is-selected {
+.surface-code.is-selected,
+.surface-code.has-dark-condition {
   fill: #ffffff;
 }
 

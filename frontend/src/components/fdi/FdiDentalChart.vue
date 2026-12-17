@@ -76,7 +76,8 @@
 
     <FdiJawViewer
       v-if="showThreeD" :arches="viewerArches" :selection="modelValue" :conditions="latestBySurface"
-      :selected-tooth="selectedTooth" @compare="compareIn2d"
+      :selected-tooth="selectedTooth" :patient-id="patientId" :visit-id="visitId" :images-location="imagesLocation"
+      @compare="compareIn2d"
     />
 
     <!-- Khu vực cuộn hiển thị sơ đồ răng -->
@@ -291,6 +292,7 @@
 
 <script setup lang="ts">
 import { ref, computed, defineAsyncComponent, h, nextTick, watch } from 'vue';
+import type { RouteLocationRaw } from 'vue-router';
 import {
   type DentitionType,
   type ToothSurface,
@@ -330,6 +332,9 @@ interface Props {
   selectedTooth?: number | null;
   selectedSurface?: ToothSurface | null;
   latestConditions?: LatestToothCondition[];
+  patientId?: number | null;
+  visitId?: number | null;
+  imagesLocation?: RouteLocationRaw | null;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -341,7 +346,10 @@ const props = withDefaults(defineProps<Props>(), {
   multiSurface: false,
   selectedTooth: null,
   selectedSurface: null,
-  latestConditions: () => []
+  latestConditions: () => [],
+  patientId: null,
+  visitId: null,
+  imagesLocation: null,
 });
 
 const emit = defineEmits<{
@@ -972,11 +980,12 @@ const selectionSummaryText = computed(() => {
 .swatch.blue {
   background: #1857b6;
   border-color: #102e56;
+  box-shadow: 0 0 0 2px #bfdbfe;
 }
 
 .swatch.status-healthy { background: #ffffff; border-color: #cbd5e1; }
 .swatch.status-caries { background: #ef4444; border-color: #dc2626; }
-.swatch.status-restored { background: #1857b6; border-color: #102e56; }
+.swatch.status-restored { background: #0d9488; border-color: #0f766e; }
 .swatch.status-missing { background: #64748b; border-color: #475569; }
 .swatch.status-treatment { background: #e5b95e; border-color: #b45309; }
 .swatch.status-prosthetic { background: #8b5cf6; border-color: #6d28d9; }

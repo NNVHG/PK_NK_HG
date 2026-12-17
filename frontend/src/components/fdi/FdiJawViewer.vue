@@ -7,29 +7,214 @@
           :aria-pressed="jaw === option.value" @click="jaw = option.value"
         >{{ option.label }}</button>
       </div>
-      <div class="camera-controls" role="group" aria-label="Góc nhìn 3D">
-        <button type="button" aria-label="Thu nhỏ mô hình" @click="scene?.zoom(1.18)">−</button>
-        <button type="button" aria-label="Phóng to mô hình" @click="scene?.zoom(1 / 1.18)">+</button>
-        <button type="button" @click="scene?.resetView()">Góc mặc định</button>
+      <div class="viewer-actions-right">
+        <button
+          v-if="canCompareXray"
+          type="button"
+          class="xray-toggle-btn"
+          :aria-pressed="compareXray"
+          @click="toggleXrayCompare"
+        >
+          {{ compareXray ? '🩻 Đóng so sánh X-quang' : '🩻 So sánh ảnh X-quang' }}
+        </button>
+        <div class="camera-controls" role="group" aria-label="Góc nhìn 3D">
+          <button type="button" aria-label="Thu nhỏ mô hình" @click="scene?.zoom(1.18)">−</button>
+          <button type="button" aria-label="Phóng to mô hình" @click="scene?.zoom(1 / 1.18)">+</button>
+          <button type="button" @click="scene?.resetView()">Góc mặc định</button>
+        </div>
       </div>
     </div>
 
-    <div class="viewer-content">
+    <div v-if="!unavailable && problemTeeth.length" class="problem-teeth-bar" role="region" aria-label="Răng có ghi nhận lưu ý">
+      <span class="problem-teeth-title">Răng có ghi nhận ({{ problemTeeth.length }}):</span>
+      <div class="problem-teeth-chips">
+        <button
+          v-for="item in problemTeeth"
+          :key="item.toothNumber"
+          type="button"
+          class="problem-chip"
+          :class="{ 'is-focused': focusedTooth === item.toothNumber }"
+          :aria-pressed="focusedTooth === item.toothNumber"
+          @click="focusedTooth = item.toothNumber"
+        >
+          <span class="problem-chip-dot" :style="{ backgroundColor: item.hex }" aria-hidden="true"></span>
+          <strong>R{{ item.toothNumber }}</strong>
+          <span class="problem-chip-label">{{ item.label }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div
+      v-if="!unavailable && compareXray && canCompareXray"
+      class="xray-compare-toolbar"
+      role="region"
+      aria-label="Thanh điều khiển đối chiếu phim X-quang"
+    >
+      <div class="xray-toolbar-top">
+        <div class="xray-pane-title-group">
+          <h2>🩻 Đối chiếu 3D &amp; Phim X-quang</h2>
+          <span class="xray-focus-badge">{{ focusedTooth ? `Răng #${focusedTooth}` : 'Toàn hàm' }}</span>
+        </div>
+        <div class="xray-filter-bar">
+          <div class="xray-filter-group" role="group" aria-label="Loại ảnh đối chiếu">
+            <button
+              type="button"
+              class="xray-filter-btn"
+              :aria-pressed="xrayTypeFilter === 'xray'"
+              @click="xrayTypeFilter = 'xray'"
+            >
+              Phim X-quang ({{ xrayOnlyCount }})
+            </button>
+            <button
+              type="button"
+              class="xray-filter-btn"
+              :aria-pressed="xrayTypeFilter === 'all'"
+              @click="xrayTypeFilter = 'all'"
+            >
+              Tất cả ảnh ({{ xrayItems.length }})
+            </button>
+          </div>
+          <div v-if="focusedTooth != null" class="xray-filter-group" role="group" aria-label="Phạm vi theo răng">
+            <button
+              type="button"
+              class="xray-filter-btn"
+              :aria-pressed="xrayToothScope === 'smart'"
+              @click="xrayToothScope = 'smart'"
+            >
+              Ưu tiên Răng #{{ focusedTooth }} &amp; toàn hàm
+            </button>
+            <button
+              type="button"
+              class="xray-filter-btn"
+              :aria-pressed="xrayToothScope === 'tooth'"
+              @click="xrayToothScope = 'tooth'"
+            >
+              Chỉ Răng #{{ focusedTooth }}
+            </button>
+          </div>
+          <button type="button" class="xray-mini-btn" :disabled="xrayLoading" @click="loadXrayImages(false)">
+            {{ xrayLoading ? 'Đang tải...' : '🔄 Tải lại' }}
+          </button>
+          <button type="button" class="xray-mini-btn xray-close-btn" @click="closeXrayCompare">
+            ✕ Đóng
+          </button>
+        </div>
+      </div>
+
+      <p v-if="xrayContextNote" class="xray-context-note" role="status">{{ xrayContextNote }}</p>
+
+      <div v-if="filteredXrayImages.length > 1 || xrayHasMore" class="xray-film-strip" role="region" aria-label="Chọn nhanh phim X-quang">
+        <button
+          v-for="img in filteredXrayImages"
+          :key="img.id"
+          type="button"
+          class="xray-film-chip"
+          :class="{ 'is-tooth-match': focusedTooth != null && img.toothNumber === focusedTooth }"
+          :aria-pressed="activeXrayImage?.id === img.id"
+          @click="selectedXrayId = img.id"
+        >
+          <span>{{ img.toothNumber ? `R#${img.toothNumber}` : 'Toàn hàm' }}</span>
+          <span>· {{ formatDentalImageCategory(img.category, true) }}</span>
+          <span>· {{ formatShortDate(img.createdAt) }}</span>
+          <em v-if="visitId && img.visitId === visitId" class="xray-visit-tag">Ca này</em>
+        </button>
+        <button
+          v-if="xrayHasMore"
+          type="button"
+          class="xray-load-more-btn"
+          :disabled="xrayLoading"
+          @click="loadXrayImages(true)"
+        >
+          {{ xrayLoading ? 'Đang tải...' : '+ Tải thêm ảnh' }}
+        </button>
+      </div>
+
+      <p v-if="xrayError && activeXrayImage" role="alert" class="xray-inline-error">{{ xrayError }}</p>
+    </div>
+
+    <div class="viewer-content" :class="{ 'is-comparing-xray': compareXray && canCompareXray }">
       <div v-if="unavailable" class="viewer-unavailable" role="status">
         <strong>Không thể mở mô hình 3D</strong>
         <p>Trình duyệt hoặc thiết bị hiện không hỗ trợ WebGL. Bạn vẫn có thể xem và chọn răng trong sơ đồ 2D.</p>
         <button type="button" @click="emit('compare', null)">Về sơ đồ 2D</button>
       </div>
-      <div v-else ref="viewport" class="viewer-stage">
-        <canvas
-          ref="canvas" tabindex="0" aria-label="Mô hình cung răng 3D" :aria-describedby="hintId"
-          @keydown="handleKeys" @webglcontextlost.prevent="handleContextLoss"
-        ></canvas>
-        <span v-if="labelPosition && focusedTooth" class="tooth-pin" :style="{ left: labelPosition.x + '%', top: labelPosition.y + '%' }" aria-hidden="true">
-          FDI {{ focusedTooth }}
-        </span>
-        <span class="model-note">Minh họa theo sơ đồ FDI</span>
+      <div v-else class="stage-column" :class="{ 'compare-card compare-card--3d': compareXray && canCompareXray }">
+        <div v-if="compareXray && canCompareXray" class="compare-stage-head">
+          <div class="compare-stage-title">
+            <span class="compare-stage-badge">Mô hình 3D</span>
+            <strong>{{ activeJawLabel }} · {{ focusedTooth ? `Răng #${focusedTooth}` : 'Chưa chọn răng' }}</strong>
+          </div>
+          <div class="compare-stage-tools" role="group" aria-label="Điều khiển nhanh mô hình 3D">
+            <button type="button" aria-label="Thu nhỏ mô hình 3D" title="Thu nhỏ" @click="scene?.zoom(1.18)">−</button>
+            <button type="button" aria-label="Phóng to mô hình 3D" title="Phóng to" @click="scene?.zoom(1 / 1.18)">+</button>
+            <button type="button" @click="scene?.resetView()">Đặt lại</button>
+          </div>
+        </div>
+        <div ref="viewport" class="viewer-stage">
+          <canvas
+            ref="canvas" tabindex="0" aria-label="Mô hình cung răng 3D" :aria-describedby="hintId"
+            @keydown="handleKeys" @webglcontextlost.prevent="handleContextLoss"
+          ></canvas>
+          <span v-if="labelPosition && focusedTooth" class="tooth-pin" :style="{ left: labelPosition.x + '%', top: labelPosition.y + '%' }" aria-hidden="true">
+            FDI {{ focusedTooth }}
+          </span>
+          <span class="model-note">Minh họa theo sơ đồ FDI</span>
+        </div>
+        <p v-if="compareXray && canCompareXray" class="compare-stage-foot">
+          <span>Kéo chuột để xoay · Lăn chuột thu phóng · Nhấp vào răng để đối chiếu</span>
+        </p>
       </div>
+
+      <section
+        v-if="!unavailable && compareXray && canCompareXray"
+        class="compare-card compare-card--xray"
+        aria-label="Đối chiếu phim X-quang với mô hình 3D"
+      >
+        <DentalImageCanvas
+          v-if="activeXrayImage"
+          :image="activeXrayImage"
+          label="Phim X-quang"
+          variant="stage"
+        />
+        <div v-else class="xray-placeholder-shell">
+          <div class="compare-stage-head">
+            <div class="compare-stage-title">
+              <span class="compare-stage-badge">Phim X-quang</span>
+              <strong>{{ focusedTooth ? `Răng #${focusedTooth}` : 'Toàn hàm' }}</strong>
+            </div>
+          </div>
+          <div v-if="xrayLoading" class="xray-placeholder-viewport" role="status">
+            Đang tải danh sách phim X-quang của bệnh nhân...
+          </div>
+          <div v-else-if="xrayError" class="xray-placeholder-viewport is-error" role="alert">
+            <p>{{ xrayError }}</p>
+            <button type="button" @click="loadXrayImages(false)">Thử tải lại</button>
+          </div>
+          <div v-else class="xray-placeholder-viewport is-empty">
+            <p>{{ xrayEmptyMessage }}</p>
+            <div class="xray-empty-actions">
+              <button
+                v-if="xrayTypeFilter === 'xray' && xrayItems.length > 0"
+                type="button"
+                @click="xrayTypeFilter = 'all'"
+              >
+                Xem tất cả ảnh khám ({{ xrayItems.length }})
+              </button>
+              <button
+                v-if="xrayToothScope === 'tooth' && focusedTooth != null"
+                type="button"
+                @click="xrayToothScope = 'smart'"
+              >
+                Hiển thị cả phim toàn hàm
+              </button>
+              <RouterLink v-if="imagesLocation" :to="imagesLocation" class="xray-link-btn">
+                Mở trang Ảnh khám →
+              </RouterLink>
+            </div>
+          </div>
+          <p class="compare-stage-foot">Dữ liệu ảnh thuộc hồ sơ bệnh nhân được bảo vệ</p>
+        </div>
+      </section>
 
       <aside v-if="!unavailable" class="tooth-inspector" :aria-labelledby="inspectorId">
         <div class="inspector-header">
@@ -58,10 +243,14 @@
             <div class="surface-map" aria-hidden="true">
               <span
                 v-for="item in detailSurfaces" :key="item.surface"
-                :class="{ 'map-selected': item.selected }" :data-position="item.position"
+                :class="[
+                  { 'map-selected': item.selected },
+                  item.conditionKey ? `map-condition-${item.conditionKey}` : ''
+                ]"
+                :data-position="item.position"
+                :title="`${item.code} - ${item.name}: ${item.label}`"
               >
                 {{ item.code }}
-                <i v-if="item.color" class="map-dot" :style="{ backgroundColor: item.color }"></i>
               </span>
             </div>
           </div>
@@ -73,7 +262,10 @@
           <dl class="surface-list">
             <div
               v-for="item in detailSurfaces" :key="item.surface"
-              :class="{ 'surface-selected': item.selected, 'surface-recorded': item.recorded }"
+              :class="[
+                { 'surface-selected': item.selected, 'surface-recorded': item.recorded },
+                item.conditionKey ? `surface-tone-${item.conditionKey}` : ''
+              ]"
             >
               <dt>
                 <span class="surface-code">{{ item.code }}</span>
@@ -84,14 +276,25 @@
                 </span>
               </dt>
               <dd>
-                <span v-if="item.color" class="condition-dot" :style="{ backgroundColor: item.color }" aria-hidden="true"></span>
-                <span>{{ item.label }}</span>
+                <span v-if="item.conditionKey" class="surface-status-pill" :class="`pill-tone-${item.conditionKey}`">
+                  <span class="condition-dot" :style="{ backgroundColor: item.color }" aria-hidden="true"></span>
+                  <span>{{ item.label }}</span>
+                </span>
+                <span v-else>{{ item.label }}</span>
               </dd>
             </div>
           </dl>
           <p v-if="selectedNumbers.has(toothInfo.number)" class="selection-label"><span aria-hidden="true">✓</span> Đang chọn trên 2D</p>
           <button class="compare-button" type="button" @click="emit('compare', toothInfo.number)">
             Xem răng này trên 2D <span aria-hidden="true">→</span>
+          </button>
+          <button
+            v-if="canCompareXray && !compareXray"
+            type="button"
+            class="xray-inspector-btn"
+            @click="openXrayForFocusedTooth"
+          >
+            🩻 So sánh X-quang răng #{{ toothInfo.number }}
           </button>
         </div>
         <p v-else class="inspector-empty">Chạm vào một răng trên mô hình hoặc chọn mã FDI để xem từng mặt.</p>
@@ -103,24 +306,40 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
+import type { RouteLocationRaw } from 'vue-router';
+import DentalImageCanvas from '@/components/DentalImageCanvas.vue';
+import {
+  dentalImagesService,
+  formatDentalImageCategory,
+  isXrayCategory,
+  type DentalImage,
+} from '@/services/dentalImages';
 import { FDI_CONDITIONS } from '@/services/fdi';
 import {
-  ALL_SURFACES, SURFACE_METADATA, getPositionForSurface, getToothInfo, isPrimaryTooth, toothConditionColor,
+  ALL_SURFACES, SURFACE_METADATA, dominantToothConditionColor, getPositionForSurface, getToothInfo, isPrimaryTooth, toothConditionColor,
   type SelectedToothSurface, type ToothSurface,
 } from '@/types/fdi';
 import { createFdiJawScene, FDI_JAW_COLORS, type FdiJawArch, type FdiJawToothState } from './fdiJawScene';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   arches: FdiJawArch[];
   selection: SelectedToothSurface[];
   conditions: Map<number, Partial<Record<ToothSurface, string>>>;
   selectedTooth: number | null;
-}>();
+  patientId?: number | null;
+  visitId?: number | null;
+  imagesLocation?: RouteLocationRaw | null;
+}>(), {
+  patientId: null,
+  visitId: null,
+  imagesLocation: null,
+});
 const emit = defineEmits<{ compare: [tooth: number | null] }>();
 const jawOptions = [
   { value: 'all', label: 'Toàn hàm' }, { value: 'upper', label: 'Hàm trên' }, { value: 'lower', label: 'Hàm dưới' },
 ] as const;
 const jaw = ref<(typeof jawOptions)[number]['value']>('all');
+const activeJawLabel = computed(() => jawOptions.find(opt => opt.value === jaw.value)?.label ?? 'Toàn hàm');
 const focusedTooth = ref<number | null>(null);
 const labelPosition = ref<{ x: number; y: number } | null>(null);
 const viewport = ref<HTMLElement | null>(null);
@@ -129,6 +348,149 @@ const unavailable = ref(false);
 const inspectorId = useId();
 const hintId = useId();
 let scene: ReturnType<typeof createFdiJawScene> | undefined;
+
+const canCompareXray = computed(() =>
+  typeof props.patientId === 'number' && Number.isSafeInteger(props.patientId) && props.patientId > 0
+);
+const compareXray = ref(false);
+const xrayItems = ref<DentalImage[]>([]);
+const xrayHasMore = ref(false);
+const xrayLoading = ref(false);
+const xrayError = ref('');
+const xrayLoadedPatientId = ref<number | null>(null);
+const xrayTypeFilter = ref<'xray' | 'all'>('xray');
+const xrayToothScope = ref<'smart' | 'tooth'>('smart');
+const selectedXrayId = ref<number | null>(null);
+let xrayGeneration = 0;
+
+function formatShortDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' }).format(date);
+}
+
+const xrayOnlyCount = computed(() => xrayItems.value.filter(img => isXrayCategory(img.category)).length);
+
+const filteredXrayImages = computed(() => {
+  const byType = xrayTypeFilter.value === 'xray'
+    ? xrayItems.value.filter(img => isXrayCategory(img.category))
+    : xrayItems.value;
+  const tooth = focusedTooth.value;
+  if (tooth == null) return [...byType].sort((a, b) => b.id - a.id);
+  if (xrayToothScope.value === 'tooth') {
+    return byType.filter(img => img.toothNumber === tooth).sort((a, b) => b.id - a.id);
+  }
+  const rank = (img: DentalImage) => {
+    if (img.toothNumber === tooth) return props.visitId && img.visitId === props.visitId ? 0 : 1;
+    if (img.toothNumber === null) return props.visitId && img.visitId === props.visitId ? 2 : 3;
+    return 4;
+  };
+  return [...byType].sort((a, b) => rank(a) - rank(b) || b.id - a.id);
+});
+
+const activeXrayImage = computed(() =>
+  filteredXrayImages.value.find(img => img.id === selectedXrayId.value) ?? filteredXrayImages.value[0] ?? null
+);
+
+const xrayContextNote = computed(() => {
+  if (xrayLoading.value && !xrayItems.value.length) return '';
+  const active = activeXrayImage.value;
+  if (!active) return '';
+  const tooth = focusedTooth.value;
+  if (tooth == null) return 'Chọn một răng trực tiếp trên mô hình 3D để ưu tiên đối chiếu phim tương ứng.';
+  if (active.toothNumber === tooth) return `Đang đối chiếu phim gắn trực tiếp với Răng #${tooth}.`;
+  if (active.toothNumber === null) return `Răng #${tooth} chưa có phim gắn riêng — đang hiển thị phim toàn hàm để đối chiếu.`;
+  return `Răng #${tooth} chưa có phim riêng hoặc phim toàn hàm — đang hiển thị phim của Răng #${active.toothNumber}.`;
+});
+
+const xrayEmptyMessage = computed(() => {
+  if (xrayTypeFilter.value === 'xray' && xrayItems.value.length > 0) {
+    return `Bệnh nhân chưa có phim X-quang trong hồ sơ (có ${xrayItems.value.length} ảnh chụp trong miệng).`;
+  }
+  if (xrayToothScope.value === 'tooth' && focusedTooth.value != null) {
+    return `Chưa có hình ảnh nào gắn riêng với Răng #${focusedTooth.value}.`;
+  }
+  return 'Bệnh nhân chưa có phim X-quang hoặc ảnh khám trong hồ sơ.';
+});
+
+function pickPreferredXrayId() {
+  const list = filteredXrayImages.value;
+  if (!list.length) { selectedXrayId.value = null; return; }
+  const tooth = focusedTooth.value;
+  if (tooth != null) {
+    const exactMatch = list.find(img => img.toothNumber === tooth);
+    if (exactMatch) { selectedXrayId.value = exactMatch.id; return; }
+    const fullJaw = list.find(img => img.toothNumber === null);
+    if (fullJaw) { selectedXrayId.value = fullJaw.id; return; }
+  }
+  selectedXrayId.value = list[0]!.id;
+}
+
+function resetXrayState() {
+  xrayGeneration++;
+  xrayItems.value = [];
+  xrayHasMore.value = false;
+  xrayLoading.value = false;
+  xrayError.value = '';
+  xrayLoadedPatientId.value = null;
+  selectedXrayId.value = null;
+}
+
+async function loadXrayImages(more = false) {
+  if (!canCompareXray.value) { resetXrayState(); return; }
+  const patientId = props.patientId!;
+  if (xrayLoading.value && more) return;
+  const current = ++xrayGeneration;
+  xrayLoading.value = true;
+  xrayError.value = '';
+  try {
+    const beforeId = more ? (xrayItems.value.at(-1)?.id ?? 0) : 0;
+    const page = await dentalImagesService.list(patientId, beforeId, null);
+    if (current !== xrayGeneration) return;
+    if (!Array.isArray(page?.items) || typeof page.hasMore !== 'boolean' || page.items.some(i => i.patientId !== patientId)) {
+      throw new Error('Unexpected image scope');
+    }
+    xrayItems.value = more
+      ? [...xrayItems.value, ...page.items.filter(item => !xrayItems.value.some(old => old.id === item.id))]
+      : page.items;
+    xrayHasMore.value = page.hasMore;
+    xrayLoadedPatientId.value = patientId;
+    if (!more || !selectedXrayId.value || !filteredXrayImages.value.some(i => i.id === selectedXrayId.value)) {
+      pickPreferredXrayId();
+    }
+  } catch {
+    if (current === xrayGeneration) {
+      xrayError.value = 'Không tải được danh sách phim X-quang của bệnh nhân.';
+    }
+  } finally {
+    if (current === xrayGeneration) xrayLoading.value = false;
+  }
+}
+
+function toggleXrayCompare() {
+  if (!canCompareXray.value) return;
+  compareXray.value = !compareXray.value;
+  if (compareXray.value && xrayLoadedPatientId.value !== props.patientId) {
+    void loadXrayImages(false);
+  } else if (compareXray.value) {
+    pickPreferredXrayId();
+  }
+}
+
+function openXrayForFocusedTooth() {
+  if (!canCompareXray.value) return;
+  compareXray.value = true;
+  xrayToothScope.value = 'smart';
+  if (xrayLoadedPatientId.value !== props.patientId) {
+    void loadXrayImages(false);
+  } else {
+    pickPreferredXrayId();
+  }
+}
+
+function closeXrayCompare() {
+  compareXray.value = false;
+}
 
 const visibleArches = computed(() => props.arches.filter(arch => jaw.value === 'all' || jaw.value === arch.jaw));
 const visibleNumbers = computed(() => new Set(visibleArches.value.flatMap(arch => [...arch.teeth])));
@@ -175,6 +537,8 @@ const detailSurfaces = computed(() => {
       position: getPositionForSurface(number, surface),
       recorded: Boolean(code),
       label: code ? FDI_CONDITIONS[code as keyof typeof FDI_CONDITIONS] ?? code : 'Chưa ghi nhận',
+      conditionKey: color,
+      hasProblem: Boolean(color && color !== 'healthy'),
       color: color ? FDI_JAW_COLORS[color] : undefined,
       selected: props.selection.some(item => item.toothNumber === number && (!item.surface || item.surface === surface)),
     };
@@ -182,6 +546,27 @@ const detailSurfaces = computed(() => {
 });
 
 const recordedCount = computed(() => detailSurfaces.value.filter(item => item.recorded).length);
+
+const problemTeeth = computed(() => {
+  const result: Array<{ toothNumber: number; label: string; hex: string }> = [];
+  for (const arch of visibleArches.value) {
+    for (const number of arch.teeth) {
+      const toothState = states.value.get(number);
+      if (!toothState) continue;
+      const dominant = toothState.missing ? 'missing' : dominantToothConditionColor(toothState.marks);
+      if (!dominant || dominant === 'healthy') continue;
+      const conditions = props.conditions.get(number);
+      const matchingSurface = ALL_SURFACES.find(surface => toothConditionColor(conditions?.[surface]) === dominant);
+      const code = matchingSurface ? conditions?.[matchingSurface] : undefined;
+      result.push({
+        toothNumber: number,
+        label: code ? FDI_CONDITIONS[code as keyof typeof FDI_CONDITIONS] ?? code : 'Có ghi nhận',
+        hex: FDI_JAW_COLORS[dominant],
+      });
+    }
+  }
+  return result;
+});
 
 function updateArches() {
   if (focusedTooth.value == null || !visibleNumbers.value.has(focusedTooth.value)) focusFromSelection();
@@ -192,6 +577,24 @@ function updateArches() {
 watch(visibleArches, updateArches);
 watch([states, focusedTooth], () => scene?.setAppearance(states.value, focusedTooth.value));
 watch(() => props.selection, focusFromSelection, { deep: true });
+watch(focusedTooth, () => {
+  if (compareXray.value) pickPreferredXrayId();
+});
+watch([xrayTypeFilter, xrayToothScope], () => {
+  if (compareXray.value && (!selectedXrayId.value || !filteredXrayImages.value.some(i => i.id === selectedXrayId.value))) {
+    pickPreferredXrayId();
+  }
+});
+watch(() => props.patientId, nextPatientId => {
+  resetXrayState();
+  if (!nextPatientId) {
+    compareXray.value = false;
+    return;
+  }
+  if (compareXray.value) {
+    void loadXrayImages(false);
+  }
+});
 
 function handleKeys(event: KeyboardEvent) {
   if (!scene) return;
@@ -227,13 +630,43 @@ onMounted(() => {
     handleContextLoss();
   }
 });
-onBeforeUnmount(() => scene?.dispose());
+onBeforeUnmount(() => {
+  resetXrayState();
+  scene?.dispose();
+});
 </script>
 
 <style scoped>
-.jaw-viewer { min-width: 0; display: grid; gap: .65rem; color: #18354c; container-type: inline-size; }
-.viewer-bar, .jaw-tabs, .camera-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem; min-width: 0; }
+.jaw-viewer {
+  --compare-stage-height: clamp(22rem, 48vh, 31rem);
+  min-width: 0; display: grid; gap: .65rem; color: #18354c; container-type: inline-size;
+}
+.viewer-bar, .jaw-tabs, .camera-controls, .viewer-actions-right { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem; min-width: 0; }
 .viewer-bar { justify-content: space-between; gap: .55rem; }
+.viewer-actions-right { gap: .45rem; }
+.xray-toggle-btn {
+  display: inline-flex; align-items: center; gap: .35rem;
+  border-color: #0284c7; background: #f0f9ff; color: #075985;
+  padding: .35rem .8rem; font-weight: 800;
+}
+.xray-toggle-btn[aria-pressed="true"] {
+  border-color: #0369a1; background: #0369a1; color: #fff;
+  box-shadow: 0 2px 8px rgba(3, 105, 161, 0.25);
+}
+.problem-teeth-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .65rem;
+  padding: .5rem .65rem; border: 1px solid #dbe7f2; border-radius: 9px; background: #f8fbfe;
+}
+.problem-teeth-title { font-size: .78rem; font-weight: 800; color: #173650; white-space: nowrap; }
+.problem-teeth-chips { display: flex; flex-wrap: wrap; gap: .35rem; min-width: 0; }
+.problem-chip {
+  display: inline-flex; align-items: center; gap: .32rem; min-height: 30px; padding: .2rem .55rem;
+  border: 1px solid #c5d7e7; border-radius: 999px; background: #fff; color: #173650;
+  font-size: .76rem; font-weight: 650; line-height: 1.2;
+}
+.problem-chip.is-focused { border-color: #1857a1; background: #e6f1ff; box-shadow: 0 0 0 2px rgba(24, 87, 161, 0.16); }
+.problem-chip-dot { width: .58rem; height: .58rem; border-radius: 50%; flex-shrink: 0; border: 1px solid rgba(15, 23, 42, 0.2); }
+.problem-chip-label { color: #38556e; font-weight: 600; }
 .jaw-tabs { background: #eaf2f8; border-radius: 8px; padding: .2rem; }
 button, select {
   font: inherit; border: 1px solid #bed2e3; border-radius: 6px; min-height: 40px; background: #fff; color: #173650;
@@ -245,6 +678,174 @@ button { padding: .35rem .65rem; cursor: pointer; font-size: .8rem; font-weight:
 button:hover:not([aria-pressed="true"]) { background: #e8f3fb; }
 button:focus-visible, select:focus-visible, canvas:focus-visible { outline: 2px solid #2877bf; outline-offset: 2px; }
 .viewer-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 29%); gap: .65rem; }
+.stage-column { min-width: 0; }
+.viewer-content.is-comparing-xray {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .8rem;
+  align-items: stretch;
+}
+.compare-card {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: 2.85rem var(--compare-stage-height) minmax(2.25rem, auto);
+  gap: .55rem;
+  padding: .65rem;
+  border: 1px solid #bfdbfe;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 2px 10px rgba(15, 45, 89, 0.05);
+}
+.compare-card--3d .viewer-stage {
+  height: var(--compare-stage-height);
+  min-height: var(--compare-stage-height);
+  width: 100%;
+}
+.xray-placeholder-shell {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: 2.85rem var(--compare-stage-height) minmax(2.25rem, auto);
+  gap: .55rem;
+}
+.compare-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  height: 2.85rem;
+  min-height: 2.85rem;
+  padding: 0 .15rem;
+  min-width: 0;
+}
+.compare-stage-title {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  min-width: 0;
+  flex: 1;
+}
+.compare-stage-title strong {
+  font-size: .84rem;
+  font-weight: 800;
+  color: #0f2d59;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.compare-stage-badge {
+  flex-shrink: 0;
+  font-size: .74rem;
+  font-weight: 800;
+  padding: .18rem .6rem;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+.compare-stage-tools {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  flex-shrink: 0;
+}
+.compare-stage-tools button {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 .55rem;
+  font-size: .76rem;
+  font-weight: 700;
+  border-radius: 7px;
+  border: 1px solid #cbd5e1;
+}
+.compare-stage-foot {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  min-height: 2.25rem;
+  font-size: .76rem;
+  color: #475569;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.viewer-content.is-comparing-xray .tooth-inspector {
+  grid-column: 1 / -1;
+}
+.xray-compare-toolbar {
+  min-width: 0;
+  display: grid;
+  gap: .5rem;
+  padding: .7rem .85rem;
+  border: 1px solid #bfdbfe;
+  border-radius: 12px;
+  background: #f8fbff;
+}
+.xray-toolbar-top, .xray-pane-title-group, .xray-filter-bar, .xray-filter-group {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .4rem;
+}
+.xray-toolbar-top { justify-content: space-between; gap: .55rem; }
+.xray-pane-title-group h2 { margin: 0; font-size: .96rem; font-weight: 800; color: #0f2d59; }
+.xray-focus-badge {
+  padding: .15rem .55rem; border-radius: 999px;
+  background: #dbeafe; color: #1d4ed8; font-size: .74rem; font-weight: 800;
+}
+.xray-mini-btn { min-height: 32px; padding: .2rem .6rem; font-size: .76rem; }
+.xray-close-btn { border-color: #cbd5e1; color: #334155; }
+.xray-filter-bar { gap: .45rem; }
+.xray-filter-group { background: #eaf2f8; padding: .18rem; border-radius: 8px; gap: .2rem; }
+.xray-filter-btn {
+  min-height: 30px; padding: .2rem .55rem; border-color: transparent; background: transparent;
+  font-size: .75rem; font-weight: 700; color: #334155;
+}
+.xray-filter-btn[aria-pressed="true"] { background: #1857a1; color: #fff; }
+.xray-context-note {
+  margin: 0; padding: .42rem .65rem; border-radius: 8px;
+  border-left: 3px solid #0284c7; background: #e0f2fe; color: #0c4a6e;
+  font-size: .78rem; font-weight: 600;
+}
+.xray-film-strip {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .35rem;
+}
+.xray-film-chip {
+  display: inline-flex; align-items: center; gap: .25rem;
+  min-height: 32px; padding: .2rem .55rem; border-radius: 999px;
+  font-size: .74rem; font-weight: 700; border: 1px solid #cbd5e1; background: #fff; color: #1e293b;
+}
+.xray-film-chip.is-tooth-match:not([aria-pressed="true"]) {
+  border-color: #38bdf8; background: #f0f9ff;
+}
+.xray-film-chip[aria-pressed="true"] {
+  border-color: #0f2d59; background: #0f2d59; color: #fff;
+}
+.xray-visit-tag {
+  font-style: normal; padding: .05rem .35rem; border-radius: 999px;
+  background: rgba(14, 165, 233, 0.18); color: inherit; font-size: .68rem; font-weight: 800;
+}
+.xray-load-more-btn { min-height: 32px; padding: .2rem .55rem; font-size: .74rem; border-style: dashed; }
+.xray-placeholder-viewport {
+  height: var(--compare-stage-height);
+  min-height: var(--compare-stage-height);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: .65rem; padding: 1rem; text-align: center;
+  border-radius: 12px; border: 1px solid #334155;
+  background: #0f172a; color: #e2e8f0; font-size: .86rem;
+}
+.xray-placeholder-viewport p { margin: 0; max-width: 34ch; }
+.xray-placeholder-viewport.is-error { border-color: #ef4444; color: #fecaca; }
+.xray-inline-error {
+  border: 1px solid #fca5a5; background: #fef2f2; color: #b91c1c;
+  padding: .5rem .75rem; border-radius: 8px; margin: 0; font-size: .8rem; font-weight: 600;
+}
+.xray-empty-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem; }
+.xray-link-btn {
+  display: inline-flex; align-items: center; min-height: 36px; padding: .3rem .75rem;
+  border-radius: 7px; border: 1px solid #0284c7; background: #0284c7; color: #fff;
+  font-size: .8rem; font-weight: 700; text-decoration: none;
+}
+.xray-link-btn:hover { background: #0369a1; }
+.xray-inspector-btn {
+  display: flex; align-items: center; justify-content: center; gap: .35rem;
+  border-color: #0284c7; background: #f0f9ff; color: #075985;
+}
+.xray-inspector-btn:hover { background: #e0f2fe; }
 .viewer-stage {
   position: relative; min-width: 0; min-height: clamp(18rem, 44vw, 28rem); overflow: hidden;
   border-radius: 12px; background: radial-gradient(ellipse at 50% 48%, #294964, #102436 78%);
@@ -303,55 +904,79 @@ canvas:focus-visible { outline-color: #a8d9ff; outline-offset: -3px; }
 .tooth-number strong { font-size: 1.62rem; line-height: 1; font-variant-numeric: tabular-nums; }
 .surface-map {
   display: grid;
-  grid-template: repeat(3, 1.32rem) / repeat(3, 1.32rem);
-  gap: .13rem;
+  grid-template: repeat(3, 1.75rem) / repeat(3, 1.75rem);
+  gap: .22rem;
 }
 .surface-map > span {
   position: relative;
   display: grid;
   place-items: center;
-  border: 1px solid #b9cfe1;
-  border-radius: 4px;
+  border: 1.5px solid #b9cfe1;
+  border-radius: 6px;
   background: #fff;
   color: #274761;
-  font-size: .69rem;
-  font-weight: 750;
+  font-size: .8rem;
+  font-weight: 800;
+  transition: transform .12s ease, box-shadow .12s ease;
 }
 .surface-map > [data-position="top"] { grid-area: 1 / 2; }
 .surface-map > [data-position="left"] { grid-area: 2 / 1; }
 .surface-map > [data-position="center"] { grid-area: 2 / 2; }
 .surface-map > [data-position="right"] { grid-area: 2 / 3; }
 .surface-map > [data-position="bottom"] { grid-area: 3 / 2; }
-.surface-map > .map-selected { border-color: #1857a1; background: #dcecff; }
-.map-dot {
-  position: absolute;
-  inset-block-start: 1px;
-  inset-inline-end: 1px;
-  inline-size: .32rem;
-  block-size: .32rem;
-  border-radius: 50%;
-  border: 1px solid #617c93;
+.surface-map > .map-condition-healthy { border-color: #22c55e; background: #dcfce7; color: #14532d; }
+.surface-map > .map-condition-caries { border-color: #b91c1c; background: #ef4444; color: #fff; }
+.surface-map > .map-condition-restored { border-color: #0f766e; background: #0d9488; color: #fff; }
+.surface-map > .map-condition-treatment { border-color: #b45309; background: #f59e0b; color: #451a03; }
+.surface-map > .map-condition-prosthetic { border-color: #6d28d9; background: #8b5cf6; color: #fff; }
+.surface-map > .map-condition-missing { border-color: #334155; background: #64748b; color: #fff; }
+.surface-map > .map-selected { border-color: #102e56; background: #1857b6; color: #fff; }
+.surface-map > .map-selected[class*="map-condition-"] {
+  box-shadow: 0 0 0 1.5px #fff, 0 0 0 3.5px #1857b6;
 }
+.surface-map > .map-selected.map-condition-caries { border-color: #b91c1c; background: #ef4444; color: #fff; }
+.surface-map > .map-selected.map-condition-restored { border-color: #0f766e; background: #0d9488; color: #fff; }
+.surface-map > .map-selected.map-condition-treatment { border-color: #b45309; background: #f59e0b; color: #451a03; }
+.surface-map > .map-selected.map-condition-prosthetic { border-color: #6d28d9; background: #8b5cf6; color: #fff; }
+.surface-map > .map-selected.map-condition-missing { border-color: #334155; background: #64748b; color: #fff; }
+.surface-map > .map-selected.map-condition-healthy { border-color: #22c55e; background: #dcfce7; color: #14532d; }
 .surface-heading h4 { font-size: .85rem; }
 .surface-heading > span, .selection-label { color: #42627a; font-size: .75rem; }
-.surface-list { display: grid; gap: .25rem; margin: 0; font-size: .8rem; }
+.surface-list { display: grid; gap: .3rem; margin: 0; font-size: .8rem; }
 .surface-list > div {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
   gap: .35rem;
-  min-height: 2rem;
-  padding: .25rem .35rem;
-  border-radius: 5px;
+  min-height: 2.15rem;
+  padding: .28rem .45rem;
+  border-radius: 6px;
+  border-left: 3.5px solid transparent;
   background: #f5f8fb;
 }
-.surface-list dt, .surface-list dd { display: flex; align-items: baseline; gap: .3rem; margin: 0; overflow-wrap: anywhere; }
-.surface-list dd { color: #4a657a; }
+.surface-list dt, .surface-list dd { display: flex; align-items: center; gap: .3rem; margin: 0; overflow-wrap: anywhere; }
+.surface-list dd { color: #4a657a; justify-content: flex-end; }
 .surface-list > .surface-recorded dd { color: #173650; font-weight: 700; }
 .surface-list > .surface-selected { background: #e6f1ff; }
+.surface-list > .surface-tone-caries { border-left-color: #ef4444; background: #fff5f5; }
+.surface-list > .surface-tone-restored { border-left-color: #0d9488; background: #f0fdfa; }
+.surface-list > .surface-tone-treatment { border-left-color: #f59e0b; background: #fffbeb; }
+.surface-list > .surface-tone-prosthetic { border-left-color: #8b5cf6; background: #f5f3ff; }
+.surface-list > .surface-tone-missing { border-left-color: #64748b; background: #f1f5f9; }
+.surface-list > .surface-tone-healthy { border-left-color: #22c55e; background: #f0fdf4; }
+.surface-status-pill {
+  display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .45rem;
+  border-radius: 999px; font-size: .74rem; font-weight: 750; line-height: 1.2;
+}
+.pill-tone-caries { background: #fee2e2; color: #b91c1c; }
+.pill-tone-restored { background: #ccfbf1; color: #0f766e; }
+.pill-tone-treatment { background: #fef3c7; color: #92400e; }
+.pill-tone-prosthetic { background: #ede9fe; color: #6d28d9; }
+.pill-tone-missing { background: #e2e8f0; color: #334155; }
+.pill-tone-healthy { background: #dcfce7; color: #166534; }
 .surface-code { flex-shrink: 0; min-width: .85rem; font-weight: 800; color: #17568a; }
 .surface-check { margin-inline-start: auto; flex-shrink: 0; color: #1857a1; font-weight: 800; }
-.condition-dot { width: .52rem; height: .52rem; flex-shrink: 0; border: 1px solid #617c93; border-radius: 50%; }
+.condition-dot { width: .62rem; height: .62rem; flex-shrink: 0; border: 1px solid rgba(15, 23, 42, 0.25); border-radius: 50%; }
 .selection-label { margin: 0; }
 .compare-button {
   display: flex;
@@ -369,6 +994,10 @@ canvas:focus-visible { outline-color: #a8d9ff; outline-offset: -3px; }
 .inspector-empty { padding: .7rem; border: 1px dashed #b9cfe1; border-radius: 8px; background: #f5f9fc; }
 .viewer-unavailable { grid-column: 1 / -1; padding: 1.2rem; background: #f5f9fc; border: 1px solid #dce8f1; border-radius: 10px; }
 .viewer-unavailable p { font-size: .85rem; }
+@container (max-width: 52rem) {
+  .jaw-viewer { --compare-stage-height: clamp(18rem, 44vh, 24rem); }
+  .viewer-content.is-comparing-xray { grid-template-columns: minmax(0, 1fr); }
+}
 @container (max-width: 43rem) {
   .viewer-content { grid-template-columns: minmax(0, 1fr); }
 }

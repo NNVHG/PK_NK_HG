@@ -1,5 +1,17 @@
 <template>
   <section class="image-attachments" aria-labelledby="image-heading">
+    <div
+      v-if="toast"
+      class="image-toast"
+      :class="`image-toast--${toast.type}`"
+      :role="toast.type === 'error' ? 'alert' : 'status'"
+      :aria-live="toast.type === 'error' ? 'assertive' : 'polite'"
+    >
+      <span class="image-toast-icon" aria-hidden="true">{{ toast.type === 'success' ? '✅' : toast.type === 'error' ? '⚠️' : '⏳' }}</span>
+      <span class="image-toast-text">{{ toast.text }}</span>
+      <button type="button" class="image-toast-close" aria-label="Đóng thông báo" @click="clearToast">✕</button>
+    </div>
+
     <h2 id="image-heading">Ảnh hồ sơ</h2>
     <p v-if="auth.role !== 'PATIENT'">Ảnh nhận muộn có thể lưu theo bệnh nhân. Chỉ gắn vào ca đang mở hoặc đính chính hợp lệ, chưa thu tiền.</p>
     <form v-if="canUpload" @submit.prevent="upload">
@@ -16,13 +28,25 @@
         <input id="image-tooth" ref="toothInput" v-model="toothText" inputmode="numeric" maxlength="2" :aria-invalid="validationTarget === 'tooth'" :aria-describedby="validationTarget === 'tooth' ? 'image-error' : undefined" placeholder="Ví dụ: 46" />
         <label for="image-visit">Lần khám</label>
         <select id="image-visit" v-model="visitId" :disabled="preferredVisitId != null"><option v-if="preferredVisitId == null" :value="null">Lưu riêng theo bệnh nhân</option><option v-for="visit in targets" :key="visit.visitId" :value="visit.visitId">#{{ visit.visitId }} · {{ visit.status === 'Correcting' ? 'Đính chính' : visit.status === 'Created' ? 'Chưa bắt đầu' : 'Đang khám' }}</option></select>
-        <p v-if="targetError" role="alert">{{ targetError }}</p>
+        <p v-if="targetError" role="alert" class="target-error-banner">{{ targetError }}</p>
         <button type="button" :disabled="loadingTargets" @click="loadTargets">{{ loadingTargets ? 'Đang tải ca...' : 'Tải lại ca có thể gắn' }}</button>
-        <button type="submit" :disabled="Boolean(preferredVisitId && (loadingTargets || visitId !== preferredVisitId))">{{ busy ? 'Đang lưu...' : 'Tải ảnh lên' }}</button>
+        <button type="submit">{{ busy ? 'Đang lưu...' : 'Tải ảnh lên' }}</button>
       </fieldset>
     </form>
-    <p v-if="error" id="image-error" role="alert" class="error">{{ error }}</p>
-    <p role="status" aria-live="polite">{{ success }}</p>
+    <div v-if="busy" role="status" aria-live="polite" class="upload-feedback upload-feedback--info">
+      <span aria-hidden="true">⏳</span>
+      <span>Đang tải ảnh lên hệ thống, vui lòng chờ…</span>
+    </div>
+    <div v-if="error" id="image-error" role="alert" class="upload-feedback upload-feedback--error">
+      <span aria-hidden="true">⚠️</span>
+      <span class="upload-feedback-text">{{ error }}</span>
+      <button type="button" class="upload-feedback-close" aria-label="Đóng thông báo lỗi" @click="error = ''">✕</button>
+    </div>
+    <div v-if="success" role="status" aria-live="polite" class="upload-feedback upload-feedback--success">
+      <span aria-hidden="true">✅</span>
+      <span class="upload-feedback-text">{{ success }}</span>
+      <button type="button" class="upload-feedback-close" aria-label="Đóng thông báo thành công" @click="success = ''">✕</button>
+    </div>
     <template v-if="canRead">
       <div class="gallery-toolbar">
         <div class="gallery-toolbar-info">
@@ -143,7 +167,7 @@ import DentalImageThumbnail from './DentalImageThumbnail.vue';
 import DentalImageViewer from './DentalImageViewer.vue';
 import DentalImageDeletion from './DentalImageDeletion.vue';
 import type { ImageMetadataContext } from '@/services/imageMetadata';
-const props = defineProps<{ patientId: number; toothNumber?: number | null; preferredVisitId?: number | null }>();
+const props = defineProps<{ patientId: number; toothNumber?: number | null; preferredVisitId?: number | null; defaultVisitId?: number | null }>();
 const auth = useAuthStore(), store = useDentalImagesStore();
 const canUpload = computed(() => ['ADMIN', 'DENTIST', 'ASSISTANT'].includes(auth.role));
 const canRead = computed(() => ['ADMIN', 'DENTIST', 'RECEPTIONIST', 'PATIENT'].includes(auth.role));
@@ -153,10 +177,20 @@ const file = ref<File | null>(null), fileInput = ref<HTMLInputElement | null>(nu
 const toothInput = ref<HTMLInputElement | null>(null), notesInput = ref<HTMLTextAreaElement | null>(null), validationTarget = ref<'file' | 'tooth' | 'notes' | ''>('');
 const category = ref('Intraoral'), notes = ref(''), toothText = ref(''), visitId = ref<number | null>(null);
 const busy = ref(false), error = ref(''), success = ref(''), listError = ref(''), targetError = ref(''), loadingTargets = ref(false);
+const toast = ref<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
 const targets = ref<ImageVisitTarget[]>([]), attachTargets = ref<Record<number, number | undefined>>({});
 const comparisonIds = ref<number[]>([]), viewerImages = ref<DentalImage[]>([]);
 const deletionRefreshKey = ref(0);
 const comparedImages = computed(() => comparisonIds.value.map(id => store.items.find(image => image.id === id)).filter((image): image is DentalImage => !!image));
+function clearToast() { if (toastTimer !== null) { clearTimeout(toastTimer); toastTimer = null; } toast.value = null; }
+function showToast(type: 'success' | 'error' | 'info', text: string, durationMs = 4500) {
+  clearToast();
+  toast.value = { type, text };
+  if (durationMs > 0) {
+    toastTimer = setTimeout(() => { toast.value = null; toastTimer = null; }, durationMs);
+  }
+}
 function showImage(image: DentalImage) { if (canRead.value && image.patientId === props.patientId) viewerImages.value = [image]; }
 function toggleComparison(image: DentalImage) {
   if (!canRead.value || image.patientId !== props.patientId) return;
@@ -164,8 +198,26 @@ function toggleComparison(image: DentalImage) {
 }
 function showComparison() { if (canRead.value && comparedImages.value.length === 2 && comparedImages.value.every(image => image.patientId === props.patientId)) viewerImages.value = [...comparedImages.value]; }
 let generation = 0;
-function problem(e: unknown) { const p = e as { response?: { data?: { message?: string } } }; return p.response?.data?.message || 'Không xác định được kết quả. Tải lại danh sách để đối chiếu trước khi thử tiếp.'; }
-function selectFile(event: Event) { file.value = (event.target as HTMLInputElement).files?.[0] ?? null; error.value = imageFileError(file.value); validationTarget.value = error.value ? 'file' : ''; success.value = ''; }
+function problem(e: unknown) {
+  const p = e as { response?: { status?: number; data?: { message?: string; errors?: Record<string, string[] | string> } } };
+  if (p.response?.data?.message) return p.response.data.message;
+  const errs = p.response?.data?.errors;
+  if (errs && typeof errs === 'object') {
+    const first = Object.values(errs).flat()[0];
+    if (typeof first === 'string' && first.trim()) return first;
+  }
+  if (p.response?.status === 413) return 'Tệp ảnh vượt quá giới hạn dung lượng cho phép (tối đa 10MB).';
+  if (p.response?.status === 429) return 'Bạn thao tác tải ảnh quá nhanh. Vui lòng chờ ít giây rồi thử lại.';
+  return 'Không xác định được kết quả. Tải lại danh sách để đối chiếu trước khi thử tiếp.';
+}
+function selectFile(event: Event) {
+  file.value = (event.target as HTMLInputElement).files?.[0] ?? null;
+  error.value = imageFileError(file.value);
+  validationTarget.value = error.value ? 'file' : '';
+  success.value = '';
+  if (error.value) showToast('error', error.value, 5000);
+  else clearToast();
+}
 async function loadTargets() {
   if (!canUpload.value || loadingTargets.value) return;
   const current = generation; loadingTargets.value = true; targetError.value = '';
@@ -173,49 +225,84 @@ async function loadTargets() {
     const result = await dentalImagesService.targets(props.patientId);
     if (current !== generation) return;
     targets.value = result;
-    const targetId = props.preferredVisitId ?? visitId.value;
-    visitId.value = result.some(x => x.visitId === targetId) ? targetId : null;
-    if (props.preferredVisitId && !visitId.value) targetError.value = 'Không thể gắn ảnh vào lần khám được liên kết.';
+    const targetId = props.preferredVisitId ?? visitId.value ?? props.defaultVisitId ?? null;
+    visitId.value = targetId != null && result.some(x => x.visitId === targetId) ? targetId : null;
+    if (props.preferredVisitId && !visitId.value) targetError.value = 'Không thể gắn ảnh vào lần khám được liên kết (ca có thể đã khóa hoặc đã thu tiền).';
   }
   catch (e) { if (current === generation) { targets.value = []; visitId.value = null; targetError.value = problem(e); } }
   finally { if (current === generation) loadingTargets.value = false; }
 }
 async function refresh() { deletionRefreshKey.value++; if (!canRead.value) return; const current = generation; listError.value = ''; try { await store.load(props.patientId, false, props.toothNumber); } catch(e) { if(current === generation) listError.value = problem(e); } }
-function imageDeleted(id:number) { viewerImages.value=[]; comparisonIds.value=[]; store.clear(); error.value=''; success.value=`Đã xóa mềm ảnh #${id}. Tệp vật lý và lịch sử được giữ lại.`; void refresh(); }
+function imageDeleted(id:number) { viewerImages.value=[]; comparisonIds.value=[]; store.clear(); error.value=''; success.value=`Đã xóa mềm ảnh #${id}. Tệp vật lý và lịch sử được giữ lại.`; showToast('success', success.value, 5000); void refresh(); }
 function metadataUpdated(value:ImageMetadataContext) { if(value.patientId!==props.patientId)return;if(props.toothNumber!=null&&value.toothNumber!==props.toothNumber){viewerImages.value=[];comparisonIds.value=comparisonIds.value.filter(id=>id!==value.id);return;}viewerImages.value=viewerImages.value.map(i=>i.id===value.id?{...i,version:value.version,category:value.category,toothNumber:value.toothNumber,notes:value.notes}:i); }
 async function loadMore() { const current = generation; try { await store.load(props.patientId, true, props.toothNumber); } catch(e) { if(current === generation) listError.value = problem(e); } }
 async function upload() {
   if (busy.value || !canUpload.value) return;
-  if (props.preferredVisitId && (loadingTargets.value || visitId.value !== props.preferredVisitId)) return;
+  if (props.preferredVisitId && (loadingTargets.value || visitId.value !== props.preferredVisitId)) {
+    error.value = targetError.value || (loadingTargets.value ? 'Đang kiểm tra trạng thái lần khám được liên kết, vui lòng chờ giây lát.' : 'Không thể tải ảnh vì lần khám được liên kết đã đóng hoặc không đủ điều kiện gắn ảnh.');
+    showToast('error', error.value, 6000);
+    return;
+  }
   error.value = imageFileError(file.value);
   validationTarget.value = error.value ? 'file' : '';
   if (!error.value && notes.value.length > 500) { error.value = 'Ghi chú ảnh tối đa 500 ký tự.'; validationTarget.value = 'notes'; }
   const tooth = toothText.value.trim() ? Number(toothText.value.trim()) : null;
   if (!error.value && !validImageTooth(tooth)) { error.value = 'Nhập số răng FDI hợp lệ: 11–18, 21–28, 31–38, 41–48 hoặc bộ răng trẻ em.'; validationTarget.value = 'tooth'; }
-  if (error.value) { (validationTarget.value === 'notes' ? notesInput.value : validationTarget.value === 'tooth' ? toothInput.value : fileInput.value)?.focus(); return; }
-  const current = generation; busy.value = true; success.value = '';
+  if (error.value) {
+    showToast('error', error.value, 5000);
+    (validationTarget.value === 'notes' ? notesInput.value : validationTarget.value === 'tooth' ? toothInput.value : fileInput.value)?.focus();
+    return;
+  }
+  const current = generation; busy.value = true; error.value = ''; success.value = '';
   try {
     const saved = await dentalImagesService.upload({ patientId: props.patientId, visitId: visitId.value, toothNumber: tooth, category: category.value, notes: notes.value }, file.value!);
     if (current !== generation) return;
-    success.value = `Đã lưu ảnh #${saved.id}: ${saved.originalFileName}.`; file.value = null; fileKey.value++; await refresh(); await loadTargets();
-  } catch (e) { if (current === generation) error.value = problem(e); }
+    const visitNote = saved.visitId ? ` vào lần khám #${saved.visitId}` : ' vào hồ sơ bệnh nhân';
+    const filterNote = props.toothNumber != null && saved.toothNumber !== props.toothNumber
+      ? ` (Lưu ý: ảnh chưa gắn Răng #${props.toothNumber} nên đang bị ẩn bởi bộ lọc răng)`
+      : '';
+    success.value = `Đã lưu ảnh #${saved.id}: ${saved.originalFileName}${visitNote}${filterNote}.`;
+    showToast('success', success.value, 5000);
+    file.value = null; notes.value = ''; toothText.value = props.toothNumber != null ? String(props.toothNumber) : '';
+    fileKey.value++;
+    await refresh();
+    await loadTargets();
+  } catch (e) {
+    if (current === generation) {
+      error.value = problem(e);
+      showToast('error', error.value, 6000);
+    }
+  }
   finally { if (current === generation) busy.value = false; }
 }
 async function attach(image: DentalImage) {
   const target = attachTargets.value[image.id]; if (busy.value || !canManage.value || !target) return;
   const current = generation; busy.value = true; error.value = ''; success.value = '';
-  try { await dentalImagesService.attach(image, target); if (current === generation) { success.value = `Đã gắn ảnh #${image.id} vào lần khám #${target}.`; await refresh(); } }
-  catch (e) { if (current === generation) error.value = problem(e); }
+  try {
+    await dentalImagesService.attach(image, target);
+    if (current === generation) {
+      success.value = `Đã gắn ảnh #${image.id} vào lần khám #${target}.`;
+      showToast('success', success.value, 4500);
+      await refresh();
+    }
+  }
+  catch (e) {
+    if (current === generation) {
+      error.value = problem(e);
+      showToast('error', error.value, 6000);
+    }
+  }
   finally { if (current === generation) busy.value = false; }
 }
-watch(() => [props.patientId, props.toothNumber, props.preferredVisitId, auth.role, auth.user?.userId], () => {
+watch(() => [props.patientId, props.toothNumber, props.preferredVisitId, props.defaultVisitId, auth.role, auth.user?.userId], () => {
   generation++;
+  clearToast();
   store.clear();
   comparisonIds.value = [];
   viewerImages.value = [];
   file.value = null;
   notes.value = '';
-  toothText.value = '';
+  toothText.value = props.toothNumber != null ? String(props.toothNumber) : '';
   category.value = 'Intraoral';
   validationTarget.value = '';
   fileKey.value++;
@@ -231,7 +318,7 @@ watch(() => [props.patientId, props.toothNumber, props.preferredVisitId, auth.ro
   void refresh();
   void loadTargets();
 }, { immediate: true });
-onUnmounted(() => { generation++; viewerImages.value = []; comparisonIds.value = []; file.value = null; notes.value = ''; toothText.value = ''; store.clear(); });
+onUnmounted(() => { generation++; clearToast(); viewerImages.value = []; comparisonIds.value = []; file.value = null; notes.value = ''; toothText.value = ''; store.clear(); });
 </script>
 
 <style scoped>
@@ -686,6 +773,132 @@ fieldset button:disabled {
   padding: 0.75rem 1rem;
   border-radius: 8px;
   font-weight: 500;
+}
+
+.target-error-banner {
+  grid-column: span 2;
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid #fcd34d;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.upload-feedback {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.78rem 1rem;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.upload-feedback--info {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1e40af;
+}
+
+.upload-feedback--success {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+.upload-feedback--error {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.upload-feedback-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.upload-feedback-close,
+.image-toast-close {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 800;
+  padding: 0.15rem 0.4rem;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.upload-feedback-close:hover,
+.image-toast-close:hover {
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.image-toast {
+  position: fixed;
+  top: 1.15rem;
+  right: 1.15rem;
+  z-index: 1200;
+  max-width: min(440px, calc(100vw - 1.5rem));
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.85rem 1rem;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+  font-size: 0.88rem;
+  font-weight: 650;
+  line-height: 1.4;
+  animation: imageToastSlide 0.2s ease-out;
+}
+
+.image-toast--success {
+  background: #ecfdf5;
+  border-color: #10b981;
+  color: #065f46;
+}
+
+.image-toast--error {
+  background: #fef2f2;
+  border-color: #ef4444;
+  color: #991b1b;
+}
+
+.image-toast--info {
+  background: #eff6ff;
+  border-color: #3b82f6;
+  color: #1e3a8a;
+}
+
+.image-toast-text {
+  flex: 1;
+  min-width: 0;
+}
+
+@keyframes imageToastSlide {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 520px) {
+  .image-toast {
+    left: 0.75rem;
+    right: 0.75rem;
+    max-width: none;
+  }
 }
 
 @media (max-width: 768px) {

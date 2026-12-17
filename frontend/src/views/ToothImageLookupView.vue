@@ -58,6 +58,7 @@
       :key="`${visit.patientId}/${appliedTooth ?? ''}`"
       :patient-id="visit.patientId"
       :tooth-number="appliedTooth"
+      :default-visit-id="visit.visitId"
     />
   </main>
 </template>

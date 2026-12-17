@@ -31,7 +31,7 @@ export const TOOTH_CONDITION_LEGEND: Array<{ color: ToothConditionColor; label: 
   { color: 'restored', label: 'Đã trám' },
   { color: 'missing', label: 'Mất răng' },
   { color: 'treatment', label: 'Đang điều trị' },
-  { color: 'prosthetic', label: 'Mão/cầu răng' }
+  { color: 'prosthetic', label: 'Răng sứ / Implant' }
 ];
 
 const CONDITION_COLORS: Record<string, ToothConditionColor> = {
@@ -42,6 +42,19 @@ const CONDITION_COLORS: Record<string, ToothConditionColor> = {
 
 export function toothConditionColor(conditionCode: string | undefined): ToothConditionColor | undefined {
   return conditionCode ? CONDITION_COLORS[conditionCode] : undefined;
+}
+
+export function dominantToothConditionColor(
+  marks: Partial<Record<ToothSurface, ToothConditionColor | undefined>>
+): ToothConditionColor | undefined {
+  if (ALL_SURFACES.every(surface => marks[surface] === 'missing')) return 'missing';
+  const values = Object.values(marks).filter((c): c is ToothConditionColor => Boolean(c) && c !== 'healthy');
+  if (values.includes('caries')) return 'caries';
+  if (values.includes('treatment')) return 'treatment';
+  if (values.includes('prosthetic')) return 'prosthetic';
+  if (values.includes('restored')) return 'restored';
+  if (values.includes('missing')) return 'missing';
+  return undefined;
 }
 
 export function latestConditionBySurface(rows: LatestToothCondition[]): Map<number, Partial<Record<ToothSurface, string>>> {

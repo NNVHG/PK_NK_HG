@@ -1,12 +1,12 @@
 import {
   Box3, BufferGeometry, CatmullRomCurve3, DirectionalLight, DoubleSide, Group,
   HemisphereLight, Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, SphereGeometry,
-  Spherical, Vector2, Vector3, WebGLRenderer,
+  Spherical, TorusGeometry, Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { ALL_SURFACES, isPrimaryTooth, type ToothConditionColor, type ToothSurface } from '@/types/fdi';
+import { ALL_SURFACES, dominantToothConditionColor, isPrimaryTooth, type ToothConditionColor, type ToothSurface } from '@/types/fdi';
 
-import { createFdiCrown, createFdiGingiva, createFdiPalate } from './fdiJawAnatomy';
+import { createFdiCrown, createFdiGingiva, createFdiPalate, paintFdiCrownSurfaces, type FdiCrownModel } from './fdiJawAnatomy';
 
 export interface FdiJawArch {
   jaw: 'upper' | 'lower';
@@ -20,7 +20,7 @@ export interface FdiJawToothState {
 }
 
 export const FDI_JAW_COLORS: Record<ToothConditionColor, string> = {
-  healthy: '#f6f4ed', caries: '#ef4444', restored: '#1857b6',
+  healthy: '#f6f4ed', caries: '#ef4444', restored: '#0d9488',
   missing: '#64748b', treatment: '#e5b95e', prosthetic: '#8b5cf6',
 };
 
@@ -53,22 +53,24 @@ export function createFdiJawScene(
   const jaws = new Group();
   scene.add(jaws);
 
-  const crowns = new Map<number, ReturnType<typeof createFdiCrown>>();
-  const markerShape = new SphereGeometry(0.097, 16, 10);
+  const crowns = new Map<number, FdiCrownModel>();
+  const markerShape = new SphereGeometry(0.135, 16, 10);
+  const haloShape = new TorusGeometry(1, 0.095, 10, 32);
   const enamel = new MeshStandardMaterial({ vertexColors: true, roughness: 0.34 });
-  const selectedEnamel = new MeshStandardMaterial({ color: '#8bcafa', vertexColors: true, roughness: 0.32 });
-  const inspectedEnamel = new MeshStandardMaterial({
-    color: '#ddecff', vertexColors: true, emissive: '#82aef8', emissiveIntensity: 0.18, roughness: 0.32,
-  });
   const missingEnamel = new MeshStandardMaterial({
     color: '#a6b0be', roughness: 0.85, transparent: true, opacity: 0.24, depthWrite: false,
+  });
+  const haloSelectedMaterial = new MeshStandardMaterial({
+    color: '#38bdf8', emissive: '#1857b6', emissiveIntensity: 0.45, roughness: 0.32,
   });
   const gums = new MeshStandardMaterial({ vertexColors: true, roughness: 0.69 });
   const palate = new MeshStandardMaterial({ vertexColors: true, roughness: 0.76, side: DoubleSide });
   const markerMaterials = new Map(Object.entries(FDI_JAW_COLORS).map(([condition, color]) =>
-    [condition, new MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.2, roughness: 0.56 })] as const));
+    [condition, new MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.42, roughness: 0.32 })] as const));
   const teeth = new Map<number, {
+    model: FdiCrownModel;
     crown: Mesh<BufferGeometry, MeshStandardMaterial>;
+    halo: Mesh<TorusGeometry, MeshStandardMaterial>;
     markers: Record<ToothSurface, Mesh<SphereGeometry, MeshStandardMaterial>>;
   }>();
   const archGeometries: BufferGeometry[] = [];
@@ -159,7 +161,7 @@ export function createFdiJawScene(
         return new Vector3(Math.sin(angle), 0, Math.cos(angle) * (upper ? 1.01 : 1.04));
       });
       const referenceCurve = new CatmullRomCurve3(archPoints);
-      const scale = totalWidth * (primary ? 0.94 : 0.97) / referenceCurve.getLength();
+      const scale = totalWidth * (primary ? 0.98 : 1.01) / referenceCurve.getLength();
       const curve = new CatmullRomCurve3(archPoints.map(point => point.multiplyScalar(scale)));
       row.position.z = -curve.getPointAt(0.5).z + (upper ? 0.18 : 0);
       let cursor = 0;
@@ -188,10 +190,16 @@ export function createFdiJawScene(
         const crown = new Mesh(model.geometry, enamel);
         crown.userData.tooth = number;
         tooth.add(crown);
+        const halo = new Mesh(haloShape, haloSelectedMaterial);
+        halo.rotation.x = Math.PI / 2;
+        halo.position.y = 0.08 * model.height;
+        halo.scale.set(model.width * 1.05, model.depth * 1.05, 0.85);
+        halo.visible = false;
+        tooth.add(halo);
         const markerPositions: Record<ToothSurface, [number, number, number]> = {
-          buccal: [0, 0.56, 1.02], lingual: [0, 0.53, -1.01],
-          mesial: [model.mesial, 0.53, 0], distal: [-model.mesial, 0.53, 0],
-          occlusal: [0, model.topY + 0.08, model.tipZ],
+          buccal: [0, 0.58, 1.06], lingual: [0, 0.55, -1.04],
+          mesial: [model.mesial * 0.86, 0.72, 0.32], distal: [-model.mesial * 0.86, 0.72, 0.32],
+          occlusal: [0, model.topY + 0.11, model.tipZ],
         };
         const markers = {} as Record<ToothSurface, Mesh<SphereGeometry, MeshStandardMaterial>>;
         for (const surface of ALL_SURFACES) {
@@ -202,7 +210,7 @@ export function createFdiJawScene(
           tooth.add(marker);
           markers[surface] = marker;
         }
-        teeth.set(number, { crown, markers });
+        teeth.set(number, { model, crown, halo, markers });
       });
     });
     box.setFromObject(jaws);
@@ -214,11 +222,27 @@ export function createFdiJawScene(
 
   function setAppearance(states: ReadonlyMap<number, FdiJawToothState>, inspected: number | null) {
     activeTooth = inspected;
-    for (const [number, { crown, markers }] of teeth) {
+    for (const [number, { model, crown, halo, markers }] of teeth) {
       const state = states.get(number);
-      crown.material = state?.missing ? missingEnamel : state?.selected ? selectedEnamel : enamel;
-      // Each tooth shares enamel materials, so the inspected tooth uses a separate material.
-      if (number === inspected && !state?.missing && !state?.selected) crown.material = inspectedEnamel;
+      const dominant = state ? dominantToothConditionColor(state.marks) : undefined;
+      if (state?.missing) {
+        crown.material = missingEnamel;
+      } else {
+        crown.material = enamel;
+        paintFdiCrownSurfaces(model, state?.marks ?? {}, Boolean(state?.selected), number === inspected);
+      }
+
+      const conditionHaloMaterial = dominant ? markerMaterials.get(dominant) : undefined;
+      if (state?.selected || number === inspected) {
+        halo.visible = true;
+        halo.material = haloSelectedMaterial;
+      } else if (conditionHaloMaterial && dominant !== 'healthy') {
+        halo.visible = true;
+        halo.material = conditionHaloMaterial;
+      } else {
+        halo.visible = false;
+      }
+
       for (const surface of ALL_SURFACES) {
         const color = state?.marks[surface];
         const marker = markers[surface];
@@ -285,7 +309,11 @@ export function createFdiJawScene(
       clearArches();
       for (const { geometry } of crowns.values()) geometry.dispose();
       markerShape.dispose();
-      for (const material of [enamel, selectedEnamel, missingEnamel, gums, palate, inspectedEnamel, ...markerMaterials.values()]) material.dispose();
+      haloShape.dispose();
+      for (const material of [
+        enamel, missingEnamel, gums, palate, haloSelectedMaterial,
+        ...markerMaterials.values(),
+      ]) material.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
     },

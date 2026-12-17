@@ -381,7 +381,7 @@ defineExpose({ open, close });
 }
 
 .timeline-card.accent-caries { border-left-color: #ef4444; }
-.timeline-card.accent-restored { border-left-color: #1857b6; }
+.timeline-card.accent-restored { border-left-color: #0d9488; }
 .timeline-card.accent-treatment { border-left-color: #d97706; }
 .timeline-card.accent-prosthetic { border-left-color: #8b5cf6; }
 .timeline-card.accent-missing { border-left-color: #64748b; }
@@ -426,7 +426,7 @@ defineExpose({ open, close });
 }
 
 .badge-caries { background: #fee2e2; color: #b91c1c; }
-.badge-restored { background: #dbeafe; color: #1d4ed8; }
+.badge-restored { background: #ccfbf1; color: #0f766e; }
 .badge-treatment { background: #fef3c7; color: #b45309; }
 .badge-prosthetic { background: #ede9fe; color: #6d28d9; }
 .badge-missing { background: #f1f5f9; color: #475569; }

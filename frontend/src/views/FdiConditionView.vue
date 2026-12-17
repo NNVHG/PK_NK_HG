@@ -33,7 +33,7 @@
       <SafetyAlertBanner v-if="isStaff" :patient-id="visit.patientId" />
 
       <p v-if="!canEdit && isStaff" class="readonly-notice">Chỉ Admin hoặc nha sĩ phụ trách được ghi tình trạng răng và chỉ định dịch vụ khi lần khám đang diễn ra và chưa khóa.</p>
-      <p v-if="auth.role === 'PATIENT'" class="guide-text">Chọn Xem 3D để xoay mô hình hàm. Bạn có thể chọn từng răng để đối chiếu tình trạng đã ghi trên sơ đồ 2D.</p>
+      <p v-if="auth.role === 'PATIENT'" class="guide-text">Chọn Xem 3D để xoay mô hình hàm và bật So sánh ảnh X-quang ngay cạnh 3D để đối chiếu trực quan.</p>
       <p v-else class="guide-text">
         {{ activeTab === 'services'
           ? 'Chọn một hoặc nhiều răng trên sơ đồ để chỉ định dịch vụ, hoặc bật "Dịch vụ toàn hàm / tổng quát". Màu tình trạng răng vẫn hiển thị để đối chiếu.'
@@ -45,6 +45,9 @@
           v-model:dentition-type="dentition"
           :locked-dentition="patientDentition"
           :latest-conditions="latestConditions"
+          :patient-id="canReadDentalImages ? visit.patientId : null"
+          :visit-id="visitId"
+          :images-location="visitImagesLocation"
           :multiple="activeTab === 'services'"
           :multi-surface="activeTab === 'conditions'"
           :readonly="busy || serviceBusy || (activeTab === 'services' && general)"
@@ -279,6 +282,7 @@ const route = useRoute();
 const auth = useAuthStore();
 const portalPrefix = computed(() => auth.role === 'PATIENT' ? '/patient' : '/management');
 const isStaff = computed(() => ['ADMIN', 'RECEPTIONIST', 'DENTIST', 'ASSISTANT'].includes(auth.role));
+const canReadDentalImages = computed(() => ['ADMIN', 'DENTIST', 'RECEPTIONIST', 'PATIENT'].includes(auth.role));
 const visitId = computed(() => Number(route.params.visitId));
 const queueEntryIdParam = computed(() => {
   const raw = route.query?.queueEntryId;
@@ -313,6 +317,11 @@ const visitNavQuery = computed(() => {
   }
   return Object.keys(query).length ? query : undefined;
 });
+const visitImagesLocation = computed(() =>
+  canReadDentalImages.value && visitId.value > 0
+    ? { path: `${portalPrefix.value}/clinical/visits/${visitId.value}/images`, query: visitNavQuery.value }
+    : null
+);
 const clinicalBackLocation = computed(() => {
   if (returnTimelinePatientId.value) {
     const query: Record<string, string> = { tab: 'timeline' };

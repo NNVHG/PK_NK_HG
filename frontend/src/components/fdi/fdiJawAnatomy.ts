@@ -1,5 +1,5 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Vector3, type Curve } from 'three';
-import { getFdiCrownKind, isPatientRight, isPrimaryTooth, isUpperArch } from '@/types/fdi';
+import { getFdiCrownKind, isPatientRight, isPrimaryTooth, isUpperArch, type ToothConditionColor, type ToothSurface } from '@/types/fdi';
 
 type CrownKind = ReturnType<typeof getFdiCrownKind>;
 type Cusp = readonly [x: number, z: number, rise: number];
@@ -67,11 +67,27 @@ function connectRings(indices: number[], start: number, slices: number) {
   }
 }
 
+const SURFACE_KEYS: readonly ToothSurface[] = ['buccal', 'lingual', 'mesial', 'distal', 'occlusal'];
+const SURFACE_PAINT_HEX: Partial<Record<ToothConditionColor, string>> = {
+  caries: '#ef4444',
+  restored: '#0d9488',
+  treatment: '#f59e0b',
+  prosthetic: '#8b5cf6',
+};
+
+function classifySurface(cos: number, sin: number, mesial: number, isOcclusal: boolean): number {
+  if (isOcclusal) return 4;
+  if (Math.abs(cos) >= Math.abs(sin)) return cos * mesial >= 0 ? 2 : 3;
+  return sin >= 0 ? 0 : 1;
+}
+
 export function createFdiCrown(number: number) {
   const { width, height, depth, kind, cusps, mesial } = profile(number);
   const posterior = cusps.length > 0;
   const positions: number[] = [];
   const colors: number[] = [];
+  const surfaceList: number[] = [];
+  const blendList: number[] = [];
   const indices: number[] = [];
   const slices = 56;
   const edgeY = posterior ? 0.74 : 0.68;
@@ -112,6 +128,8 @@ export function createFdiCrown(number: number) {
       positions.push(x * radius * width * (1 + 0.05 * mesial * x), y * height, (z * radius * lobe * taper + centerZ) * depth);
       tint.copy(collars).lerp(enamel, Math.min(1, Math.max(0, (y + 0.1) * 2.6))).lerp(fissure, shade);
       colors.push(tint.r, tint.g, tint.b);
+      surfaceList.push(classifySurface(cos, sin, mesial, ring >= side.length && radius <= 0.64));
+      blendList.push(Math.min(1, Math.max(0, (y + 0.02) / 0.24)));
     }
   }
   const center = positions.length / 3;
@@ -120,10 +138,60 @@ export function createFdiCrown(number: number) {
   positions.push(0, topY * height, tipZ * depth);
   tint.copy(enamel).lerp(fissure, posterior ? Math.max(0, 0.87 - topY) * 1.55 : 0);
   colors.push(tint.r, tint.g, tint.b);
+  surfaceList.push(4);
+  blendList.push(1);
   for (let slice = 0; slice < slices; slice++) {
     indices.push(center, center - slices + (slice + 1) % slices, center - slices + slice);
   }
-  return { geometry: coloredGeometry(positions, colors, indices), width, height, depth, mesial, topY, tipZ };
+  return {
+    geometry: coloredGeometry(positions, colors, indices),
+    baseColors: new Float32Array(colors),
+    surfaceByVertex: new Uint8Array(surfaceList),
+    collarBlend: new Float32Array(blendList),
+    width, height, depth, mesial, topY, tipZ,
+  };
+}
+
+export type FdiCrownModel = ReturnType<typeof createFdiCrown>;
+
+export function paintFdiCrownSurfaces(
+  crown: FdiCrownModel,
+  marks: Partial<Record<ToothSurface, ToothConditionColor | undefined>>,
+  selected: boolean,
+  inspected: boolean,
+) {
+  const colorAttr = crown.geometry.getAttribute('color') as Float32BufferAttribute | undefined;
+  if (!colorAttr) return;
+  const array = colorAttr.array as Float32Array;
+  const { baseColors, surfaceByVertex, collarBlend } = crown;
+  const highlightHex = selected ? '#7dd3fc' : inspected ? '#bae6fd' : null;
+  const highlightWeight = selected ? 0.42 : 0.26;
+  const scratch = new Color();
+
+  for (let i = 0; i < surfaceByVertex.length; i++) {
+    const offset = i * 3;
+    const cond = marks[SURFACE_KEYS[surfaceByVertex[i]]];
+    const condHex = cond ? SURFACE_PAINT_HEX[cond] : undefined;
+    const blend = collarBlend[i];
+    if (condHex && blend > 0) {
+      scratch.set(condHex);
+      const w = 0.82 * blend;
+      array[offset] = baseColors[offset] * (1 - w) + scratch.r * w;
+      array[offset + 1] = baseColors[offset + 1] * (1 - w) + scratch.g * w;
+      array[offset + 2] = baseColors[offset + 2] * (1 - w) + scratch.b * w;
+    } else if (highlightHex && blend > 0) {
+      scratch.set(highlightHex);
+      const w = highlightWeight * blend;
+      array[offset] = baseColors[offset] * (1 - w) + scratch.r * w;
+      array[offset + 1] = baseColors[offset + 1] * (1 - w) + scratch.g * w;
+      array[offset + 2] = baseColors[offset + 2] * (1 - w) + scratch.b * w;
+    } else {
+      array[offset] = baseColors[offset];
+      array[offset + 1] = baseColors[offset + 1];
+      array[offset + 2] = baseColors[offset + 2];
+    }
+  }
+  colorAttr.needsUpdate = true;
 }
 
 function coloredGeometry(positions: number[], colors: number[], indices: number[]) {
