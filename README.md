@@ -139,7 +139,18 @@ cd PK_NK_HG
 
 ## 4. Hướng dẫn cài đặt và khởi chạy từng thành phần
 
-Hệ thống gồm **3 thành phần cài đặt và chạy tách rời** theo đúng thứ tự: **1. PostgreSQL** → **2. Backend API** → **3. Frontend Web**.
+Hệ thống gồm **3 thành phần cài đặt và chạy trong 3 cửa sổ terminal riêng**, theo đúng thứ tự: **1. PostgreSQL** → **2. Backend API** → **3. Frontend Web**. Các bước dưới đây không cần script khởi chạy gộp.
+
+#### Chuẩn bị cấu hình cục bộ
+
+Từ thư mục gốc, tạo `secrets.json` lần đầu nếu chưa có rồi điền cấu hình theo mẫu. `secrets.json` bị `.gitignore` bỏ qua; không đưa file này lên Git.
+
+```powershell
+if (-not (Test-Path .\secrets.json)) { Copy-Item .\secrets.example.json .\secrets.json }
+notepad .\secrets.json
+```
+
+Điền `ConnectionStrings__Default`, `Jwt__Secret` và `IdentitySecurity__HmacKey`; hai khóa cần tối thiểu 32 byte. Với database mới do Compose tạo, dùng database `dental_clinic`. Nếu dùng database mẫu đã có, đặt connection string tới đúng database đó. API tự áp dụng EF migrations khi khởi động, vì vậy chỉ trỏ tới database Development.
 
 ### 4.1. Bước 1: Cài đặt và chạy Cơ sở dữ liệu PostgreSQL (cổng `5432`)
 
@@ -147,14 +158,20 @@ Chọn **một trong hai** cách dưới đây:
 
 #### Cách A: Dùng Docker Compose ([docker-compose.yml](docker-compose.yml))
 
-Từ thư mục gốc `PK_NK_HG`, đặt mật khẩu container (mặc định nếu bỏ trống là `postgres`) rồi khởi chạy PostgreSQL:
+Từ thư mục gốc `PK_NK_HG`, nạp riêng mật khẩu Docker từ `secrets.json` vào phiên PowerShell này rồi khởi chạy PostgreSQL:
 
 - **Trên Windows PowerShell:**
 ```powershell
-$env:POSTGRES_PASSWORD = "<mat-khau-postgres>"
+$config = Get-Content .\secrets.json -Raw | ConvertFrom-Json
+if ([string]::IsNullOrWhiteSpace($config.POSTGRES_PASSWORD)) { throw 'Thiếu POSTGRES_PASSWORD trong secrets.json' }
+$env:POSTGRES_PASSWORD = [string]$config.POSTGRES_PASSWORD
 docker compose up -d postgres
+Remove-Item Env:POSTGRES_PASSWORD
+Remove-Variable config
 docker exec dental_db pg_isready -U postgres -d dental_clinic
 ```
+
+Giữ mật khẩu Docker trùng với mật khẩu của PostgreSQL đã khởi tạo trong volume. Lệnh `pg_isready` kiểm tra database mặc định của container; connection string của Backend vẫn phải trỏ tới một database đang tồn tại trong cùng PostgreSQL.
 
 - **Trên Linux / macOS (Bash):**
 ```bash
@@ -183,7 +200,7 @@ docker compose stop postgres
 
 #### 1. Chuẩn bị biến môi trường cấu hình
 
-Backend đọc cấu hình từ [appsettings.json](backend/src/Dental.Api/appsettings.json), tệp `backend/src/Dental.Api/appsettings.Development.json` *(tùy chọn tự tạo trên máy, đã nằm trong `.gitignore`)* hoặc từ biến môi trường hệ thống.
+Backend đọc cấu hình từ [appsettings.json](backend/src/Dental.Api/appsettings.json), tệp `backend/src/Dental.Api/appsettings.Development.json` *(tùy chọn tự tạo trên máy, đã nằm trong `.gitignore`)* hoặc từ biến môi trường. Trên Windows, có thể nạp các giá trị không rỗng từ `secrets.json` vào đúng cửa sổ Backend như lệnh bên dưới.
 
 | Biến môi trường | Bắt buộc | Mô tả |
 |---|---|---|
@@ -209,15 +226,18 @@ Mở cửa sổ terminal riêng tại thư mục gốc `PK_NK_HG`:
 
 - **Trên Windows PowerShell:**
 ```powershell
+$config = Get-Content .\secrets.json -Raw | ConvertFrom-Json
+$config.PSObject.Properties |
+  Where-Object { $_.Name -ne 'POSTGRES_PASSWORD' -and $null -ne $_.Value -and -not [string]::IsNullOrWhiteSpace([string]$_.Value) } |
+  ForEach-Object { [Environment]::SetEnvironmentVariable($_.Name, [string]$_.Value, 'Process') }
+Remove-Variable config
 $env:ASPNETCORE_ENVIRONMENT = "Development"
-$env:ConnectionStrings__Default = "Host=localhost;Port=5432;Database=dental_clinic;Username=postgres;Password=<mat-khau-postgres>"
-$env:Jwt__Secret = "<khoa-jwt-toi-thieu-32-byte>"
-$env:IdentitySecurity__HmacKey = "<khoa-hmac-toi-thieu-32-byte>"
-$env:Seed__DemoUsers = "true"
 
 dotnet restore backend/DentalClinic.sln
 dotnet run --project backend/src/Dental.Api
 ```
+
+Các biến chỉ được đặt trong cửa sổ Backend hiện tại; `POSTGRES_PASSWORD` không được nạp vào tiến trình API. Đóng cửa sổ này sau khi dừng API để xóa cấu hình khỏi phiên PowerShell.
 
 - **Trên Linux / macOS (Bash):**
 ```bash
@@ -294,7 +314,7 @@ Tài khoản mẫu bổ sung: Lễ tân 2 `0900000012`, Nha sĩ 2 `0900000013`, 
 1. **Đặt lịch & tiếp đón:** Khách công khai hoặc `PATIENT` đặt lịch theo **Buổi sáng** (`08:00–12:00`) / **Buổi chiều** (`13:30–20:00`) → lịch vào thẳng **Lịch Hẹn Chờ Đến** (tự hủy quá 7 ngày chưa đến). Lễ tân đối soát CCCD/hộ chiếu hoặc quét QR để cấp số chờ (trẻ dưới 14 tuổi không nhập CCCD trẻ và liên kết giám hộ sau xác minh tại quầy).
 2. **Khám lâm sàng & gọi số TV:** Nha sĩ chọn phòng điều trị trong ngày (Phụ tá chọn Nha sĩ hỗ trợ hoặc làm việc độc lập). Khi Nha sĩ nhấn **Gọi số** hoặc **Vào khám ngay →** trên lượt đang mời lúc đồng hồ TV hết đếm ngược, hệ thống gọi lên màn hình TV (`/queue/display`). Trong ca khám có thể cập nhật FDI 2D, tải ảnh, kê đơn, hoàn tất khám hoặc **Hủy khám** kèm lý do.
 3. **Thanh toán & phát thuốc:** Tại `/management/invoices`, thu ngân thu toàn bộ số còn nợ qua Tiền mặt hoặc VNPAY PAY. Mục **Trả góp qua thẻ** mở phương án do VNPAY cung cấp khi cấu hình Sandbox đã sẵn sàng. Bàn giao thuốc tại `/management/medicine-dispensing` sau khi hóa đơn đã thanh toán đủ.
-4. **OTP demo cục bộ:** Với CSDL mẫu, đặt `DevelopmentOtp__Enabled` thành `true` trong `secrets.json`, chạy bằng `start-dev.ps1` và mở web qua `http://localhost:5173`. Khi thiếu SMS, **Quên mật khẩu** và **Kích hoạt tài khoản** hiển thị mã demo 6 chữ số. Khi không đủ điều kiện demo và chưa cấu hình SMS, yêu cầu OTP trả `503`.
+4. **OTP demo cục bộ:** Với CSDL mẫu, đặt `DevelopmentOtp__Enabled` thành `true` trong `secrets.json`, nạp lại cấu hình trong cửa sổ Backend theo mục 4.2 rồi khởi động lại API. Mở web qua `http://localhost:5173`. Khi thiếu SMS, **Quên mật khẩu** và **Kích hoạt tài khoản** hiển thị mã demo 6 chữ số. Khi không đủ điều kiện demo và chưa cấu hình SMS, yêu cầu OTP trả `503`.
 
 ---
 
