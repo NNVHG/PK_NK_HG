@@ -82,7 +82,7 @@ PK_NK_HG/
 │   ├── DentalClinic.sln                  # Solution .NET 10 (4 project Clean Architecture)
 │   ├── Dockerfile                        # Image build/run Backend khi triển khai container
 │   └── src/
-│       ├── Dental.Api/                   # Web API, JWT/RBAC, Swagger (/swagger)
+│       ├── Dental.Api/                   # Web API, JWT/RBAC, Swagger (/swagger) và mẫu appsettings.Development.example.json
 │       ├── Dental.Application/           # Nghiệp vụ theo từng phân hệ MOD_*
 │       ├── Dental.Domain/                # Entities, Enums, Constants
 │       └── Dental.Infrastructure/        # EF Core DbContext, migrations, seeder, tích hợp ngoài
@@ -92,8 +92,7 @@ PK_NK_HG/
 │   ├── .env.example                      # Mẫu biến VITE_API_BASE_URL cho Frontend
 │   ├── package.json                      # Thư viện & npm scripts (dev, build, preview)
 │   └── vite.config.ts                    # Cấu hình cổng 5173 và proxy /api -> cổng 5000
-├── docker-compose.yml                    # Container PostgreSQL 16 (container dental_db, cổng 5432)
-└── render.yaml                           # Blueprint mẫu triển khai Backend trên Render
+└── docker-compose.yml                    # Container PostgreSQL 16 (container dental_db, cổng 5432)
 ```
 
 ---
@@ -119,7 +118,15 @@ PK_NK_HG/
 
 Backend đọc cấu hình gốc từ [appsettings.json](backend/src/Dental.Api/appsettings.json) và tự động nạp tệp `backend/src/Dental.Api/appsettings.Development.json` khi chạy ở môi trường `Development` (đã đặt mặc định trong [launchSettings.json](backend/src/Dental.Api/Properties/launchSettings.json)). Tệp `appsettings.Development.json` đã được `.gitignore` loại trừ để không đưa thông tin nhạy cảm lên Git.
 
-Tạo tệp `backend/src/Dental.Api/appsettings.Development.json` với nội dung mẫu sau:
+Sao chép từ mẫu [appsettings.Development.example.json](backend/src/Dental.Api/appsettings.Development.example.json) để tạo tệp `backend/src/Dental.Api/appsettings.Development.json`:
+
+```bash
+cp backend/src/Dental.Api/appsettings.Development.example.json backend/src/Dental.Api/appsettings.Development.json
+```
+
+*(Trên Windows PowerShell: `Copy-Item backend/src/Dental.Api/appsettings.Development.example.json backend/src/Dental.Api/appsettings.Development.json`.)*
+
+Sau đó điền tối thiểu `Jwt:Secret`, `IdentitySecurity:HmacKey` (và các tích hợp tùy chọn như `ViettelTts:Token`, `VnpaySandbox`) theo cấu trúc dưới đây:
 
 ```json
 {
@@ -320,7 +327,7 @@ npm --prefix frontend run build
 
 ### 7.3. Triển khai Cloud và Production
 
-- Để đóng gói container Backend, sử dụng [backend/Dockerfile](backend/Dockerfile) và cấu hình mẫu [render.yaml](render.yaml); phía Frontend cấu hình `VITE_API_BASE_URL` trỏ tới origin Backend.
+- Để đóng gói container Backend, sử dụng [backend/Dockerfile](backend/Dockerfile); phía Frontend cấu hình `VITE_API_BASE_URL` trỏ tới origin Backend.
 - Khi vận hành **Production thực tế cho phòng khám**:
   1. Cấp toàn bộ khóa (`ConnectionStrings__Default`, `Jwt__Secret`, `IdentitySecurity__HmacKey`, Twilio/VNPAY/Viettel AI) qua Environment Variables hoặc Secret Manager của máy chủ.
   2. Đặt `ASPNETCORE_ENVIRONMENT=Production` và `Seed__DemoUsers=false`.
