@@ -2,6 +2,7 @@ using Dental.Api.Extensions;
 using Dental.Application.Common;
 using Dental.Application.Features.MOD_IMG;
 using Dental.Application.Interfaces;
+using Dental.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -16,7 +17,9 @@ namespace Dental.Api.Controllers;
 public sealed class DentalImagesController(DentalImageService service, ICurrentUser actor) : ControllerBase
 {
     [HttpGet("visit-context/{visitId:int}")]
-    [Authorize(Policy = AppPolicies.DentalImageRead)]
+    [Authorize(
+        Roles = $"{RoleCodes.Admin},{RoleCodes.Dentist},{RoleCodes.Receptionist},{RoleCodes.Patient}",
+        Policy = AppPolicies.DentalImageRead)]
     public async Task<IActionResult> VisitContext(int visitId, CancellationToken ct)
     {
         if (actor.UserId is not int user) return Unauthorized();
