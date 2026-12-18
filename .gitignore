@@ -60,6 +60,7 @@ CLEANUP_SUMMARY.md
 SECURITY_AUDIT.md
 
 # Tệp mẫu/cũ không còn dùng trong mã nguồn (chỉ giữ cục bộ trên máy)
+/start-dev.ps1
 /backend/src/Dental.Api/appsettings.Development.example.json
 /frontend/src/components/OvernightVisitDialog.vue
 /frontend/public/audio/tv-call-vi.mp3
