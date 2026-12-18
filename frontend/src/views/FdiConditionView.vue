@@ -46,6 +46,7 @@
           :locked-dentition="patientDentition"
           :latest-conditions="latestConditions"
           :patient-id="canReadDentalImages ? visit.patientId : null"
+          :can-upload-images="canUploadDentalImages"
           :visit-id="visitId"
           :images-location="visitImagesLocation"
           :multiple="activeTab === 'services'"
@@ -283,6 +284,7 @@ const auth = useAuthStore();
 const portalPrefix = computed(() => auth.role === 'PATIENT' ? '/patient' : '/management');
 const isStaff = computed(() => ['ADMIN', 'RECEPTIONIST', 'DENTIST', 'ASSISTANT'].includes(auth.role));
 const canReadDentalImages = computed(() => ['ADMIN', 'DENTIST', 'RECEPTIONIST', 'PATIENT'].includes(auth.role));
+const canUploadDentalImages = computed(() => ['ADMIN', 'DENTIST'].includes(auth.role));
 const visitId = computed(() => Number(route.params.visitId));
 const queueEntryIdParam = computed(() => {
   const raw = route.query?.queueEntryId;

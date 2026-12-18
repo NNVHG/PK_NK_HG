@@ -14,23 +14,133 @@
 
     <h2 id="image-heading">Ảnh hồ sơ</h2>
     <p v-if="auth.role !== 'PATIENT'">Ảnh nhận muộn có thể lưu theo bệnh nhân. Chỉ gắn vào ca đang mở hoặc đính chính hợp lệ, chưa thu tiền.</p>
-    <form v-if="canUpload" @submit.prevent="upload">
-      <fieldset :disabled="busy">
-        <legend>Tải ảnh và gắn thông tin</legend>
-        <label for="image-file">Tệp ảnh</label>
-        <input id="image-file" :key="fileKey" ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp" :aria-invalid="validationTarget === 'file'" :aria-describedby="validationTarget === 'file' ? 'image-rules image-error' : 'image-rules'" @change="selectFile" />
-        <small id="image-rules">JPG, PNG, WebP; tối đa 10MB/tệp, 4096px mỗi chiều. Mỗi ca tối đa 20 ảnh, 3 ảnh/răng và 100MB.</small>
-        <label for="image-category">Phân loại</label>
-        <select id="image-category" v-model="category"><option v-for="(label, key) in categories" :key="key" :value="key">{{ label }}</option></select>
-        <label for="image-notes">Ghi chú ảnh (không bắt buộc)</label>
-        <textarea id="image-notes" ref="notesInput" v-model="notes" maxlength="500" rows="2" :aria-invalid="validationTarget === 'notes'" :aria-describedby="validationTarget === 'notes' ? 'image-error' : undefined" />
-        <label for="image-tooth">Răng FDI (không bắt buộc)</label>
-        <input id="image-tooth" ref="toothInput" v-model="toothText" inputmode="numeric" maxlength="2" :aria-invalid="validationTarget === 'tooth'" :aria-describedby="validationTarget === 'tooth' ? 'image-error' : undefined" placeholder="Ví dụ: 46" />
-        <label for="image-visit">Lần khám</label>
-        <select id="image-visit" v-model="visitId" :disabled="preferredVisitId != null"><option v-if="preferredVisitId == null" :value="null">Lưu riêng theo bệnh nhân</option><option v-for="visit in targets" :key="visit.visitId" :value="visit.visitId">#{{ visit.visitId }} · {{ visit.status === 'Correcting' ? 'Đính chính' : visit.status === 'Created' ? 'Chưa bắt đầu' : 'Đang khám' }}</option></select>
+    <form v-if="canUpload" class="upload-form" @submit.prevent="upload">
+      <fieldset class="upload-fieldset" :disabled="busy">
+        <legend class="upload-legend">
+          <svg class="upload-legend-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="3" />
+            <circle cx="8.5" cy="8.5" r="1.5" />
+            <path d="m21 15-4.5-4.5L9 18" />
+          </svg>
+          <span>Tải ảnh và gắn thông tin</span>
+        </legend>
+
+        <div class="upload-field upload-field--full">
+          <label for="image-file" class="upload-label">Tệp ảnh</label>
+          <div
+            class="file-dropzone"
+            :class="{
+              'is-dragging': isDragging,
+              'has-file': Boolean(file),
+              'is-invalid': validationTarget === 'file'
+            }"
+            @dragover.prevent="onDragOver"
+            @dragleave.prevent="isDragging = false"
+            @drop.prevent="handleFileDrop"
+          >
+            <input
+              id="image-file"
+              :key="fileKey"
+              ref="fileInput"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              class="file-dropzone-input"
+              :class="{ 'is-compact-input': Boolean(file) }"
+              :aria-invalid="validationTarget === 'file'"
+              :aria-describedby="validationTarget === 'file' ? 'image-rules image-error' : 'image-rules'"
+              @change="selectFile"
+            />
+
+            <div v-if="!file" class="file-dropzone-empty">
+              <span class="file-dropzone-circle" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+              </span>
+              <div class="file-dropzone-copy">
+                <strong>Nhấn để chọn ảnh hoặc kéo thả tệp vào đây</strong>
+                <span>Hỗ trợ JPG, PNG, WebP (tối đa 10MB)</span>
+              </div>
+              <span class="file-dropzone-pill" aria-hidden="true">Chọn tệp ảnh</span>
+            </div>
+
+            <div v-else class="file-preview-card">
+              <div class="file-preview-thumb" aria-hidden="true">
+                <img v-if="previewUrl" :src="previewUrl" :alt="file.name" />
+                <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="16" rx="2" />
+                  <circle cx="8.5" cy="9.5" r="1.5" />
+                  <path d="m21 15-4.5-4.5L9 18" />
+                </svg>
+              </div>
+              <div class="file-preview-info">
+                <strong class="file-preview-name" :title="file.name">{{ file.name }}</strong>
+                <div class="file-preview-meta">
+                  <span class="file-preview-badge">{{ fileFormatBadge(file) }}</span>
+                  <span>{{ formatFileSize(file.size) }}</span>
+                </div>
+              </div>
+              <div class="file-preview-actions">
+                <label for="image-file" class="preview-action-btn preview-action-btn--change">Đổi ảnh</label>
+                <button type="button" class="preview-action-btn preview-action-btn--clear" :disabled="busy" @click="clearSelectedFile">✕ Xóa chọn</button>
+              </div>
+            </div>
+          </div>
+          <small id="image-rules" class="upload-rules">JPG, PNG, WebP; tối đa 10MB/tệp, 4096px mỗi chiều. Mỗi ca tối đa 20 ảnh, 3 ảnh/răng và 100MB.</small>
+        </div>
+
+        <div class="upload-meta-grid">
+          <div class="upload-field">
+            <label for="image-category" class="upload-label">Phân loại</label>
+            <select id="image-category" v-model="category" class="upload-control">
+              <option v-for="(label, key) in categories" :key="key" :value="key">{{ label }}</option>
+            </select>
+          </div>
+
+          <div class="upload-field">
+            <label for="image-visit" class="upload-label">Lần khám</label>
+            <select id="image-visit" v-model="visitId" class="upload-control" :disabled="preferredVisitId != null">
+              <option v-if="preferredVisitId == null" :value="null">Lưu riêng theo bệnh nhân</option>
+              <option v-for="visit in targets" :key="visit.visitId" :value="visit.visitId">#{{ visit.visitId }} · {{ visit.status === 'Correcting' ? 'Đính chính' : visit.status === 'Created' ? 'Chưa bắt đầu' : 'Đang khám' }}</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="upload-field upload-field--full">
+          <div class="upload-label-row">
+            <label for="image-notes" class="upload-label">Ghi chú ảnh (không bắt buộc)</label>
+            <span class="upload-char-count">{{ notes.length }}/500</span>
+          </div>
+          <textarea
+            id="image-notes"
+            ref="notesInput"
+            v-model="notes"
+            class="upload-control upload-textarea"
+            maxlength="500"
+            rows="2"
+            placeholder="Nhập mô tả tình trạng, vị trí chụp hoặc lưu ý thêm cho ảnh..."
+            :aria-invalid="validationTarget === 'notes'"
+            :aria-describedby="validationTarget === 'notes' ? 'image-error' : undefined"
+          />
+        </div>
+
         <p v-if="targetError" role="alert" class="target-error-banner">{{ targetError }}</p>
-        <button type="button" :disabled="loadingTargets" @click="loadTargets">{{ loadingTargets ? 'Đang tải ca...' : 'Tải lại ca có thể gắn' }}</button>
-        <button type="submit">{{ busy ? 'Đang lưu...' : 'Tải ảnh lên' }}</button>
+
+        <div class="upload-actions">
+          <button type="button" class="btn-upload-secondary" :disabled="loadingTargets || busy" @click="loadTargets">
+            {{ loadingTargets ? 'Đang tải ca...' : '🔄 Tải lại ca có thể gắn' }}
+          </button>
+          <button type="submit" class="btn-upload-primary" :disabled="busy">
+            <svg class="btn-upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+            <span>{{ busy ? 'Đang lưu...' : 'Tải ảnh lên' }}</span>
+          </button>
+        </div>
       </fieldset>
     </form>
     <div v-if="busy" role="status" aria-live="polite" class="upload-feedback upload-feedback--info">
@@ -174,8 +284,9 @@ const canRead = computed(() => ['ADMIN', 'DENTIST', 'RECEPTIONIST', 'PATIENT'].i
 const canManage = computed(() => ['ADMIN', 'DENTIST'].includes(auth.role));
 const categories: Record<string, string> = { Panorama: 'Toàn cảnh', Periapical: 'Cận chóp', Bitewing: 'Cắn cánh', Cephalometric: 'Sọ nghiêng', Intraoral: 'Trong miệng' };
 const file = ref<File | null>(null), fileInput = ref<HTMLInputElement | null>(null), fileKey = ref(0);
-const toothInput = ref<HTMLInputElement | null>(null), notesInput = ref<HTMLTextAreaElement | null>(null), validationTarget = ref<'file' | 'tooth' | 'notes' | ''>('');
-const category = ref('Intraoral'), notes = ref(''), toothText = ref(''), visitId = ref<number | null>(null);
+const isDragging = ref(false), previewUrl = ref('');
+const notesInput = ref<HTMLTextAreaElement | null>(null), validationTarget = ref<'file' | 'notes' | ''>('');
+const category = ref('Intraoral'), notes = ref(''), visitId = ref<number | null>(null);
 const busy = ref(false), error = ref(''), success = ref(''), listError = ref(''), targetError = ref(''), loadingTargets = ref(false);
 const toast = ref<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -210,13 +321,57 @@ function problem(e: unknown) {
   if (p.response?.status === 429) return 'Bạn thao tác tải ảnh quá nhanh. Vui lòng chờ ít giây rồi thử lại.';
   return 'Không xác định được kết quả. Tải lại danh sách để đối chiếu trước khi thử tiếp.';
 }
-function selectFile(event: Event) {
-  file.value = (event.target as HTMLInputElement).files?.[0] ?? null;
-  error.value = imageFileError(file.value);
+function revokePreview() {
+  if (previewUrl.value && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    URL.revokeObjectURL(previewUrl.value);
+  }
+  previewUrl.value = '';
+}
+function formatFileSize(bytes: number) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${Math.max(1, Math.ceil(bytes / 1024))} KB`;
+}
+function fileFormatBadge(target: Pick<File, 'name' | 'type'>) {
+  if (target.type === 'image/png') return 'PNG';
+  if (target.type === 'image/webp') return 'WEBP';
+  if (target.type === 'image/jpeg') return 'JPG';
+  return target.name.split('.').pop()?.toUpperCase() || 'ẢNH';
+}
+function applySelectedFile(nextFile: File | null) {
+  revokePreview();
+  file.value = nextFile;
+  error.value = imageFileError(nextFile);
   validationTarget.value = error.value ? 'file' : '';
   success.value = '';
-  if (error.value) showToast('error', error.value, 5000);
-  else clearToast();
+  if (error.value) {
+    showToast('error', error.value, 5000);
+    return;
+  }
+  clearToast();
+  if (nextFile && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof Blob !== 'undefined' && nextFile instanceof Blob) {
+    previewUrl.value = URL.createObjectURL(nextFile);
+  }
+}
+function selectFile(event: Event) {
+  applySelectedFile((event.target as HTMLInputElement).files?.[0] ?? null);
+}
+function onDragOver() {
+  if (!busy.value) isDragging.value = true;
+}
+function handleFileDrop(event: DragEvent) {
+  isDragging.value = false;
+  if (busy.value) return;
+  applySelectedFile(event.dataTransfer?.files?.[0] ?? null);
+}
+function clearSelectedFile() {
+  revokePreview();
+  isDragging.value = false;
+  file.value = null;
+  fileKey.value++;
+  error.value = '';
+  validationTarget.value = '';
+  clearToast();
 }
 async function loadTargets() {
   if (!canUpload.value || loadingTargets.value) return;
@@ -246,11 +401,11 @@ async function upload() {
   error.value = imageFileError(file.value);
   validationTarget.value = error.value ? 'file' : '';
   if (!error.value && notes.value.length > 500) { error.value = 'Ghi chú ảnh tối đa 500 ký tự.'; validationTarget.value = 'notes'; }
-  const tooth = toothText.value.trim() ? Number(toothText.value.trim()) : null;
-  if (!error.value && !validImageTooth(tooth)) { error.value = 'Nhập số răng FDI hợp lệ: 11–18, 21–28, 31–38, 41–48 hoặc bộ răng trẻ em.'; validationTarget.value = 'tooth'; }
+  const tooth = props.toothNumber ?? null;
+  if (!error.value && !validImageTooth(tooth)) { error.value = 'Số răng FDI của ngữ cảnh hiện tại không hợp lệ.'; }
   if (error.value) {
     showToast('error', error.value, 5000);
-    (validationTarget.value === 'notes' ? notesInput.value : validationTarget.value === 'tooth' ? toothInput.value : fileInput.value)?.focus();
+    (validationTarget.value === 'notes' ? notesInput.value : fileInput.value)?.focus();
     return;
   }
   const current = generation; busy.value = true; error.value = ''; success.value = '';
@@ -263,7 +418,9 @@ async function upload() {
       : '';
     success.value = `Đã lưu ảnh #${saved.id}: ${saved.originalFileName}${visitNote}${filterNote}.`;
     showToast('success', success.value, 5000);
-    file.value = null; notes.value = ''; toothText.value = props.toothNumber != null ? String(props.toothNumber) : '';
+    revokePreview();
+    isDragging.value = false;
+    file.value = null; notes.value = '';
     fileKey.value++;
     await refresh();
     await loadTargets();
@@ -297,12 +454,13 @@ async function attach(image: DentalImage) {
 watch(() => [props.patientId, props.toothNumber, props.preferredVisitId, props.defaultVisitId, auth.role, auth.user?.userId], () => {
   generation++;
   clearToast();
+  revokePreview();
+  isDragging.value = false;
   store.clear();
   comparisonIds.value = [];
   viewerImages.value = [];
   file.value = null;
   notes.value = '';
-  toothText.value = props.toothNumber != null ? String(props.toothNumber) : '';
   category.value = 'Intraoral';
   validationTarget.value = '';
   fileKey.value++;
@@ -318,7 +476,7 @@ watch(() => [props.patientId, props.toothNumber, props.preferredVisitId, props.d
   void refresh();
   void loadTargets();
 }, { immediate: true });
-onUnmounted(() => { generation++; clearToast(); viewerImages.value = []; comparisonIds.value = []; file.value = null; notes.value = ''; toothText.value = ''; store.clear(); });
+onUnmounted(() => { generation++; clearToast(); revokePreview(); isDragging.value = false; viewerImages.value = []; comparisonIds.value = []; file.value = null; notes.value = ''; store.clear(); });
 </script>
 
 <style scoped>
@@ -486,65 +644,390 @@ onUnmounted(() => { generation++; clearToast(); viewerImages.value = []; compari
   margin-bottom: 0.4rem;
 }
 
-fieldset {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.85rem 1.15rem;
-  border: 1px solid #bae6fd;
-  background: linear-gradient(180deg, #f0f9ff 0%, #ffffff 100%);
-  border-radius: 14px;
-  padding: 1.25rem;
-  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.06);
+.upload-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+  border: 1px solid #dbeafe;
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 1.25rem 1.35rem;
+  box-shadow: 0 4px 16px rgba(15, 45, 89, 0.05);
   box-sizing: border-box;
 }
 
-legend {
+.upload-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
   font-weight: 800;
+  color: #0f2d59;
+  padding: 0.2rem 0.75rem;
+  font-size: 0.96rem;
+  background: #eff6ff;
+  border-radius: 999px;
+  border: 1px solid #bfdbfe;
+}
+
+.upload-legend-icon {
+  width: 1.05rem;
+  height: 1.05rem;
   color: #0284c7;
-  padding: 0 0.65rem;
-  font-size: 0.98rem;
-  background: #fff;
-  border-radius: 6px;
-  border: 1px solid #bae6fd;
+  flex-shrink: 0;
 }
 
-fieldset > label, fieldset > input, fieldset > select, fieldset > textarea, fieldset > small, fieldset > button, fieldset > p {
-  grid-column: span 1;
+.upload-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem 1.15rem;
 }
 
-fieldset > label[for="image-file"],
-fieldset > input#image-file,
-fieldset > small#image-rules,
-fieldset > label[for="image-notes"],
-fieldset > textarea#image-notes {
-  grid-column: span 2;
-}
-
-fieldset input, fieldset select, fieldset textarea {
-  font: inherit;
-  padding: 0.5rem 0.75rem;
-  min-height: 38px;
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  box-sizing: border-box;
-  background: #fff;
+.upload-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
   min-width: 0;
 }
 
-fieldset button {
-  cursor: pointer;
-  font-weight: 700;
-  min-height: 38px;
-  padding: 0.45rem 0.9rem;
-  border-radius: 8px;
-  background: #0284c7;
-  color: #fff;
-  border: none;
+.upload-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 
-fieldset button:disabled {
-  opacity: 0.5;
+.upload-label {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.upload-char-count {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.upload-control {
+  width: 100%;
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.55rem 0.8rem;
+  min-height: 40px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  box-sizing: border-box;
+  background: #ffffff;
+  color: #0f172a;
+  min-width: 0;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.upload-control:focus {
+  outline: none;
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
+}
+
+.upload-control:disabled {
+  background: #f8fafc;
+  color: #64748b;
   cursor: not-allowed;
+}
+
+.upload-textarea {
+  resize: vertical;
+  min-height: 70px;
+  line-height: 1.45;
+}
+
+.file-dropzone {
+  position: relative;
+  border: 2px dashed #93c5fd;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #f8fbff 0%, #f0f9ff 100%);
+  padding: 1.15rem 1rem;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.file-dropzone:hover:not(.has-file) {
+  border-color: #0284c7;
+  background: #eff6ff;
+}
+
+.file-dropzone.is-dragging {
+  border-color: #0369a1;
+  background: #e0f2fe;
+  box-shadow: 0 0 0 4px rgba(2, 132, 199, 0.16);
+}
+
+.file-dropzone:focus-within {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.2);
+}
+
+.file-dropzone.has-file {
+  border-style: solid;
+  border-color: #bae6fd;
+  background: #f8fafc;
+  padding: 0.75rem 0.9rem;
+}
+
+.file-dropzone.is-invalid {
+  border-color: #ef4444;
+  background: #fef2f2;
+}
+
+.file-dropzone-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 1;
+}
+
+.file-dropzone-input.is-compact-input {
+  width: 1px;
+  height: 1px;
+  inset: auto;
+  pointer-events: none;
+}
+
+.file-dropzone-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.file-dropzone-circle {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #0284c7;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.file-dropzone-circle svg {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.file-dropzone-copy {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+}
+
+.file-dropzone-copy strong {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #0f2d59;
+}
+
+.file-dropzone-copy span {
+  font-size: 0.8rem;
+  color: #475569;
+}
+
+.file-dropzone-pill {
+  flex-shrink: 0;
+  padding: 0.45rem 0.9rem;
+  border-radius: 9px;
+  background: #0284c7;
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.22);
+}
+
+.file-preview-card {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.file-preview-thumb {
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #0f172a;
+  color: #7dd3fc;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.file-preview-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.file-preview-thumb svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.file-preview-info {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.file-preview-name {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-preview-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+  color: #475569;
+  font-weight: 600;
+}
+
+.file-preview-badge {
+  padding: 0.1rem 0.45rem;
+  border-radius: 6px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.file-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.preview-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0.3rem 0.75rem;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.preview-action-btn--change {
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.preview-action-btn--change:hover {
+  background: #dbeafe;
+}
+
+.preview-action-btn--clear {
+  border: 1px solid #fecaca;
+  background: #fff5f5;
+  color: #b91c1c;
+}
+
+.preview-action-btn--clear:hover:not(:disabled) {
+  background: #fee2e2;
+}
+
+.upload-rules {
+  font-size: 0.78rem;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+.upload-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding-top: 0.25rem;
+  border-top: 1px solid #f1f5f9;
+}
+
+.btn-upload-secondary,
+.btn-upload-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 40px;
+  padding: 0.5rem 1rem;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn-upload-secondary {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+}
+
+.btn-upload-secondary:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.btn-upload-primary {
+  border: 1px solid #0284c7;
+  background: #0284c7;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.24);
+}
+
+.btn-upload-primary:hover:not(:disabled) {
+  background: #0369a1;
+  border-color: #0369a1;
+}
+
+.btn-upload-secondary:disabled,
+.btn-upload-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.btn-upload-icon {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
 }
 
 .image-list {
@@ -902,11 +1385,15 @@ fieldset button:disabled {
 }
 
 @media (max-width: 768px) {
-  fieldset {
+  .upload-meta-grid {
     grid-template-columns: 1fr;
   }
-  fieldset > * {
-    grid-column: span 1 !important;
+  .upload-actions {
+    justify-content: stretch;
+  }
+  .btn-upload-secondary,
+  .btn-upload-primary {
+    flex: 1 1 180px;
   }
   .image-list {
     grid-template-columns: 1fr;
