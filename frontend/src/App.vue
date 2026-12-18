@@ -3,12 +3,13 @@
     class="layout"
     :class="{
       'layout--portal': authStore.isAuthenticated && isPortalRoute && !isPatient,
-      'layout--patient': authStore.isAuthenticated && isPatient
+      'layout--patient': authStore.isAuthenticated && isPatient && !isDisplayRoute,
+      'layout--display': isDisplayRoute
     }"
   >
     <PageTransitionLoader :visible="routeTransitionVisible" />
     <!-- ==================== 0. THANH ĐIỀU HƯỚNG TRÊN CÙNG: DÀNH RIÊNG CHO BỆNH NHÂN ==================== -->
-    <header v-if="authStore.isAuthenticated && isPatient" class="patient-topbar" :data-menu-open="menuOpen">
+    <header v-if="authStore.isAuthenticated && isPatient && !isDisplayRoute" class="patient-topbar" :data-menu-open="menuOpen">
       <div class="patient-topbar-inner">
         <!-- Brand / Logo -->
         <div class="patient-brand-block">
@@ -329,7 +330,8 @@
       class="main-content"
       :class="{
         'main-content--public': ['/', '/book-appointment', '/login'].includes(route.path),
-        'main-content--patient': isPatient,
+        'main-content--patient': isPatient && !isDisplayRoute,
+        'main-content--display': isDisplayRoute,
         'main-content--portal': isPortalRoute && !isPatient,
         'main-content--with-dual-sidebar': isAdmin && isPortalRoute
       }"
@@ -337,7 +339,7 @@
     >
       <router-view v-slot="{ Component }">
         <Transition name="page-route" mode="out-in">
-          <div v-if="Component" :key="route.path" class="page-transition-stage">
+          <div v-if="Component" :key="route.path" class="page-transition-stage" :class="{ 'page-transition-stage--display': isDisplayRoute }">
             <component :is="Component" />
           </div>
         </Transition>
@@ -645,6 +647,7 @@ const isStaff = computed(() => {
 });
 const isAdmin = computed(() => authStore.role === 'ADMIN');
 const isPatient = computed(() => authStore.role === 'PATIENT');
+const isDisplayRoute = computed(() => route.path === '/queue/display' || route.path === '/queue/public-monitor');
 const isPortalRoute = computed(() => route.path.startsWith('/patient/') || route.path.startsWith('/management/'));
 
 const STAFF_FEATURE_TITLES: Record<string, string> = {
@@ -1227,6 +1230,13 @@ async function handleLogout() {
   min-height: 100vh;
 }
 
+.layout--display {
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
 /* ================= 0. THANH ĐIỀU HƯỚNG TRÊN CÙNG (PATIENT TOPBAR) ================= */
 .patient-topbar {
   background: rgba(255, 255, 255, 0.98);
@@ -1726,6 +1736,39 @@ async function handleLogout() {
 .page-transition-stage {
   min-width: 0;
   width: 100%;
+}
+
+.main-content.main-content--display {
+  padding: 0;
+  max-width: none;
+  margin: 0;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.page-transition-stage--display {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 900px), (max-height: 520px) {
+  .layout.layout--display {
+    height: auto;
+    min-height: 100dvh;
+    max-height: none;
+    overflow: visible;
+  }
+  .main-content.main-content--display,
+  .page-transition-stage--display {
+    height: auto;
+    overflow: visible;
+  }
 }
 
 .page-route-enter-active,

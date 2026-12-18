@@ -441,7 +441,13 @@ onUnmounted(() => {
 
 <style scoped>
 .tv-monitor {
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   background: linear-gradient(180deg, #f0f7ff 0%, #f8fafc 100%);
   color: #1e293b;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -450,6 +456,7 @@ onUnmounted(() => {
 }
 
 .header {
+  flex: 0 0 auto;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -623,6 +630,7 @@ onUnmounted(() => {
 }
 
 .error-banner {
+  flex: 0 0 auto;
   background: #fef2f2;
   border: 1px solid #fecaca;
   color: #b91c1c;
@@ -664,6 +672,7 @@ onUnmounted(() => {
   max-width: 1240px;
   margin: 0 auto;
   width: 100%;
+  min-height: 0;
 }
 
 .standby-welcome {
@@ -778,7 +787,123 @@ onUnmounted(() => {
   box-shadow: 0 0 8px rgba(22, 163, 74, 0.4);
 }
 
-@media (max-width: 900px) {
+@media (max-height: 920px) and (min-width: 901px) {
+  .tv-monitor {
+    padding: 1rem 1.75rem;
+  }
+  .header {
+    padding: 0.75rem 1.5rem;
+    margin-bottom: 1.25rem;
+  }
+  .standby-screen {
+    gap: 1.25rem;
+  }
+  .standby-welcome {
+    padding: 1.75rem 2rem;
+  }
+  .welcome-tag {
+    margin-bottom: 0.85rem;
+  }
+  .welcome-heading {
+    font-size: 2.15rem;
+    margin-bottom: 0.65rem;
+  }
+  .welcome-desc {
+    font-size: 1.12rem;
+    line-height: 1.5;
+  }
+  .tips-grid {
+    gap: 1.25rem;
+  }
+  .tip-card {
+    padding: 1.25rem 1.5rem;
+    gap: 1.25rem;
+  }
+  .tip-icon {
+    font-size: 2.35rem;
+    padding: 0.7rem;
+  }
+  .tip-content h3 {
+    font-size: 1.2rem;
+    margin-bottom: 0.35rem;
+  }
+  .tip-content p {
+    font-size: 1rem;
+    line-height: 1.48;
+  }
+  .standby-footer-strip {
+    padding: 0.9rem 1.75rem;
+    font-size: 1.05rem;
+  }
+  .call-active-banner {
+    padding: 2.25rem 2rem;
+    margin-bottom: 0;
+  }
+}
+
+@media (max-height: 700px) and (min-width: 901px) {
+  .tv-monitor {
+    padding: 0.75rem 1.5rem;
+  }
+  .header {
+    padding: 0.55rem 1.25rem;
+    margin-bottom: 0.85rem;
+  }
+  .standby-screen {
+    gap: 0.85rem;
+  }
+  .standby-welcome {
+    padding: 1.15rem 1.5rem;
+  }
+  .welcome-tag {
+    font-size: 0.82rem;
+    padding: 0.3rem 1.1rem;
+    margin-bottom: 0.5rem;
+  }
+  .welcome-heading {
+    font-size: 1.75rem;
+    margin-bottom: 0.4rem;
+  }
+  .welcome-desc {
+    font-size: 1rem;
+    line-height: 1.42;
+  }
+  .tips-grid {
+    gap: 0.85rem;
+  }
+  .tip-card {
+    padding: 0.9rem 1.2rem;
+    gap: 1rem;
+  }
+  .tip-icon {
+    font-size: 1.9rem;
+    padding: 0.55rem;
+  }
+  .tip-content h3 {
+    font-size: 1.08rem;
+    margin-bottom: 0.25rem;
+  }
+  .tip-content p {
+    font-size: 0.92rem;
+    line-height: 1.4;
+  }
+  .standby-footer-strip {
+    padding: 0.65rem 1.4rem;
+    font-size: 0.95rem;
+  }
+  .call-active-banner {
+    padding: 1.6rem 1.5rem;
+    margin-bottom: 0;
+  }
+}
+
+@media (max-width: 900px), (max-height: 520px) {
+  .tv-monitor {
+    height: auto;
+    min-height: 100dvh;
+    max-height: none;
+    overflow: visible;
+  }
   .tips-grid {
     grid-template-columns: 1fr;
   }
