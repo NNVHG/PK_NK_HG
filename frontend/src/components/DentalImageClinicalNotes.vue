@@ -41,7 +41,7 @@ const context=ref<ImageClinicalContext|null>(null),history=ref<PagedResult<Image
 const busy=ref(false),error=ref(''),message=ref(''),needsReview=ref(false),confirmed=ref(false),notes=ref(''),diagnosis=ref(''),addition=ref('');
 let generation=0,disposed=false;
 const identity=()=>props.imageId+'/'+props.patientId+'/'+auth.user?.userId+'/'+auth.role;
-const mayRead=computed(()=>Number.isSafeInteger(props.imageId)&&props.imageId>0&&Number.isSafeInteger(props.patientId)&&props.patientId>0&&['ADMIN','DENTIST','RECEPTIONIST','PATIENT'].includes(auth.role));
+const mayRead=computed(()=>Number.isSafeInteger(props.imageId)&&props.imageId>0&&Number.isSafeInteger(props.patientId)&&props.patientId>0&&['ADMIN','DENTIST','RECEPTIONIST','PATIENT','ASSISTANT'].includes(auth.role));
 const mayReplace=computed(()=>['ADMIN','DENTIST'].includes(auth.role)&&context.value?.canReplace===true);
 const mayAppend=computed(()=>['ADMIN','DENTIST'].includes(auth.role)&&context.value?.canAppend===true);
 const alive=(ticket:number,owner:string)=>!disposed&&ticket===generation&&identity()===owner;

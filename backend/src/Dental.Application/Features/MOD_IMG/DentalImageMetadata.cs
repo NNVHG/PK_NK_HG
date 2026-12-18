@@ -27,7 +27,7 @@ public interface IDentalImageMetadataRepository
 
 public sealed class DentalImageMetadataService(IDentalImageMetadataRepository repository)
 {
-    private static bool Allowed(int actor, string? role) => actor > 0 && role is Dental.Domain.Constants.RoleCodes.Admin or Dental.Domain.Constants.RoleCodes.Dentist;
+    private static bool Allowed(int actor, string? role) => actor > 0 && role is Dental.Domain.Constants.RoleCodes.Admin or Dental.Domain.Constants.RoleCodes.Dentist or Dental.Domain.Constants.RoleCodes.Assistant;
     public Task<Result<DentalImageMetadataContext>> ReadAsync(int image, int actor, string? role, CancellationToken ct = default)
         => !Allowed(actor, role) ? Task.FromResult(Result<DentalImageMetadataContext>.Failure(Error.Forbidden))
             : image <= 0 ? Task.FromResult(Result<DentalImageMetadataContext>.Failure(Error.Validation))

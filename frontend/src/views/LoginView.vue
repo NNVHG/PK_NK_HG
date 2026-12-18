@@ -36,6 +36,9 @@
           <p v-if="$route.query.phoneChanged === '1'" class="info-alert" role="status">
             Đã đổi SĐT. Nhân viên đăng nhập bằng số mới. Bệnh nhân đăng nhập bằng CCCD/Hộ chiếu và mật khẩu hiện tại, sau đó xác minh OTP gửi tới số mới.
           </p>
+          <p v-else-if="$route.query.sessionExpired === '1'" class="info-alert" role="status">
+            Phiên đăng nhập đã hết hạn hoặc tài khoản vừa được đăng nhập trên trình duyệt khác. Vui lòng đăng nhập lại.
+          </p>
 
           <div class="document-type-selector">
             <label class="doc-radio">

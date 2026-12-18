@@ -18,6 +18,7 @@ public static class Policies
     public const string DentalImageRead = "DentalImageRead";
     public const string DentalImageUpload = "DentalImageUpload";
     public const string DentalImageManage = "DentalImageManage";
+    public const string DentalImageMetadataEdit = "DentalImageMetadataEdit";
     public const string DentalImageDelete = "DentalImageDelete";
     public const string PrescriptionHandover = "PrescriptionHandover";
     public const string PrescriptionWrite = "PrescriptionWrite";
@@ -62,9 +63,10 @@ public static class Policies
         opts.AddPolicy(StockIssueWrite, p => p.RequireRole(RoleCodes.Admin, RoleCodes.Assistant));
         opts.AddPolicy(StockView, p => p.RequireRole(RoleCodes.Admin, RoleCodes.Assistant, RoleCodes.Dentist));
         opts.AddPolicy(StockReceiptWrite, p => p.RequireRole(RoleCodes.Admin, RoleCodes.Assistant));
-        opts.AddPolicy(DentalImageRead, p => p.RequireRole(RoleCodes.Admin, RoleCodes.Dentist, RoleCodes.Receptionist, RoleCodes.Patient));
+        opts.AddPolicy(DentalImageRead, p => p.RequireRole(RoleCodes.Admin, RoleCodes.Dentist, RoleCodes.Receptionist, RoleCodes.Patient, RoleCodes.Assistant));
         opts.AddPolicy(DentalImageUpload, p => p.RequireRole(RoleCodes.Admin, RoleCodes.Dentist, RoleCodes.Assistant));
         opts.AddPolicy(DentalImageManage, p => p.RequireRole(RoleCodes.Admin, RoleCodes.Dentist));
+        opts.AddPolicy(DentalImageMetadataEdit, p => p.RequireRole(RoleCodes.Admin, RoleCodes.Dentist, RoleCodes.Assistant));
         opts.AddPolicy(DentalImageDelete, p => p.RequireRole(RoleCodes.Admin, RoleCodes.Dentist, RoleCodes.Assistant));
         opts.AddPolicy(PrescriptionHandover, policy => policy.RequireRole(RoleCodes.Admin, RoleCodes.Receptionist, RoleCodes.Assistant));
         opts.AddPolicy(PrescriptionWrite, policy => policy.RequireRole(RoleCodes.Dentist));

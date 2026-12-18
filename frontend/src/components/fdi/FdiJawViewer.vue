@@ -121,24 +121,6 @@
               Tất cả ảnh ({{ xrayItems.length }})
             </button>
           </div>
-          <div v-if="focusedTooth != null" class="xray-filter-group" role="group" aria-label="Phạm vi theo răng">
-            <button
-              type="button"
-              class="xray-filter-btn"
-              :aria-pressed="xrayToothScope === 'smart'"
-              @click="xrayToothScope = 'smart'"
-            >
-              Ưu tiên Răng #{{ focusedTooth }} &amp; toàn hàm
-            </button>
-            <button
-              type="button"
-              class="xray-filter-btn"
-              :aria-pressed="xrayToothScope === 'tooth'"
-              @click="xrayToothScope = 'tooth'"
-            >
-              Chỉ Răng #{{ focusedTooth }}
-            </button>
-          </div>
           <button type="button" class="xray-mini-btn" :disabled="xrayLoading" @click="loadXrayImages(false)">
             {{ xrayLoading ? 'Đang tải...' : '🔄 Tải lại' }}
           </button>
@@ -174,11 +156,6 @@
         >
           {{ xrayLoading ? 'Đang tải...' : '+ Tải thêm ảnh' }}
         </button>
-      </div>
-
-      <div v-if="quickUploadSuccess" role="status" class="xray-upload-success">
-        <span>{{ quickUploadSuccess }}</span>
-        <button type="button" class="xray-upload-success-close" aria-label="Đóng thông báo" @click="quickUploadSuccess = ''">✕</button>
       </div>
 
       <p v-if="xrayError && activeXrayImage" role="alert" class="xray-inline-error">{{ xrayError }}</p>
@@ -259,38 +236,6 @@
             </svg>
             <strong class="xray-empty-heading">{{ xrayEmptyHeading }}</strong>
             <p class="xray-empty-desc">{{ xrayEmptyMessage }}</p>
-            <form v-if="canUploadImages" class="xray-quick-upload" @submit.prevent="uploadQuickXray">
-              <div class="xray-quick-row">
-                <label class="xray-quick-field">
-                  <span>Chọn tệp phim X-quang</span>
-                  <input
-                    :key="quickUploadKey"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    :disabled="quickUploading"
-                    @change="selectQuickUploadFile"
-                  />
-                </label>
-              </div>
-              <div class="xray-quick-row xray-quick-row--split">
-                <label class="xray-quick-field">
-                  <span>Loại phim</span>
-                  <select v-model="quickUploadCategory" :disabled="quickUploading">
-                    <option v-for="opt in xrayUploadCategories" :key="opt.value" :value="opt.value">
-                      {{ opt.label }}
-                    </option>
-                  </select>
-                </label>
-                <label v-if="focusedTooth != null" class="xray-quick-checkbox">
-                  <input v-model="quickUploadAttachTooth" type="checkbox" :disabled="quickUploading" />
-                  <span>Gắn Răng #{{ focusedTooth }}</span>
-                </label>
-              </div>
-              <p v-if="quickUploadError" role="alert" class="xray-quick-error">{{ quickUploadError }}</p>
-              <button type="submit" class="xray-quick-submit" :disabled="quickUploading">
-                {{ quickUploading ? 'Đang tải phim lên...' : '+ Thêm phim X-quang' }}
-              </button>
-            </form>
             <div class="xray-empty-actions">
               <button
                 v-if="xrayTypeFilter === 'xray' && xrayItems.length > 0"
@@ -298,13 +243,6 @@
                 @click="xrayTypeFilter = 'all'"
               >
                 Xem tất cả ảnh khám ({{ xrayItems.length }})
-              </button>
-              <button
-                v-if="xrayToothScope === 'tooth' && focusedTooth != null"
-                type="button"
-                @click="xrayToothScope = 'smart'"
-              >
-                Hiển thị cả phim toàn hàm
               </button>
               <RouterLink v-if="imagesLocation" :to="imagesLocation" class="xray-link-btn">
                 Mở trang Ảnh khám →
@@ -425,7 +363,6 @@ import DentalImageCanvas from '@/components/DentalImageCanvas.vue';
 import {
   dentalImagesService,
   formatDentalImageCategory,
-  imageFileError,
   isXrayCategory,
   type DentalImage,
 } from '@/services/dentalImages';
@@ -442,12 +379,10 @@ const props = withDefaults(defineProps<{
   conditions: Map<number, Partial<Record<ToothSurface, string>>>;
   selectedTooth: number | null;
   patientId?: number | null;
-  canUploadImages?: boolean;
   visitId?: number | null;
   imagesLocation?: RouteLocationRaw | null;
 }>(), {
   patientId: null,
-  canUploadImages: false,
   visitId: null,
   imagesLocation: null,
 });
@@ -476,28 +411,22 @@ const xrayLoading = ref(false);
 const xrayError = ref('');
 const xrayLoadedPatientId = ref<number | null>(null);
 const xrayTypeFilter = ref<'xray' | 'all'>('xray');
-const xrayToothScope = ref<'smart' | 'tooth'>('smart');
 const selectedXrayId = ref<number | null>(null);
 let xrayGeneration = 0;
-
-const xrayUploadCategories = [
-  { value: 'Panorama', label: 'Phim X-quang toàn cảnh' },
-  { value: 'Periapical', label: 'Phim X-quang cận chóp' },
-  { value: 'Bitewing', label: 'Phim X-quang cắn cánh' },
-  { value: 'Cephalometric', label: 'Phim X-quang sọ nghiêng' },
-] as const;
-const quickUploadFile = ref<File | null>(null);
-const quickUploadKey = ref(0);
-const quickUploadCategory = ref<(typeof xrayUploadCategories)[number]['value']>('Panorama');
-const quickUploadAttachTooth = ref(false);
-const quickUploading = ref(false);
-const quickUploadError = ref('');
-const quickUploadSuccess = ref('');
 
 function formatShortDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' }).format(date);
+}
+
+function compareDentalImagesNewest(a: DentalImage, b: DentalImage): number {
+  const timeA = Date.parse(a.createdAt);
+  const timeB = Date.parse(b.createdAt);
+  if (Number.isFinite(timeA) && Number.isFinite(timeB) && timeA !== timeB) {
+    return timeB - timeA;
+  }
+  return b.id - a.id;
 }
 
 const xrayOnlyCount = computed(() => xrayItems.value.filter(img => isXrayCategory(img.category)).length);
@@ -506,17 +435,7 @@ const filteredXrayImages = computed(() => {
   const byType = xrayTypeFilter.value === 'xray'
     ? xrayItems.value.filter(img => isXrayCategory(img.category))
     : xrayItems.value;
-  const tooth = focusedTooth.value;
-  if (tooth == null) return [...byType].sort((a, b) => b.id - a.id);
-  if (xrayToothScope.value === 'tooth') {
-    return byType.filter(img => img.toothNumber === tooth).sort((a, b) => b.id - a.id);
-  }
-  const rank = (img: DentalImage) => {
-    if (img.toothNumber === tooth) return props.visitId && img.visitId === props.visitId ? 0 : 1;
-    if (img.toothNumber === null) return props.visitId && img.visitId === props.visitId ? 2 : 3;
-    return 4;
-  };
-  return [...byType].sort((a, b) => rank(a) - rank(b) || b.id - a.id);
+  return [...byType].sort(compareDentalImagesNewest);
 });
 
 const activeXrayImage = computed(() =>
@@ -527,110 +446,31 @@ const xrayContextNote = computed(() => {
   if (xrayLoading.value && !xrayItems.value.length) return '';
   const active = activeXrayImage.value;
   if (!active) return '';
-  const tooth = focusedTooth.value;
-  if (tooth == null) return 'Chọn một răng trực tiếp trên mô hình 3D để ưu tiên đối chiếu phim tương ứng.';
-  if (active.toothNumber === tooth) return `Đang đối chiếu phim gắn trực tiếp với Răng #${tooth}.`;
-  if (active.toothNumber === null) return `Răng #${tooth} chưa có phim gắn riêng — đang hiển thị phim toàn hàm để đối chiếu.`;
-  return `Răng #${tooth} chưa có phim riêng hoặc phim toàn hàm — đang hiển thị phim của Răng #${active.toothNumber}.`;
+  const total = filteredXrayImages.value.length;
+  const toothNote = active.toothNumber ? ` · Răng #${active.toothNumber}` : ' · Toàn hàm';
+  if (total === 1) {
+    return `Hồ sơ có 1 phim phù hợp — tự động chọn phim này${toothNote}.`;
+  }
+  const dateText = formatShortDate(active.createdAt);
+  const dateSuffix = dateText ? ` (${dateText})` : '';
+  if (active.id === filteredXrayImages.value[0]?.id) {
+    return `Đang hiển thị phim mới nhất${dateSuffix}${toothNote} · tổng ${total} phim.`;
+  }
+  return `Đang hiển thị phim đã chọn${dateSuffix}${toothNote} · tổng ${total} phim.`;
 });
 
-const xrayEmptyHeading = computed(() => {
-  if (xrayToothScope.value === 'tooth' && focusedTooth.value != null) {
-    return `Chưa có phim X-quang cho Răng #${focusedTooth.value}`;
-  }
-  return 'Yêu cầu thêm phim X-quang';
-});
+const xrayEmptyHeading = computed(() => 'Bệnh nhân chưa chụp X-quang');
 
 const xrayEmptyMessage = computed(() => {
-  if (props.canUploadImages) {
-    if (xrayToothScope.value === 'tooth' && focusedTooth.value != null) {
-      return `Răng #${focusedTooth.value} chưa có phim X-quang gắn riêng. Vui lòng thêm phim cận chóp/cắn cánh bên dưới để đối chiếu.`;
-    }
-    if (xrayTypeFilter.value === 'xray' && xrayItems.value.length > 0) {
-      return `Bệnh nhân chưa có phim X-quang trong hồ sơ (có ${xrayItems.value.length} ảnh chụp trong miệng). Vui lòng thêm phim X-quang bên dưới hoặc chuyển sang xem tất cả ảnh.`;
-    }
-    return 'Bệnh nhân chưa có phim X-quang trong hồ sơ. Vui lòng thêm phim X-quang ngay bên dưới để đối chiếu với mô hình 3D.';
-  }
   if (xrayTypeFilter.value === 'xray' && xrayItems.value.length > 0) {
-    return `Hồ sơ hiện chưa có phim X-quang để đối chiếu (có ${xrayItems.value.length} ảnh chụp trong miệng). Vui lòng yêu cầu nha sĩ bổ sung phim X-quang hoặc xem ảnh trong miệng.`;
+    return `Hồ sơ hiện có ${xrayItems.value.length} ảnh chụp trong miệng nhưng chưa có phim X-quang.`;
   }
-  if (xrayToothScope.value === 'tooth' && focusedTooth.value != null) {
-    return `Chưa có phim X-quang gắn riêng Răng #${focusedTooth.value}. Vui lòng yêu cầu nha sĩ hoặc phụ tá bổ sung phim.`;
-  }
-  return 'Hồ sơ hiện chưa có phim X-quang để đối chiếu. Vui lòng yêu cầu nha sĩ hoặc phụ tá chụp và thêm phim X-quang vào hồ sơ.';
+  return 'Hồ sơ hiện chưa có phim X-quang để đối chiếu với mô hình 3D.';
 });
-
-function selectQuickUploadFile(event: Event) {
-  quickUploadFile.value = (event.target as HTMLInputElement).files?.[0] ?? null;
-  quickUploadError.value = imageFileError(quickUploadFile.value);
-  if (quickUploadError.value) quickUploadSuccess.value = '';
-}
-
-function quickUploadProblem(e: unknown) {
-  const p = e as { response?: { status?: number; data?: { message?: string; errors?: Record<string, string[] | string> } } };
-  if (p.response?.data?.message) return p.response.data.message;
-  const errs = p.response?.data?.errors;
-  if (errs && typeof errs === 'object') {
-    const first = Object.values(errs).flat()[0];
-    if (typeof first === 'string' && first.trim()) return first;
-  }
-  if (p.response?.status === 413) return 'Tệp phim vượt quá giới hạn dung lượng cho phép (tối đa 10MB).';
-  if (p.response?.status === 429) return 'Bạn thao tác tải ảnh quá nhanh. Vui lòng chờ ít giây rồi thử lại.';
-  return 'Không tải lên được phim X-quang. Vui lòng thử lại hoặc mở trang Ảnh khám.';
-}
-
-async function uploadQuickXray() {
-  if (!props.canUploadImages || !canCompareXray.value || quickUploading.value) return;
-  quickUploadError.value = imageFileError(quickUploadFile.value);
-  if (quickUploadError.value) return;
-  const patientId = props.patientId!;
-  const current = xrayGeneration;
-  quickUploading.value = true;
-  quickUploadSuccess.value = '';
-  try {
-    let targetVisitId: number | null = null;
-    if (props.visitId && props.visitId > 0) {
-      try {
-        const targets = await dentalImagesService.targets(patientId);
-        if (current !== xrayGeneration) return;
-        if (Array.isArray(targets) && targets.some(t => t.visitId === props.visitId)) {
-          targetVisitId = props.visitId;
-        }
-      } catch {
-        targetVisitId = null;
-      }
-    }
-    const toothNumber = quickUploadAttachTooth.value && focusedTooth.value != null ? focusedTooth.value : null;
-    const saved = await dentalImagesService.upload(
-      { patientId, visitId: targetVisitId, toothNumber, category: quickUploadCategory.value },
-      quickUploadFile.value!
-    );
-    if (current !== xrayGeneration) return;
-    quickUploadFile.value = null;
-    quickUploadKey.value++;
-    quickUploadSuccess.value = `Đã thêm phim X-quang #${saved.id}: ${saved.originalFileName}.`;
-    xrayTypeFilter.value = 'xray';
-    await loadXrayImages(false);
-    if (current !== xrayGeneration) return;
-    selectedXrayId.value = saved.id;
-  } catch (e) {
-    if (current === xrayGeneration) quickUploadError.value = quickUploadProblem(e);
-  } finally {
-    if (current === xrayGeneration) quickUploading.value = false;
-  }
-}
 
 function pickPreferredXrayId() {
   const list = filteredXrayImages.value;
-  if (!list.length) { selectedXrayId.value = null; return; }
-  const tooth = focusedTooth.value;
-  if (tooth != null) {
-    const exactMatch = list.find(img => img.toothNumber === tooth);
-    if (exactMatch) { selectedXrayId.value = exactMatch.id; return; }
-    const fullJaw = list.find(img => img.toothNumber === null);
-    if (fullJaw) { selectedXrayId.value = fullJaw.id; return; }
-  }
-  selectedXrayId.value = list[0]!.id;
+  selectedXrayId.value = list.length ? list[0]!.id : null;
 }
 
 function resetXrayState() {
@@ -641,11 +481,6 @@ function resetXrayState() {
   xrayError.value = '';
   xrayLoadedPatientId.value = null;
   selectedXrayId.value = null;
-  quickUploadFile.value = null;
-  quickUploadKey.value++;
-  quickUploading.value = false;
-  quickUploadError.value = '';
-  quickUploadSuccess.value = '';
 }
 
 async function loadXrayImages(more = false) {
@@ -682,17 +517,18 @@ async function loadXrayImages(more = false) {
 function toggleXrayCompare() {
   if (!canCompareXray.value) return;
   compareXray.value = !compareXray.value;
-  if (compareXray.value && xrayLoadedPatientId.value !== props.patientId) {
-    void loadXrayImages(false);
-  } else if (compareXray.value) {
-    pickPreferredXrayId();
+  if (compareXray.value) {
+    if (xrayLoadedPatientId.value !== props.patientId) {
+      void loadXrayImages(false);
+    } else {
+      pickPreferredXrayId();
+    }
   }
 }
 
 function openXrayForFocusedTooth() {
   if (!canCompareXray.value) return;
   compareXray.value = true;
-  xrayToothScope.value = 'smart';
   if (xrayLoadedPatientId.value !== props.patientId) {
     void loadXrayImages(false);
   } else {
@@ -789,20 +625,7 @@ function updateArches() {
 watch(visibleArches, updateArches);
 watch([states, focusedTooth], () => scene?.setAppearance(states.value, focusedTooth.value));
 watch(() => props.selection, focusFromSelection, { deep: true });
-watch([focusedTooth, xrayToothScope], () => {
-  if (!quickUploading.value && !quickUploadFile.value) {
-    const toothSelected = focusedTooth.value != null;
-    if (xrayToothScope.value === 'tooth' && toothSelected) {
-      quickUploadAttachTooth.value = true;
-      quickUploadCategory.value = 'Periapical';
-    } else if (!toothSelected) {
-      quickUploadAttachTooth.value = false;
-      quickUploadCategory.value = 'Panorama';
-    }
-  }
-  if (compareXray.value) pickPreferredXrayId();
-});
-watch([xrayTypeFilter, xrayToothScope], () => {
+watch(xrayTypeFilter, () => {
   if (compareXray.value && (!selectedXrayId.value || !filteredXrayImages.value.some(i => i.id === selectedXrayId.value))) {
     pickPreferredXrayId();
   }
@@ -1059,51 +882,11 @@ button:focus-visible, select:focus-visible, canvas:focus-visible { outline: 2px 
   border-radius: 12px; border: 1px solid #334155;
   background: #0f172a; color: #e2e8f0; font-size: .84rem;
 }
-.xray-placeholder-viewport.is-empty { justify-content: flex-start; padding-top: 1.15rem; }
+.xray-placeholder-viewport.is-empty { justify-content: center; }
 .xray-placeholder-viewport p { margin: 0; max-width: 42ch; }
 .xray-empty-icon { width: 2.2rem; height: 2.2rem; color: #7dd3fc; flex-shrink: 0; }
 .xray-empty-heading { font-size: .98rem; font-weight: 800; color: #f8fafc; }
 .xray-empty-desc { color: #cbd5e1; font-size: .8rem; line-height: 1.45; }
-.xray-quick-upload {
-  width: 100%; max-width: 24rem;
-  display: grid; gap: .45rem;
-  padding: .65rem .75rem;
-  border-radius: 10px;
-  border: 1px solid #334155;
-  background: rgba(30, 41, 59, 0.85);
-  text-align: start;
-}
-.xray-quick-row { display: grid; gap: .45rem; }
-.xray-quick-row--split { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
-.xray-quick-field { display: grid; gap: .2rem; min-width: 0; font-size: .74rem; font-weight: 700; color: #cbd5e1; }
-.xray-quick-field input, .xray-quick-field select {
-  width: 100%; min-width: 0; font: inherit; font-size: .78rem;
-  min-height: 32px; padding: .2rem .45rem;
-  border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc;
-}
-.xray-quick-checkbox {
-  display: inline-flex; align-items: center; gap: .35rem;
-  min-height: 32px; font-size: .76rem; font-weight: 700; color: #e2e8f0; white-space: nowrap;
-}
-.xray-quick-error {
-  margin: 0; padding: .35rem .55rem; border-radius: 6px;
-  background: rgba(185, 28, 28, 0.25); border: 1px solid #f87171; color: #fecaca;
-  font-size: .76rem; font-weight: 600;
-}
-.xray-quick-submit {
-  min-height: 36px; border-color: #0284c7; background: #0284c7; color: #fff; font-weight: 800;
-}
-.xray-quick-submit:hover:not(:disabled) { background: #0369a1; }
-.xray-quick-submit:disabled { opacity: .6; cursor: not-allowed; }
-.xray-upload-success {
-  display: flex; align-items: center; justify-content: space-between; gap: .5rem;
-  padding: .42rem .65rem; border-radius: 8px;
-  border: 1px solid #6ee7b7; background: #ecfdf5; color: #065f46;
-  font-size: .78rem; font-weight: 700;
-}
-.xray-upload-success-close {
-  min-height: 24px; padding: 0 .35rem; border: none; background: transparent; color: inherit;
-}
 .xray-placeholder-viewport.is-error { border-color: #ef4444; color: #fecaca; }
 .xray-inline-error {
   border: 1px solid #fca5a5; background: #fef2f2; color: #b91c1c;

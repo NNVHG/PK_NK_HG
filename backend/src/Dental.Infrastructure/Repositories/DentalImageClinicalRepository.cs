@@ -16,7 +16,7 @@ public sealed class DentalImageClinicalRepository(DentalDbContext db, VietnamClo
     private static readonly Error Locked = new("IMG_CLINICAL_LOCKED", "Không được sửa theo trạng thái hiện tại. Ca hoàn tất chỉ cho thêm ghi chú nối tiếp.");
     private async Task<ImageClinicalState?> LoadAsync(int id, int actor, string role, bool tracking, CancellationToken ct)
     {
-        if (role is not (RoleCodes.Admin or RoleCodes.Dentist or RoleCodes.Receptionist or RoleCodes.Patient) ||
+        if (role is not (RoleCodes.Admin or RoleCodes.Dentist or RoleCodes.Receptionist or RoleCodes.Patient or RoleCodes.Assistant) ||
             !await db.Users.AnyAsync(u => u.UserId == actor && u.IsActive && u.Role.RoleCode == role, ct)) return null;
         var query = tracking ? db.DentalImages : db.DentalImages.AsNoTracking();
         var image = await query.SingleOrDefaultAsync(

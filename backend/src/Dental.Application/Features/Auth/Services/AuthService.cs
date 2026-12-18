@@ -164,7 +164,11 @@ public sealed class AuthService
         if (user.RequiresPhoneActivation)
             return Result<LoginResponse>.Failure(new Error("AUTH_ACTIVATION_REQUIRED", "Cần xác minh số điện thoại bằng OTP trước khi đăng nhập."));
 
-        // Đăng nhập thành công
+        // Đăng nhập thành công: tăng TokenVersion để thu hồi ngay mọi phiên cũ của tài khoản ở trình duyệt khác.
+        user.TokenVersion = user.TokenVersion >= int.MaxValue ? 1 : user.TokenVersion + 1;
+        user.UpdatedAt = DateTime.UtcNow;
+        await _unitOfWork.SaveChangesAsync(ct);
+
         var token = _tokenService.GenerateAccessToken(user);
 
         await _auditLogger.LogAsync(

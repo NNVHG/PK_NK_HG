@@ -16,11 +16,11 @@ public sealed class DentalImageRepository(DentalDbContext db, IDentalImageStorag
     private async Task<bool> Actor(int id, string role, CancellationToken ct) => id > 0 && await db.Users.AnyAsync(x => x.UserId == id && x.IsActive && x.Role.RoleCode == role, ct);
     private async Task<bool> Patient(int id, int actor, string role, CancellationToken ct) =>
         await Actor(actor, role, ct) && await db.Patients.AnyAsync(x => x.PatientId == id && x.IsActive && (role != RoleCodes.Patient || x.UserId == actor || db.PatientGuardians.Any(g => g.WardPatientId == id && g.IsActive && g.GuardianPatient!.UserId == actor)), ct);
-    private static bool CanRead(string role) => role is RoleCodes.Admin or RoleCodes.Dentist or RoleCodes.Receptionist or RoleCodes.Patient;
+    private static bool CanRead(string role) => role is RoleCodes.Admin or RoleCodes.Dentist or RoleCodes.Receptionist or RoleCodes.Patient or RoleCodes.Assistant;
     private static bool CanUpload(string role) => role is RoleCodes.Admin or RoleCodes.Dentist or RoleCodes.Assistant;
     public async Task<Result<ImageVisitContext>> VisitContextAsync(int visit, int actor, string role, CancellationToken ct)
     {
-        if (!CanRead(role)) return Result<ImageVisitContext>.Failure(Error.Forbidden);
+        if (role is not (RoleCodes.Admin or RoleCodes.Dentist or RoleCodes.Receptionist or RoleCodes.Patient)) return Result<ImageVisitContext>.Failure(Error.Forbidden);
         if (!await Actor(actor, role, ct)) return Result<ImageVisitContext>.Failure(Error.NotFound);
         var context = await (from v in db.Visits.AsNoTracking()
             join p in db.Patients on v.PatientId equals p.PatientId

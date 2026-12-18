@@ -10,7 +10,7 @@ namespace Dental.Api.Controllers;
 
 [ApiController]
 [Route("api/dental-images/{id:int}/metadata")]
-[Authorize(Policy = AppPolicies.DentalImageManage)]
+[Authorize(Policy = AppPolicies.DentalImageMetadataEdit)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [RequestSizeLimit(8192)]
 public sealed class DentalImageMetadataController(DentalImageMetadataService service, ICurrentUser actor) : ControllerBase

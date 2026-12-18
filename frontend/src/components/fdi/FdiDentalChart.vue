@@ -76,8 +76,7 @@
 
     <FdiJawViewer
       v-if="showThreeD" :arches="viewerArches" :selection="modelValue" :conditions="latestBySurface"
-      :selected-tooth="selectedTooth" :patient-id="patientId" :can-upload-images="canUploadImages"
-      :visit-id="visitId" :images-location="imagesLocation"
+      :selected-tooth="selectedTooth" :patient-id="patientId" :visit-id="visitId" :images-location="imagesLocation"
       @compare="compareIn2d"
     />
 
@@ -334,7 +333,6 @@ interface Props {
   selectedSurface?: ToothSurface | null;
   latestConditions?: LatestToothCondition[];
   patientId?: number | null;
-  canUploadImages?: boolean;
   visitId?: number | null;
   imagesLocation?: RouteLocationRaw | null;
 }
@@ -350,7 +348,6 @@ const props = withDefaults(defineProps<Props>(), {
   selectedSurface: null,
   latestConditions: () => [],
   patientId: null,
-  canUploadImages: false,
   visitId: null,
   imagesLocation: null,
 });

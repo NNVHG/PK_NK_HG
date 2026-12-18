@@ -14,18 +14,29 @@ let redirectingToLogin = false;
 function redirectToLoginOnExpiry() {
   if (redirectingToLogin) return;
   const currentRoute = router.currentRoute.value;
-  if (currentRoute.path === '/login') return;
+  if (currentRoute.path === '/login' || currentRoute.meta?.requiresAuth === false) return;
   redirectingToLogin = true;
-  const query = currentRoute.fullPath && currentRoute.fullPath !== '/login'
-    ? { redirect: currentRoute.fullPath }
-    : undefined;
+  const query: Record<string, string> = { sessionExpired: '1' };
+  if (currentRoute.fullPath && currentRoute.fullPath !== '/login') {
+    query.redirect = currentRoute.fullPath;
+  }
   void router.push({ name: 'login', query }).finally(() => {
     redirectingToLogin = false;
   });
 }
 
+function syncRouteOnSessionSwitch(event: Event) {
+  const detail = (event as CustomEvent<{ userChanged?: boolean; roleCode?: string }>).detail;
+  const currentRoute = router.currentRoute.value;
+  const targetPath = detail?.roleCode === 'PATIENT' ? '/patient/dashboard' : '/management/dashboard';
+  if (currentRoute.meta?.guestOnly || detail?.userChanged) {
+    void router.replace(targetPath);
+  }
+}
+
 setUnauthorizedHandler(redirectToLoginOnExpiry);
 window.addEventListener('auth:expired', redirectToLoginOnExpiry);
+window.addEventListener('auth:session-switched', syncRouteOnSessionSwitch);
 router.afterEach(installVietnameseFormValidation(document));
 
 app.use(pinia);

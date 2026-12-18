@@ -52,7 +52,7 @@ public sealed class DentalImageService(IDentalImageRepository repository, IDenta
             : repository.VisitContextAsync(visit, actor, role, ct);
     public async Task<Result<DentalImageContent>> FileAsync(int id, int actor, string role, CancellationToken ct = default)
     {
-        if (actor <= 0 || role is not (RoleCodes.Admin or RoleCodes.Dentist or RoleCodes.Receptionist or RoleCodes.Patient)) return Result<DentalImageContent>.Failure(Error.Forbidden);
+        if (actor <= 0 || role is not (RoleCodes.Admin or RoleCodes.Dentist or RoleCodes.Receptionist or RoleCodes.Patient or RoleCodes.Assistant)) return Result<DentalImageContent>.Failure(Error.Forbidden);
         if (id <= 0) return Result<DentalImageContent>.Failure(Error.NotFound);
         var file = await repository.FileAsync(id, actor, role, ct);
         if (file.IsFailure) return Result<DentalImageContent>.Failure(file.Error);

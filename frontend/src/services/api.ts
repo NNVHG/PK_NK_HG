@@ -20,7 +20,8 @@ export const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use((config) => {
-  if (accessToken) {
+  const url = String(config.url || '');
+  if (accessToken && !config.headers.Authorization && !url.endsWith('/auth/login')) {
     config.headers.Authorization = `Bearer ${accessToken}`;
   }
   return config;

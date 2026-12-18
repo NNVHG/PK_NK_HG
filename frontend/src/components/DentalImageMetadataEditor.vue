@@ -35,7 +35,7 @@ const category=ref(''),notes=ref(''),toothText=ref(''),error=ref(''),message=ref
 const categories:Record<string,string>={Panorama:'Toàn cảnh',Periapical:'Cận chóp',Bitewing:'Cắn cánh',Cephalometric:'Sọ nghiêng',Intraoral:'Trong miệng'};
 let generation=0,disposed=false;
 const identity=()=>`${props.imageId}/${props.patientId}/${auth.user?.userId}/${auth.role}`;
-const allowed=computed(()=>['ADMIN','DENTIST'].includes(auth.role)&&Number.isSafeInteger(props.imageId)&&props.imageId>0&&Number.isSafeInteger(props.patientId)&&props.patientId>0);
+const allowed=computed(()=>['ADMIN','DENTIST','ASSISTANT'].includes(auth.role)&&Number.isSafeInteger(props.imageId)&&props.imageId>0&&Number.isSafeInteger(props.patientId)&&props.patientId>0);
 const alive=(ticket:number,owner:string)=>!disposed&&ticket===generation&&identity()===owner;
 function cancelEdit(){editing.value=false;confirmed.value=false;category.value='';toothText.value='';notes.value='';}
 function clear(){context.value=null;cancelEdit();error.value='';message.value='';}

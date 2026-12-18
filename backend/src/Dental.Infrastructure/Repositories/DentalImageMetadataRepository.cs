@@ -18,7 +18,7 @@ public sealed class DentalImageMetadataRepository(DentalDbContext db, VietnamClo
 
     private async Task<ImageClinicalState?> Load(int id, int actor, string role, bool tracking, CancellationToken ct)
     {
-        if (role is not (RoleCodes.Admin or RoleCodes.Dentist) ||
+        if (role is not (RoleCodes.Admin or RoleCodes.Dentist or RoleCodes.Assistant) ||
             !await db.Users.AnyAsync(u => u.UserId == actor && u.IsActive && u.Role.RoleCode == role, ct)) return null;
         var rows = tracking ? db.DentalImages : db.DentalImages.AsNoTracking();
         var image = await rows.SingleOrDefaultAsync(i => i.Id == id && !i.IsDeleted && db.Patients.Any(p => p.PatientId == i.PatientId && p.IsActive), ct);
@@ -30,11 +30,22 @@ public sealed class DentalImageMetadataRepository(DentalDbContext db, VietnamClo
         return new(image, visit, payments);
     }
 
+    private static bool OwnsMetadata(ImageClinicalState state, int actor, string role) =>
+        role == RoleCodes.Admin
+        || (role == RoleCodes.Dentist && state.Visit?.DentistId == actor)
+        || (role == RoleCodes.Assistant && (state.Visit is { Status: VisitStatuses.InProgress } || state.Image.UploadedByUserId == actor));
+
+    private static bool MayEditMetadata(ImageClinicalState state, string role) =>
+        !state.Image.IsDeleted && state.Image.Version < int.MaxValue && !state.HasPayments &&
+        (role == RoleCodes.Assistant
+            ? (state.Image.VisitId is null || state.Visit is { IsLocked: false } visit && (visit.Status == VisitStatuses.InProgress || visit.Status == VisitStatuses.Created))
+            : ImageClinicalRules.MayReplace(state));
+
     private static DentalImageMetadataContext Context(ImageClinicalState state, int actor, string role)
     {
         var i = state.Image;
         return new(i.Id, i.PatientId, i.VisitId, i.Version, i.OriginalFileName, i.Category.ToString(), i.ToothNumber, i.Notes,
-            ImageClinicalRules.Owns(state, actor, role) && ImageClinicalRules.MayReplace(state));
+            OwnsMetadata(state, actor, role) && MayEditMetadata(state, role));
     }
 
     public async Task<Result<DentalImageMetadataContext>> ReadAsync(int image, int actor, string role, CancellationToken ct)
@@ -51,10 +62,10 @@ public sealed class DentalImageMetadataRepository(DentalDbContext db, VietnamClo
         db.ExecuteSerializableResultAsync(async token =>
         {
             var state = await Load(image, actor, role, true, token);
-            if (state is null || !ImageClinicalRules.Owns(state, actor, role)) return Result<DentalImageMetadataContext>.Failure(Error.NotFound);
+            if (state is null || !OwnsMetadata(state, actor, role)) return Result<DentalImageMetadataContext>.Failure(Error.NotFound);
             var i = state.Image;
             if (i.Version != request.ExpectedVersion) return Result<DentalImageMetadataContext>.Failure(Conflict);
-            if (!ImageClinicalRules.MayReplace(state)) return Result<DentalImageMetadataContext>.Failure(Locked);
+            if (!MayEditMetadata(state, role)) return Result<DentalImageMetadataContext>.Failure(Locked);
             if (i.VisitId is int visit && request.ToothNumber is int tooth &&
                 await db.DentalImages.CountAsync(other => !other.IsDeleted && other.VisitId == visit && other.Id != i.Id && other.ToothNumber == tooth, token) >= 3)
                 return Result<DentalImageMetadataContext>.Failure(Limit);

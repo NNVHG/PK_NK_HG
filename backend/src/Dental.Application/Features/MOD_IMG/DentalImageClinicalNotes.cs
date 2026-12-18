@@ -40,7 +40,7 @@ public sealed class ImageClinicalAppendValidator : AbstractValidator<ImageClinic
 }
 public sealed class DentalImageClinicalService(IDentalImageClinicalRepository repository)
 {
-    private static bool ReadRole(int actor, string? role) => actor > 0 && role is RoleCodes.Admin or RoleCodes.Dentist or RoleCodes.Receptionist or RoleCodes.Patient;
+    private static bool ReadRole(int actor, string? role) => actor > 0 && role is RoleCodes.Admin or RoleCodes.Dentist or RoleCodes.Receptionist or RoleCodes.Patient or RoleCodes.Assistant;
     private static bool WriteRole(int actor, string? role) => actor > 0 && role is RoleCodes.Admin or RoleCodes.Dentist;
     public Task<Result<ImageClinicalContext>> ReadAsync(int image, int actor, string? role, CancellationToken ct = default)
         => !ReadRole(actor, role) ? Task.FromResult(Result<ImageClinicalContext>.Failure(Error.Forbidden)) : image <= 0 ? Task.FromResult(Result<ImageClinicalContext>.Failure(Error.Validation)) : repository.ReadAsync(image, actor, role!, ct);

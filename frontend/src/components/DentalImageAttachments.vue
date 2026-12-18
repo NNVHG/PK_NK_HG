@@ -263,7 +263,6 @@
       <button v-if="store.hasMore" type="button" class="btn-load-more" :disabled="store.loading || busy" @click="loadMore">Xem thêm ảnh</button>
       <DentalImageViewer v-if="viewerImages.length" :images="viewerImages" @close="viewerImages = []" @changed="refresh" @metadata-updated="metadataUpdated" />
     </template>
-    <p v-else-if="canUpload">Phụ tá được tải lên theo quyền hiện hành. Danh sách ảnh đã lưu dành cho vai trò có quyền xem.</p>
     <DentalImageDeletion v-if="canUpload" :patient-id="patientId" :refresh-key="deletionRefreshKey" @deleted="imageDeleted" />
   </section>
 </template>
@@ -280,7 +279,7 @@ import type { ImageMetadataContext } from '@/services/imageMetadata';
 const props = defineProps<{ patientId: number; toothNumber?: number | null; preferredVisitId?: number | null; defaultVisitId?: number | null }>();
 const auth = useAuthStore(), store = useDentalImagesStore();
 const canUpload = computed(() => ['ADMIN', 'DENTIST', 'ASSISTANT'].includes(auth.role));
-const canRead = computed(() => ['ADMIN', 'DENTIST', 'RECEPTIONIST', 'PATIENT'].includes(auth.role));
+const canRead = computed(() => ['ADMIN', 'DENTIST', 'RECEPTIONIST', 'PATIENT', 'ASSISTANT'].includes(auth.role));
 const canManage = computed(() => ['ADMIN', 'DENTIST'].includes(auth.role));
 const categories: Record<string, string> = { Panorama: 'Toàn cảnh', Periapical: 'Cận chóp', Bitewing: 'Cắn cánh', Cephalometric: 'Sọ nghiêng', Intraoral: 'Trong miệng' };
 const file = ref<File | null>(null), fileInput = ref<HTMLInputElement | null>(null), fileKey = ref(0);
