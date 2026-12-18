@@ -1,80 +1,251 @@
-# Hệ Thống Quản Lý Phòng Khám Nha Khoa Hoàng Gia (PK_NK_HG)
+# Phòng Khám Nha Khoa Hoàng Gia — Hệ thống quản lý vận hành và hồ sơ lâm sàng nha khoa
 
-Ứng dụng web quản lý vận hành và hồ sơ lâm sàng cho phòng khám nha khoa đơn lẻ theo quy trình khép kín: **Đặt lịch → Tiếp đón và hàng đợi → Khám và sơ đồ răng FDI → Kê đơn → Thanh toán → Phát thuốc khi có đơn**. Kho vật tư và báo cáo doanh thu phục vụ vận hành phòng khám.
+> **Phòng Khám Nha Khoa Hoàng Gia (PK_NK_HG)** là ứng dụng web full-stack quản lý vận hành và hồ sơ lâm sàng cho phòng khám nha khoa đơn lẻ theo quy trình khép kín: **Đặt lịch → Tiếp đón và hàng đợi → Khám và sơ đồ răng FDI 2D/3D → Kê đơn → Thanh toán → Phát thuốc**.
 
-![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)
-![EF Core](https://img.shields.io/badge/EF_Core-10.0.15-512BD4)
-![Vue.js](https://img.shields.io/badge/Vue.js-3.5.47-4FC08D?logo=vuedotjs)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript)
-![Vite](https://img.shields.io/badge/Vite-6.4.6-646CFF?logo=vite)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16.16-4169E1?logo=postgresql)
+---
 
 ## Mục lục
 
-1. [Giới thiệu dự án](#1-giới-thiệu-dự-án)
-2. [Kiến trúc và cấu trúc mã nguồn](#2-kiến-trúc-và-cấu-trúc-mã-nguồn)
-3. [Yêu cầu môi trường](#3-yêu-cầu-môi-trường)
-4. [Cấu hình môi trường](#4-cấu-hình-môi-trường)
-5. [Hướng dẫn chạy local](#5-hướng-dẫn-chạy-local)
-6. [Tài khoản thử nghiệm và checklist trước khi demo](#6-tài-khoản-thử-nghiệm-và-checklist-trước-khi-demo)
-7. [Kiểm tra biên dịch, xử lý sự cố và triển khai Production](#7-kiểm-tra-biên-dịch-xử-lý-sự-cố-và-triển-khai-production)
-8. [Thông tin đồ án và giấy phép](#8-thông-tin-đồ-án-và-giấy-phép)
+- [Tổng quan](#tổng-quan)
+- [Điểm nổi bật](#điểm-nổi-bật)
+- [Chức năng chính](#chức-năng-chính)
+- [Sơ đồ răng điện tử FDI](#sơ-đồ-răng-điện-tử-fdi)
+- [Công nghệ sử dụng](#công-nghệ-sử-dụng)
+- [Kiến trúc hệ thống](#kiến-trúc-hệ-thống)
+- [Cấu trúc thư mục](#cấu-trúc-thư-mục)
+- [Yêu cầu môi trường](#yêu-cầu-môi-trường)
+- [Cấu hình môi trường](#cấu-hình-môi-trường)
+- [Hướng dẫn chạy local](#hướng-dẫn-chạy-local)
+- [Quy trình migration database](#quy-trình-migration-database)
+- [Gọi số phòng chờ TV và Thanh toán VNPAY](#gọi-số-phòng-chờ-tv-và-thanh-toán-vnpay)
+- [API và Swagger](#api-và-swagger)
+- [Tài khoản demo](#tài-khoản-demo)
+- [Checklist trước khi demo](#checklist-trước-khi-demo)
+- [Hướng phát triển tiếp theo](#hướng-phát-triển-tiếp-theo)
+- [Mục tiêu dự án](#mục-tiêu-dự-án)
+- [Tác giả](#tác-giả)
 
 ---
 
-## 1. Giới thiệu dự án
+## Tổng quan
 
-### 1.1. Bài toán và 4 mục tiêu trọng tâm
+**Phòng Khám Nha Khoa Hoàng Gia (PK_NK_HG)** được xây dựng nhằm thay thế sổ sách rời rạc, chuẩn hóa quy trình phối hợp giữa các bộ phận trong phòng khám nha khoa đơn lẻ và giảm thiểu sai sót chuyên môn khi điều trị.
 
-Hệ thống được xây dựng cho **Phòng khám Nha khoa Hoàng Gia** nhằm chuẩn hóa phối hợp giữa các bộ phận, thay thế sổ sách rời rạc và giảm sai sót chuyên môn:
+Hệ thống gồm **12 phân hệ / 52 chức năng** liên kết chặt chẽ với nhau theo luồng nghiệp vụ khép kín:
 
-1. **Phối hợp nhân sự theo vai trò:** Phân tách không gian làm việc và phân quyền RBAC trên API cho 5 vai trò: Quản trị viên (`ADMIN`), Lễ tân / Thu ngân (`RECEPTIONIST`), Nha sĩ (`DENTIST`), Phụ tá (`ASSISTANT`) và Bệnh nhân (`PATIENT`).
-2. **Sơ đồ răng điện tử chuẩn FDI:** Hỗ trợ bộ răng người lớn (32 răng: `11–18`, `21–28`, `31–38`, `41–48`) và răng sữa trẻ em (20 răng: `51–55`, `61–65`, `71–75`, `81–85`) kèm 5 mặt răng (`M`, `D`, `B`, `L`, `O`), mô hình xem 3D, đối chiếu phim X-quang và lưu lịch sử bệnh lý/dịch vụ qua từng đợt khám.
-3. **An toàn trong điều trị lâm sàng:** Tự động hiển thị cảnh báo dị ứng thuốc, tiền sử bệnh nền (tim mạch, tiểu đường, rối loạn đông máu) và sinh hiệu ngay khi mở tiền khám/khám; hỗ trợ khóa/chốt hồ sơ sau khi kết thúc khám.
-4. **Minh bạch tài chính và kho vật tư:** Tạo hóa đơn nháp từ dịch vụ và đơn thuốc, thu toàn bộ số còn nợ bằng tiền mặt hoặc VNPAY (QR PAY và thử trả góp qua thẻ tín dụng Sandbox), cảnh báo tồn thuốc khi kê đơn và xác nhận tiêu hao vật tư thực tế theo ca khám.
-
-### 1.2. Danh mục 12 phân hệ và 52 chức năng
-
-| Mã phân hệ | Tên phân hệ | Số CN | Các chức năng chính |
-|---|---|:---:|---|
-| `MOD_AUTH` | Xác thực & phân quyền | 6 | Kích hoạt tài khoản qua OTP, đăng nhập JWT + RBAC, hồ sơ cá nhân & đổi mật khẩu, khôi phục mật khẩu (OTP), quản lý quyền vai trò, nhật ký thao tác (Audit Log). |
-| `MOD_PAT` | Bệnh nhân & hồ sơ | 9 | Tạo hồ sơ (đối soát/quét QR CCCD và hộ chiếu, hỗ trợ trẻ `< 14` tuổi gắn giám hộ), tìm kiếm nhanh, kiểm tra trùng, tiền sử & dị ứng, sinh hiệu, cảnh báo an toàn, dòng thời gian điều trị, khóa hồ sơ, tạo đợt khám (`Visit`). |
-| `MOD_APP` | Đặt lịch bệnh nhân | 2 | Đặt lịch trực tuyến công khai/portal vào thẳng Lịch Hẹn Chờ Đến (tự hủy quá 7 ngày chưa đến) và đặt lịch tại quầy (Lễ tân đặt hộ). |
-| `MOD_CHK` | Tiếp đón & hàng đợi | 6 | Tiếp đón phân loại Đã có / Chưa có tài khoản (nhắc công nợ), hàng đợi chung tự chuyển ngày lúc `00:00`, gọi số & tự động gọi lại trên TV, bắt đầu/kết thúc hoặc hủy khám, lịch sử trạng thái, điều phối Nha sĩ/X-quang. |
-| `MOD_FDI` | Sơ đồ răng FDI | 7 | Hiển thị sơ đồ 2D 32/20 răng và mô hình xem 3D, chọn răng/5 mặt răng, gán bệnh lý, chỉ định dịch vụ theo răng, cập nhật sau điều trị, lịch sử răng, ghi chú lâm sàng. |
-| `MOD_IMG` | Hình ảnh hồ sơ | 2 | Tải ảnh X-quang/chụp trong miệng gắn với ca khám và răng; xem/thu phóng và so sánh song song 1:1 với mô hình 3D qua API kiểm tra quyền truy cập. |
-| `MOD_RX` | Đơn thuốc | 4 | Kê đơn điện tử, kiểm tra và cảnh báo tồn thuốc, in đơn mẫu A5 ký tay kèm QR tra cứu, lịch sử đơn thuốc và phát thuốc theo điều kiện thanh toán. |
-| `MOD_BIL` | Thanh toán & hóa đơn | 5 | Tạo hóa đơn từ dịch vụ và thuốc, giảm giá, thu toàn bộ số còn nợ bằng tiền mặt hoặc VNPAY PAY, đối soát chuyển khoản, thử trả góp thẻ qua VNPAY Installment Sandbox và in biên lai K80. |
-| `MOD_INV` | Kho & vật tư | 2 | Lập và xác nhận phiếu nhập vật tư/thuốc kèm cảnh báo tồn tối thiểu, xác nhận trừ kho vật tư thực tế theo ca khám. |
-| `MOD_ASS` | Nghiệp vụ phụ tá | 1 | Trạng thái phòng điều trị (`ClinicRooms`) và phân công nhóm Nha sĩ–Phụ tá theo ngày. |
-| `MOD_MST` | Danh mục hệ thống | 7 | Dịch vụ & bảng giá, bệnh lý/triệu chứng, Thuốc & Tồn kho gộp, vật tư & ngưỡng tồn, phòng điều trị, cấu hình hệ thống, tài khoản nhân viên. |
-| `MOD_RPT` | Báo cáo & thống kê | 1 | Báo cáo doanh thu, khoản thu, hoàn tiền và công nợ theo kỳ hoặc phương thức. |
-
-### 1.3. Phạm vi hệ thống và lược đồ dữ liệu
-
-- **Phạm vi loại trừ:** Chuỗi nhiều chi nhánh, Bảo hiểm Y tế (BHYT), chuẩn DICOM / AI phân tích ảnh, xếp ca trực nhân sự (`MOD_ROS`), nghiệp vụ cấp cứu/chen lịch ưu tiên.
-- **Tích hợp bên ngoài:** SMS OTP (Twilio), Viettel AI Text-to-Speech và webhook ngân hàng phụ thuộc cấu hình môi trường. VNPAY Sandbox dùng cho môi trường `Development`; nhánh VNPAY Production tắt mặc định để tránh cấu hình nhầm môi trường thật.
-- **Lược đồ cơ sở dữ liệu:** **14 migration** EF Core (mới nhất [AddVnpayPaymentAttempts](backend/src/Dental.Infrastructure/Migrations/20261206113147_AddVnpayPaymentAttempts.cs)), ánh xạ **28 bảng nghiệp vụ** (tổng **29 bảng** khi tính cả `__EFMigrationsHistory`).
+- **Cổng đặt lịch & Portal bệnh nhân** để khách đặt lịch công khai, theo dõi lịch sử khám, đơn thuốc, hóa đơn và hồ sơ trẻ em đã liên kết giám hộ.
+- **Tiếp đón & hàng đợi phòng chờ** để đối soát CCCD/QR, cấp số thứ tự, điều phối sang Nha sĩ/X-quang và gọi số lên màn hình TV.
+- **Hồ sơ bệnh án & cảnh báo an toàn** để ghi nhận tiền sử dị ứng, bệnh nền, sinh hiệu và tự động cảnh báo trước thủ thuật.
+- **Sơ đồ răng điện tử FDI 2D/3D & đối chiếu X-quang** để lưu bệnh lý theo từng răng/mặt răng qua từng đợt khám và so sánh song song với phim X-quang.
+- **Đơn thuốc điện tử A5 & phát thuốc** để kê đơn có kiểm tra tồn, in mẫu ký tay kèm QR tra cứu và kiểm soát bàn giao thuốc theo trạng thái thanh toán.
+- **Thanh toán & biên lai K80** để thu tiền mặt, đối soát chuyển khoản hoặc thanh toán/trả góp qua VNPAY.
+- **Kho vật tư/thuốc & báo cáo doanh thu** để quản lý phiếu nhập, xác nhận tiêu hao vật tư thực tế theo ca khám và thống kê tài chính.
 
 ---
 
-## 2. Kiến trúc và cấu trúc mã nguồn
+## Điểm nổi bật
 
-### 2.1. Sơ đồ kiến trúc tổng quan
+### Về sản phẩm
+
+- Phân tách không gian làm việc và phân quyền rõ ràng cho **5 vai trò**: Quản trị viên (`ADMIN`), Lễ tân / Thu ngân (`RECEPTIONIST`), Nha sĩ (`DENTIST`), Phụ tá (`ASSISTANT`) và Bệnh nhân (`PATIENT`).
+- Hỗ trợ khách đặt lịch công khai không cần đăng nhập hoặc OTP, đi thẳng vào **Lịch Hẹn Chờ Đến** (tự động hủy quá 7 ngày nếu không đến khám).
+- Hỗ trợ tiếp đón quét QR CCCD/hộ chiếu tại quầy và luồng quản lý riêng cho trẻ em `< 14` tuổi gắn người giám hộ đã xác minh.
+- Tự động hiển thị banner cảnh báo dị ứng thuốc, bệnh nền (tim mạch, tiểu đường, rối loạn đông máu) và sinh hiệu trước khi Nha sĩ bắt đầu khám.
+- Tích hợp **Sơ đồ răng điện tử FDI** cả dạng **2D SVG** lẫn **3D (Three.js)** và chế độ đối chiếu song song 1:1 với phim X-quang.
+- Màn hình phòng chờ TV (`/queue/display`) hiển thị lời mời 15 giây kèm giọng đọc AI tự động.
+- Thu tiền mặt/VNPAY (QR PAY & Installment Sandbox), in đơn thuốc mẫu A5 kèm mã QR và biên lai nhiệt K80.
+- Kiểm soát xuất nhập kho chặt chẽ: xác nhận tiêu hao vật tư thực tế theo ca khám và chỉ bàn giao thuốc khi hóa đơn đủ điều kiện thanh toán.
+
+### Về kỹ thuật
+
+- Frontend sử dụng **Vue 3 + Vite + TypeScript + Pinia + Three.js**.
+- Backend sử dụng **ASP.NET Core Web API (.NET 10)**.
+- Áp dụng kiến trúc tách lớp **Clean Architecture**:
+  - `Dental.Api`
+  - `Dental.Application`
+  - `Dental.Domain`
+  - `Dental.Infrastructure`
+- Sử dụng **Entity Framework Core 10 + PostgreSQL 16** với **14 migrations** (28 bảng nghiệp vụ), tự động migrate và seed dữ liệu mẫu khi khởi chạy ở môi trường `Development`.
+- Sử dụng **JWT Bearer + RBAC Policy** để xác thực và kiểm soát quyền chi tiết trên từng API endpoint, có thu hồi phiên khi đăng xuất hoặc đổi số điện thoại.
+- Bảo mật dữ liệu nhạy cảm: mật khẩu băm bằng **BCrypt**, số định danh CCCD/hộ chiếu băm bằng **Keyed HMAC-SHA256**.
+- Tích hợp **Viettel AI TTS**, **Twilio SMS OTP** và cổng thanh toán **VNPAY (QR PAY & Installment Sandbox)**.
+- Có **Swagger/OpenAPI** trong môi trường `Development`.
+
+---
+
+## Chức năng chính
+
+### 1. Xác thực, tài khoản và phân quyền (`MOD_AUTH`)
+
+- Kích hoạt tài khoản lần đầu qua OTP (bệnh nhân và nhân viên mới).
+- Đăng nhập bằng SĐT / CCCD kèm kiểm soát khóa tạm thời khi nhập sai nhiều lần.
+- Cấp JWT access token và kiểm tra `TokenVersion` trên từng yêu cầu.
+- Đăng xuất có thu hồi phiên JWT ở máy chủ.
+- Khôi phục mật khẩu qua OTP (SMS Twilio hoặc OTP demo loopback ở Development).
+- Xem/cập nhật hồ sơ cá nhân, đổi mật khẩu và tra cứu nhật ký thao tác (Audit Log).
+
+---
+
+### 2. Đặt lịch khám trực tuyến và tại quầy (`MOD_APP`)
+
+- Đặt lịch trực tuyến công khai trên trang chủ (chỉ chọn ngày và buổi Sáng/Chiều, không yêu cầu đăng nhập hay OTP).
+- Bệnh nhân đã đăng nhập đặt lịch trực tiếp từ Portal (tự điền hồ sơ cá nhân hoặc trẻ em đã liên kết giám hộ).
+- Lễ tân đặt lịch tại quầy cho khách đến trực tiếp (tự động cấp lượt chờ ngay trong cùng giao dịch nếu lịch hẹn là buổi hiện tại trong ngày).
+- Tự động hủy lịch hẹn trực tuyến quá hạn 7 ngày chưa đến khám.
+
+---
+
+### 3. Tiếp đón, hàng đợi và điều phối phòng điều trị (`MOD_CHK`, `MOD_ASS`)
+
+- Màn hình **Lịch Hẹn Chờ Đến** phân loại rõ khách **Đã có tài khoản** và **Chưa có tài khoản**, kèm nhắc công nợ.
+- Tiếp đón tại quầy hỗ trợ nhập tay hoặc quét QR CCCD; tự động tạo hồ sơ + tài khoản `PATIENT` cho khách người lớn mới trong một giao dịch.
+- Nha sĩ chọn phòng điều trị trong ngày; Phụ tá chọn Nha sĩ hỗ trợ hoặc làm việc độc lập.
+- Hàng đợi chung tự động đóng lượt cũ và chuyển ngày lúc `00:00` giờ Việt Nam.
+- Điều phối chuyển chụp X-quang theo chỉ định và trả lượt về hàng đợi sau khi chụp.
+- Gọi số mời khám, tạm dừng bàn giao ca giữa các Nha sĩ, bắt đầu/hoàn tất hoặc hủy khám có lý do.
+
+---
+
+### 4. Hồ sơ bệnh nhân, sinh hiệu và cảnh báo an toàn (`MOD_PAT`)
+
+- Tạo, tìm kiếm nhanh và kiểm tra trùng hồ sơ bệnh nhân.
+- Quản lý tiền sử bệnh lý, dị ứng thuốc và đo sinh hiệu (huyết áp, mạch, nhiệt độ...) theo từng lần khám (`Visit`).
+- Hiển thị banner cảnh báo an toàn lâm sàng tự động khi mở hồ sơ khám.
+- Theo dõi dòng thời gian điều trị (`Timeline`) qua nhiều đợt khám.
+- Khóa/chốt hồ sơ sau khi kết thúc khám (hỗ trợ đính chính có kiểm soát theo quyền).
+
+---
+
+### 5. Sơ đồ răng điện tử FDI 2D/3D (`MOD_FDI`)
+
+- Hiển thị bộ răng người lớn (**32 răng**) hoặc răng sữa trẻ em (**20 răng**) theo chuẩn ký hiệu FDI.
+- Chọn từng răng và **5 mặt răng** (`M`, `D`, `B`, `L`, `O`).
+- Gán tình trạng bệnh lý từ danh mục, ghi chú lâm sàng và chỉ định dịch vụ theo răng (lưu snapshot đơn giá).
+- Chuyển đổi trực tiếp giữa sơ đồ **2D SVG** và mô hình cung răng **3D** xoay 360 độ.
+- Xem lịch sử thay đổi trạng thái của từng răng qua các đợt khám và chặn chỉnh sửa trên ca đã khóa.
+
+---
+
+### 6. Hình ảnh lâm sàng và đối chiếu phim X-quang (`MOD_IMG`)
+
+- Tải lên ảnh X-quang (toàn cảnh, cận chóp, cắn cánh, sọ nghiêng) và ảnh chụp trong miệng gắn theo ca khám và số răng FDI.
+- Kiểm tra quyền truy cập tệp ảnh qua API có xác thực (chỉ xem được hồ sơ hợp lệ).
+- Xem, thu phóng (`50%–500%`), xoay `90°` và so sánh Trước/Sau.
+- Đối chiếu song song **1:1** giữa mô hình răng 3D và phim X-quang; hỗ trợ Nha sĩ/Admin thêm nhanh phim X-quang ngay trong khung so sánh.
+
+---
+
+### 7. Kê đơn thuốc điện tử và bàn giao thuốc (`MOD_RX`)
+
+- Kê đơn thuốc điện tử theo ca khám đang mở kèm kiểm tra và cảnh báo tồn kho theo thời gian thực.
+- Hỗ trợ hủy và kê đơn thay thế khi bàn giao ca (nếu đơn cũ chưa thu tiền và chưa phát thuốc).
+- In đơn thuốc mẫu **A5** có vùng ký tay và mã QR tra cứu đơn thuốc công khai (đối chiếu CCCD chủ đơn).
+- Phân hệ **Phát thuốc** cho quầy: kiểm tra hóa đơn đã thanh toán đủ và trừ tồn kho thuốc trong cùng giao dịch.
+
+---
+
+### 8. Hóa đơn, thanh toán và biên lai K80 (`MOD_BIL`)
+
+- Tự động tạo và đồng bộ hóa đơn nháp từ dịch vụ chỉ định và đơn thuốc khi kết thúc khám.
+- Áp dụng giảm giá/khuyến mãi (kiểm soát không để tổng tiền âm).
+- Thu toàn bộ số còn nợ qua **Tiền mặt**, xác nhận **Chuyển khoản thủ công**, **VNPAY QR PAY** và thử nghiệm **Trả góp qua thẻ (Sandbox)**.
+- In biên lai nhiệt khổ **K80** thể hiện chi tiết nhóm dịch vụ, thuốc, giảm giá và phương thức thanh toán.
+
+---
+
+### 9. Kho vật tư và kiểm soát tồn kho (`MOD_INV`)
+
+- Lập và xác nhận phiếu nhập vật tư, thuốc kèm cảnh báo ngưỡng tồn tối thiểu.
+- Ghi nhận và xác nhận tiêu hao vật tư thực tế theo từng ca khám đã hoàn tất (không tự trừ kho khi chưa có người xác nhận).
+
+---
+
+### 10. Danh mục hệ thống và báo cáo doanh thu (`MOD_MST`, `MOD_RPT`)
+
+- Quản lý danh mục dịch vụ & bảng giá, bệnh lý/triệu chứng, Thuốc & Tồn kho, vật tư y tế, phòng điều trị, thông số phòng khám và tài khoản nhân viên.
+- Báo cáo doanh thu, thực thu, hoàn tiền và công nợ theo kỳ hoặc theo phương thức thanh toán.
+
+---
+
+## Sơ đồ răng điện tử FDI
+
+**Sơ đồ răng điện tử FDI** là điểm nhấn chuyên môn trung tâm của hệ thống giúp chuẩn hóa ghi nhận lâm sàng và giải thích trực quan cho bệnh nhân:
+
+- **Tự động nhận diện bộ răng theo độ tuổi:**
+  - Người lớn: **32 răng vĩnh viễn** (`11–18`, `21–28`, `31–38`, `41–48`).
+  - Trẻ em: **20 răng sữa** (`51–55`, `61–65`, `71–75`, `81–85`).
+- **Chi tiết tới 5 mặt răng:** `M` (Mặt gần), `D` (Mặt xa), `B` (Mặt ngoài/má), `L` (Mặt trong/lưỡi), `O` (Mặt nhai/rìa cắn).
+- **Trực quan hóa 2D SVG và 3D Three.js:**
+  - Tô màu thân răng và đúng vùng giải phẫu của từng mặt có bệnh lý trên mô hình 3D.
+  - Có thanh chọn nhanh các răng đang có ghi nhận bệnh lý.
+- **So sánh song song 1:1 với phim X-quang:** đặt mô hình cung răng 3D cạnh phim X-quang có thể thu phóng/xoay trên hai khung kích thước bằng nhau để Nha sĩ đối chiếu và tư vấn trực tiếp.
+
+---
+
+## Công nghệ sử dụng
+
+### Frontend
+
+- Vue 3 (`3.5.47`)
+- TypeScript (`5.7`)
+- Vite (`6.4`)
+- Vue Router
+- Pinia
+- Axios
+- Three.js (mô hình cung răng 3D)
+- `jsqr` & `qrcode` (quét/tạo mã QR CCCD và đơn thuốc)
+- SVG 2D & CSS tùy biến responsive
+
+### Backend
+
+- .NET 10 (`net10.0`)
+- ASP.NET Core Web API
+- Entity Framework Core 10 (`Npgsql.EntityFrameworkCore.PostgreSQL`)
+- PostgreSQL 16
+- JWT Bearer Authentication & Policy-based RBAC
+- BCrypt.Net-Next & Keyed HMAC-SHA256
+- FluentValidation
+- Swagger / OpenAPI (`Swashbuckle.AspNetCore`)
+- Clean Architecture (4 project)
+- Viettel AI TTS (HTTP client)
+- Twilio SMS (HTTP client)
+- VNPAY Payment & Installment Sandbox
+
+### Hạ tầng
+
+- PostgreSQL 16 (`16.16-alpine`)
+- Docker / Docker Compose
+- Swagger UI
+- Git / GitHub
+
+---
+
+## Kiến trúc hệ thống
 
 ```mermaid
 flowchart LR
-    Client["Vue 3 + TypeScript + Vite SPA\n(http://localhost:5173)"] -->|"REST API + JWT Bearer\n(Proxy /api -> :5000)"| Api["Dental.Api\nControllers, Middleware, RBAC"]
-    Api --> App["Dental.Application\nFeatures MOD_*, Services, Validators"]
-    App --> Domain["Dental.Domain\nEntities, Enums, Constants"]
-    App --> Infra["Dental.Infrastructure\nEF Core 10, Repositories, Migrations, Seed"]
-    Infra --> Db[("PostgreSQL 16\n(dental_clinic :5432)")]
-    Infra -.->|"Tùy chọn"| Tts["Viettel AI TTS\n(Gọi số TV)"]
-    Infra -.->|"Tùy chọn"| Sms["Twilio SMS\n(OTP)"]
-    Infra -.->|"Tùy chọn"| Vnpay["VNPAY Gateway\n(QR PAY & Trả góp)"]
+    A[Vue 3 + Vite Client] -->|REST API + JWT| B[Dental.Api]
+    B --> C[Dental.Application]
+    C --> D[Dental.Domain]
+    C --> E[Dental.Infrastructure]
+    E --> F[(PostgreSQL 16)]
+    E --> G[Viettel AI TTS]
+    E --> H[Twilio SMS]
+    E --> I[VNPAY Gateway]
 ```
 
-### 2.2. Cấu trúc thư mục chính
+### Luồng tổng quát
+
+1. Client đăng nhập (`POST /api/auth/login`) và nhận JWT gắn `TokenVersion` cùng vai trò.
+2. Trong lúc phát triển local, Vite dev server tự proxy mọi request `/api/*` sang `http://localhost:5000`.
+3. `Dental.Api` xác thực JWT, kiểm tra Policy RBAC và chuyển tiếp sang tầng `Dental.Application`.
+4. `Dental.Application` xử lý nghiệp vụ theo từng phân hệ `MOD_*` dựa trên entity, enum và quy tắc từ `Dental.Domain`.
+5. `Dental.Infrastructure` thao tác PostgreSQL qua EF Core, lưu ảnh lâm sàng và gọi các dịch vụ ngoài (Viettel AI TTS, Twilio SMS, VNPAY) khi được cấu hình.
+6. Backend tự động áp dụng migrations và nạp dữ liệu danh mục/mẫu (khi `Development`) ngay lúc khởi động.
+
+---
+
+## Cấu trúc thư mục
 
 ```text
 PK_NK_HG/
@@ -82,43 +253,67 @@ PK_NK_HG/
 │   ├── DentalClinic.sln                  # Solution .NET 10 (4 project Clean Architecture)
 │   ├── Dockerfile                        # Image build/run Backend khi triển khai container
 │   └── src/
-│       ├── Dental.Api/                   # Web API, JWT/RBAC, Swagger (/swagger) và mẫu appsettings.Development.example.json
-│       ├── Dental.Application/           # Nghiệp vụ theo từng phân hệ MOD_*
+│       ├── Dental.Api/                   # Controllers, Middleware, Policies, Swagger, appsettings.Development.example.json
+│       ├── Dental.Application/           # Nghiệp vụ theo các phân hệ MOD_*, DTOs, Validators, Interfaces
 │       ├── Dental.Domain/                # Entities, Enums, Constants
-│       └── Dental.Infrastructure/        # EF Core DbContext, migrations, seeder, tích hợp ngoài
+│       └── Dental.Infrastructure/        # EF Core DbContext, Repositories, Migrations, Seeders, Integrations
 ├── frontend/
-│   ├── src/                              # Mã nguồn Vue 3 (views, components, stores, services, router)
-│   ├── public/                           # Tài nguyên tĩnh (favicon, logo SVG)
-│   ├── .env.example                      # Mẫu biến VITE_API_BASE_URL cho Frontend
-│   ├── package.json                      # Thư viện & npm scripts (dev, build, preview)
-│   └── vite.config.ts                    # Cấu hình cổng 5173 và proxy /api -> cổng 5000
-└── docker-compose.yml                    # Container PostgreSQL 16 (container dental_db, cổng 5432)
+│   ├── src/
+│   │   ├── assets/                       # Giao diện CSS chung và ảnh dự phòng
+│   │   ├── components/                   # Thành phần dùng chung (FDI 2D/3D, ảnh lâm sàng, cảnh báo an toàn...)
+│   │   ├── composables/                  # Logic tái sử dụng theo tính năng
+│   │   ├── router/                       # Vue Router & navigation guard theo vai trò
+│   │   ├── services/                     # Axios API client theo từng module
+│   │   ├── stores/                       # Pinia state management (auth, thông báo, cấu hình)
+│   │   ├── types/                        # Kiểu dữ liệu TypeScript
+│   │   ├── utils/                        # Tiện ích định dạng, kiểm tra hợp lệ
+│   │   └── views/                        # Màn hình theo 5 vai trò và màn hình TV công khai
+│   ├── public/                           # Logo SVG và favicon tĩnh
+│   ├── .env.example                      # Mẫu biến VITE_API_BASE_URL (tùy chọn)
+│   ├── package.json
+│   └── vite.config.ts                    # Cấu hình cổng 5173 và proxy /api -> http://localhost:5000
+└── docker-compose.yml                    # Container PostgreSQL 16 (dental_db, cổng 5432)
 ```
 
 ---
 
-## 3. Yêu cầu môi trường
+## Yêu cầu môi trường
 
 ### Bắt buộc
 
-| Công cụ | Phiên bản yêu cầu | Lệnh kiểm tra | Ghi chú |
-|---|---|---|---|
-| **Git** | `>= 2.30` | `git --version` | Clone và cập nhật mã nguồn. |
-| **.NET SDK** | **10.x** (khuyến nghị `10.0.404+`) | `dotnet --version` | Cần bản SDK (không chỉ Runtime) vì dự án nhắm `net10.0`. |
-| **Node.js & npm** | **Node.js 24 LTS** | `node -v` và `npm -v` | Trên Windows PowerShell có thể dùng `npm.cmd -v`. |
-| **PostgreSQL** | **16.16** (Docker Desktop hoặc cài trực tiếp) | `docker compose version` | Nếu dùng Docker, mở Docker Desktop và chờ *Engine running*. |
+- Node.js `24 LTS` và npm
+- .NET SDK `10.x` (khuyến nghị `10.0.404+`)
+- PostgreSQL `16` (chạy qua Docker Compose hoặc cài trực tiếp trên máy)
+- Git `>= 2.30`
 
-> Đảm bảo các cổng `5432` (PostgreSQL), `5000` (Backend API) và `5173` (Frontend Vite) còn trống trước khi khởi chạy.
+> Đảm bảo các cổng `5432` (PostgreSQL), `5000` (Backend API) và `5173` (Frontend Vite) còn trống trước khi chạy.
+
+### Khuyến nghị
+
+- Docker Desktop để bật nhanh container PostgreSQL (`dental_db`).
+- Visual Studio 2022/2026 hoặc VS Code.
+- Postman/Insomnia hoặc Swagger UI để test API.
+- pgAdmin hoặc DBeaver để kiểm tra database.
 
 ---
 
-## 4. Cấu hình môi trường
+## Cấu hình môi trường
 
-### 4.1. Cấu hình Backend
+### Frontend
 
-Backend đọc cấu hình gốc từ [appsettings.json](backend/src/Dental.Api/appsettings.json) và tự động nạp tệp `backend/src/Dental.Api/appsettings.Development.json` khi chạy ở môi trường `Development` (đã đặt mặc định trong [launchSettings.json](backend/src/Dental.Api/Properties/launchSettings.json)). Tệp `appsettings.Development.json` đã được `.gitignore` loại trừ để không đưa thông tin nhạy cảm lên Git.
+Khi chạy local tại `http://localhost:5173`, [frontend/vite.config.ts](frontend/vite.config.ts) đã cấu hình sẵn proxy `/api/*` sang `http://localhost:5000`, nên bạn **không bắt buộc tạo file `.env`** (xem mẫu tại [frontend/.env.example](frontend/.env.example)).
 
-Sao chép từ mẫu [appsettings.Development.example.json](backend/src/Dental.Api/appsettings.Development.example.json) để tạo tệp `backend/src/Dental.Api/appsettings.Development.json`:
+Nếu muốn trỏ Frontend sang Backend ở cổng hoặc địa chỉ khác, tạo file `frontend/.env.local`:
+
+```env
+VITE_API_BASE_URL=http://localhost:5000
+```
+
+---
+
+### Backend
+
+Sao chép file mẫu [appsettings.Development.example.json](backend/src/Dental.Api/appsettings.Development.example.json) thành `backend/src/Dental.Api/appsettings.Development.json` *(tệp này đã nằm trong `.gitignore` nên không bị đẩy lên Git)*:
 
 ```bash
 cp backend/src/Dental.Api/appsettings.Development.example.json backend/src/Dental.Api/appsettings.Development.json
@@ -126,22 +321,25 @@ cp backend/src/Dental.Api/appsettings.Development.example.json backend/src/Denta
 
 *(Trên Windows PowerShell: `Copy-Item backend/src/Dental.Api/appsettings.Development.example.json backend/src/Dental.Api/appsettings.Development.json`.)*
 
-Sau đó điền tối thiểu `Jwt:Secret`, `IdentitySecurity:HmacKey` (và các tích hợp tùy chọn như `ViettelTts:Token`, `VnpaySandbox`) theo cấu trúc dưới đây:
+Ví dụ nội dung `backend/src/Dental.Api/appsettings.Development.json` (điền tối thiểu `Jwt:Secret` và `IdentitySecurity:HmacKey` dài ít nhất **32 byte**):
 
 ```json
 {
   "ConnectionStrings": {
     "Default": "Host=localhost;Port=5432;Database=dental_clinic;Username=postgres;Password=postgres"
   },
+
   "Jwt": {
     "Secret": "thay-bang-chuoi-khoa-bi-mat-jwt-toi-thieu-32-ky-tu",
     "Issuer": "DentalClinic",
     "Audience": "DentalClinicClient"
   },
+
   "IdentitySecurity": {
     "HmacKey": "thay-bang-chuoi-khoa-hmac-cccd-toi-thieu-32-ky-tu",
     "CurrentVersion": "1"
   },
+
   "Seed": {
     "AdminPhone": "0900000001",
     "AdminPassword": "AdminPassword@123",
@@ -149,14 +347,35 @@ Sau đó điền tối thiểu `Jwt:Secret`, `IdentitySecurity:HmacKey` (và cá
     "DemoPassword": "DemoPassword@123",
     "PatientTestFixtures": true
   },
+
   "DevelopmentOtp": {
     "Enabled": true
   },
+
+  "PasswordRecovery": {
+    "Sms": {
+      "Enabled": false,
+      "AccountSid": "",
+      "AuthToken": "",
+      "From": ""
+    }
+  },
+
+  "PatientActivation": {
+    "Sms": {
+      "Enabled": false,
+      "AccountSid": "",
+      "AuthToken": "",
+      "From": ""
+    }
+  },
+
   "ViettelTts": {
     "Token": "",
     "Voice": "hn-quynhanh",
     "Speed": 0.95
   },
+
   "VnpaySandbox": {
     "Enabled": false,
     "TerminalCode": "",
@@ -167,90 +386,56 @@ Sau đó điền tối thiểu `Jwt:Secret`, `IdentitySecurity:HmacKey` (và cá
 }
 ```
 
-#### Giải thích các nhóm cấu hình chính
-
-| Nhóm / Khóa cấu hình | Bắt buộc | Mô tả |
-|---|---|---|
-| `ConnectionStrings:Default` | Có | Chuỗi kết nối PostgreSQL cục bộ (dùng `Database=dental_clinic` khi chạy cùng `docker-compose.yml`). API tự động chạy migration khi khởi động nên chỉ trỏ tới database Development. |
-| `Jwt:Secret` | Có | Khóa ký JWT Bearer tối thiểu **32 byte**. |
-| `IdentitySecurity:HmacKey` | Có | Khóa HMAC tối thiểu **32 byte** để băm/đối soát CCCD và Hộ chiếu (hỗ trợ xoay khóa qua `IdentitySecurity:Keys` và `CurrentVersion`). |
-| `Seed:*` | Tùy chọn | Khi `ASPNETCORE_ENVIRONMENT=Development` và `DemoUsers=true`, API tự tạo tài khoản mẫu và dữ liệu danh mục ở lần chạy đầu trên CSDL trống. |
-| `DevelopmentOtp:Enabled` | Mặc định `false` | Chỉ bật trong môi trường Development cục bộ (loopback) để hiển thị mã OTP demo 6 số khi chưa cấu hình SMS Twilio. |
-| `PasswordRecovery:Sms`, `PatientActivation:Sms` | Tùy chọn | Cấu hình Twilio SMS (`Enabled`, `AccountSid`, `AuthToken`, `From`) cho OTP khôi phục mật khẩu và kích hoạt tài khoản. |
-| `ViettelTts:*` | Tùy chọn | Đọc tên và số thứ tự gọi khám trên màn hình TV (`/queue/display`) bằng Viettel AI TTS (nếu bỏ trống `Token`, màn hình TV vẫn phát chuông và hiển thị số). |
-| `VnpaySandbox:*`, `VnpayPayment:*`, `VnpayInstallment*` | Tùy chọn | Cấu hình cổng thanh toán VNPAY QR PAY và trả góp thẻ Sandbox/Production. |
-| `Payment:WebhookSecretKey` | Tùy chọn | Khóa API webhook ngân hàng (`>= 32` ký tự); thao tác xác nhận chuyển khoản thủ công tại quầy vẫn hoạt động độc lập. |
-
-> Có thể tạo nhanh chuỗi ngẫu nhiên 48 byte cho `Jwt:Secret` và `IdentitySecurity:HmacKey` bằng `openssl rand -base64 48` (hoặc trên PowerShell: `$b = New-Object byte[] 48; $r = [Security.Cryptography.RandomNumberGenerator]::Create(); try { $r.GetBytes($b) } finally { $r.Dispose() }; [Convert]::ToBase64String($b)`).
-
-### 4.2. Cấu hình Frontend
-
-Khi chạy local ở `http://localhost:5173`, [frontend/vite.config.ts](frontend/vite.config.ts) đã tự động proxy toàn bộ yêu cầu `/api/*` sang `http://localhost:5000`, nên bạn **không cần tạo thêm `.env`** (xem mẫu tại [frontend/.env.example](frontend/.env.example)).
-
-Chỉ tạo tệp `frontend/.env.local` *(đã nằm trong `.gitignore`)* khi muốn trỏ Frontend sang Backend ở máy/cổng khác:
-
-```env
-VITE_API_BASE_URL=http://<host>:<port>
-```
+> Có thể bật thêm `ViettelTts:Token` để đọc giọng AI gọi số trên màn hình TV, hoặc điền `VnpaySandbox` / `Sms` nếu cần test thanh toán VNPAY Sandbox và SMS Twilio.
 
 ---
 
-## 5. Hướng dẫn chạy local
+## Hướng dẫn chạy local
 
-Hệ thống chạy tách rời **3 thành phần** theo thứ tự: **1. PostgreSQL** → **2. Backend API** → **3. Frontend Web**.
-
-### 5.1. Tải mã nguồn
+### 1. Clone source
 
 ```bash
 git clone https://github.com/NNVHG/PK_NK_HG.git
 cd PK_NK_HG
 ```
 
-### 5.2. Bước 1 — Khởi chạy PostgreSQL 16 (cổng `5432`)
+---
 
-Chọn **một trong hai** cách:
+### 2. Bật PostgreSQL
 
-- **Cách A: Dùng Docker Compose ([docker-compose.yml](docker-compose.yml))** *(mặc định `POSTGRES_USER=postgres`, `POSTGRES_PASSWORD=postgres`, `POSTGRES_DB=dental_clinic`)*:
+Từ thư mục gốc dự án, khởi chạy container PostgreSQL theo [docker-compose.yml](docker-compose.yml):
 
 ```bash
 docker compose up -d postgres
+```
+
+Kiểm tra PostgreSQL đã sẵn sàng:
+
+```bash
+docker ps
 docker exec dental_db pg_isready -U postgres -d dental_clinic
 ```
 
-*(Nếu cần đổi mật khẩu khác mặc định, đặt biến môi trường `POSTGRES_PASSWORD` trước khi chạy `docker compose up -d postgres` và điền khớp vào `ConnectionStrings:Default`. Khi không dùng nữa, dừng container bằng `docker compose stop postgres`.)*
+*(Nếu dùng PostgreSQL 16 cài trực tiếp trên máy thay cho Docker, bật dịch vụ ở cổng `5432` và tạo database trống tên `dental_clinic`.)*
 
-- **Cách B: Dùng PostgreSQL 16 cài trực tiếp trên máy:** khởi động dịch vụ PostgreSQL ở cổng `5432` và tạo database trống tên `dental_clinic`:
+---
 
-```sql
-CREATE DATABASE dental_clinic;
-```
+### 3. Cài và chạy backend
 
-### 5.3. Bước 2 — Khởi chạy Backend Web API (.NET 10, cổng `5000`)
-
-Mở cửa sổ terminal tại thư mục gốc `PK_NK_HG` (đảm bảo đã tạo `backend/src/Dental.Api/appsettings.Development.json` ở [Mục 4.1](#41-cấu-hình-backend)):
+Từ thư mục gốc dự án:
 
 ```bash
 dotnet restore backend/DentalClinic.sln
 dotnet run --project backend/src/Dental.Api
 ```
 
-Khi khởi chạy thành công, Backend sẽ:
-1. Tự động áp dụng toàn bộ **14 EF Core migrations** vào cơ sở dữ liệu.
-2. Tự động nạp dữ liệu danh mục và tài khoản mẫu (khi `ASPNETCORE_ENVIRONMENT=Development` và `Seed:DemoUsers = true`).
-3. Lắng nghe tại `http://localhost:5000`.
+Backend sẽ chạy ở môi trường `Development` tại `http://localhost:5000` (theo [launchSettings.json](backend/src/Dental.Api/Properties/launchSettings.json)), đồng thời tự động chạy migration và tạo dữ liệu mẫu ở lần chạy đầu tiên.
 
-Kiểm tra nhanh API:
-- **Swagger UI** *(chỉ bật ở `Development`)*: `http://localhost:5000/swagger`
-- **API màn hình hàng đợi công khai:** `http://localhost:5000/api/queue/display`
+---
 
-*(Ghi chú dành cho phát triển CSDL: khi cần cập nhật migration thủ công qua EF Core CLI, chạy lệnh sau từ gốc dự án:)*
-```bash
-dotnet ef database update --context DentalDbContext --project backend/src/Dental.Infrastructure --startup-project backend/src/Dental.Api
-```
+### 4. Cài và chạy frontend
 
-### 5.4. Bước 3 — Khởi chạy Frontend Web SPA (Vue 3 + Vite, cổng `5173`)
-
-Mở một cửa sổ terminal **mới** tại thư mục gốc `PK_NK_HG`:
+Mở một terminal khác từ thư mục gốc dự án:
 
 ```bash
 cd frontend
@@ -258,90 +443,152 @@ npm install
 npm run dev
 ```
 
-*(Trên Windows PowerShell có thể chạy `npm.cmd --prefix frontend ci` và `npm.cmd --prefix frontend run dev -- --strictPort` ngay từ thư mục gốc để cài đúng theo lockfile và khóa cổng `5173`.)*
+Frontend sẽ chạy tại:
 
-Truy cập ứng dụng tại **`http://localhost:5173`** (màn hình TV phòng chờ tại **`http://localhost:5173/queue/display`**).
-
----
-
-## 6. Tài khoản thử nghiệm và checklist trước khi demo
-
-### 6.1. Tài khoản demo mặc định (`Development` + `Seed:DemoUsers = true`)
-
-Mở `http://localhost:5173/login`, giữ tùy chọn mặc định **`SĐT / CCCD`**:
-
-| Vai trò | Mã vai trò | Tài khoản đăng nhập (SĐT / CCCD) | Mật khẩu mặc định | Chức năng trải nghiệm chính |
-|---|---|---|---|---|
-| **Quản trị viên** | `ADMIN` | `0900000001` | `AdminPassword@123` | Quản lý danh mục, nhân sự, cấu hình phòng, kho, doanh thu và Audit Log. |
-| **Lễ tân / Thu ngân** | `RECEPTIONIST` | `0900000002` | `DemoPassword@123` | Tiếp đón từ Lịch Hẹn Chờ Đến, đặt lịch tại quầy, quét QR CCCD, hàng đợi, thu tiền và phát thuốc. |
-| **Nha sĩ** | `DENTIST` | `0900000003` | `DemoPassword@123` | Chọn phòng, gọi số/vào khám, xem cảnh báo an toàn, cập nhật sơ đồ răng FDI 2D/3D, kê đơn và chốt hồ sơ. |
-| **Phụ tá** | `ASSISTANT` | `0900000004` | `DemoPassword@123` | Chọn Nha sĩ hỗ trợ, gọi số, đo sinh hiệu, tải ảnh, xác nhận nhập kho và tiêu hao vật tư theo ca. |
-| **Bệnh nhân** | `PATIENT` | `074088001234` *(CCCD mẫu)* | `DemoPassword@123` | Xem Tổng quan (`/patient/dashboard`), lịch sử khám, chi tiết/in A5 đơn thuốc, ảnh Trước/Sau, hóa đơn và đặt lịch. |
-| **Bệnh nhân là người giám hộ** | `PATIENT` | `074088005678` *(CCCD mẫu)* | `DemoPassword@123` | Đặt lịch và xem hồ sơ trẻ em đã liên kết giám hộ hợp lệ. |
-
-Tài khoản mẫu bổ sung: Lễ tân 2 `0900000012`, Nha sĩ 2 `0900000013`, Phụ tá 2 `0900000014` và Bệnh nhân 3 `074082009012` (dùng cùng mật khẩu demo hoặc `Seed:DemoPassword`). Chỉ dùng dữ liệu CCCD/QR mẫu tổng hợp; không đưa dữ liệu định danh thật lên Git hoặc log.
-
-### 6.2. Luồng vận hành cơ bản
-
-1. **Đặt lịch & tiếp đón:** Khách công khai hoặc `PATIENT` đặt lịch theo **Buổi sáng** (`08:00–12:00`) / **Buổi chiều** (`13:30–20:00`) → lịch vào thẳng **Lịch Hẹn Chờ Đến** (tự hủy quá 7 ngày chưa đến). Lễ tân đối soát CCCD/hộ chiếu hoặc quét QR để cấp số chờ (trẻ dưới 14 tuổi không nhập CCCD trẻ và liên kết giám hộ sau xác minh tại quầy).
-2. **Khám lâm sàng & gọi số TV:** Nha sĩ chọn phòng điều trị trong ngày (Phụ tá chọn Nha sĩ hỗ trợ hoặc làm việc độc lập). Khi Nha sĩ nhấn **Gọi số** hoặc **Vào khám ngay →** trên lượt đang mời lúc đồng hồ TV hết đếm ngược, hệ thống gọi lên màn hình TV (`/queue/display`). Trong ca khám có thể cập nhật FDI 2D/3D, tải ảnh X-quang đối chiếu, kê đơn, hoàn tất khám hoặc **Hủy khám** kèm lý do.
-3. **Thanh toán & phát thuốc:** Tại `/management/invoices`, thu ngân thu toàn bộ số còn nợ qua Tiền mặt hoặc VNPAY PAY. Mục **Trả góp qua thẻ** mở phương án do VNPAY cung cấp khi cấu hình Sandbox đã sẵn sàng. Bàn giao thuốc tại `/management/medicine-dispensing` sau khi hóa đơn đã thanh toán đủ.
-4. **OTP demo cục bộ:** Với CSDL mẫu, đặt `"DevelopmentOtp": { "Enabled": true }` trong `appsettings.Development.json` rồi khởi động lại Backend. Khi chưa cấu hình SMS, **Quên mật khẩu** và **Kích hoạt tài khoản** hiển thị mã demo 6 chữ số (khi không đủ điều kiện loopback Development, yêu cầu OTP trả `503`).
-
-### 6.3. Checklist trước khi demo
-
-- PostgreSQL (`dental_db` hoặc dịch vụ local) đang chạy ở cổng `5432` và chấp nhận kết nối (`pg_isready`).
-- Backend đang chạy tại `http://localhost:5000` và truy cập được `http://localhost:5000/swagger`.
-- Frontend đang chạy tại `http://localhost:5173` và trang đặt lịch công khai tải được danh mục buổi khám.
-- Đã điền `ViettelTts:Token` trong `appsettings.Development.json` nếu muốn demo giọng đọc AI gọi số trên màn hình TV (`/queue/display`).
-- Kiểm tra nhanh chuỗi nghiệp vụ chính: Đặt lịch → Tiếp đón đối soát/quét QR CCCD → Nha sĩ chọn phòng & gọi số TV → Khám lâm sàng & cập nhật sơ đồ răng FDI 2D/3D (đối chiếu phim X-quang) → Kê đơn thuốc A5 → Thu ngân thanh toán & in biên lai K80 → Phát thuốc.
-
----
-
-## 7. Kiểm tra biên dịch, xử lý sự cố và triển khai Production
-
-### 7.1. Lệnh kiểm tra biên dịch
-
-Chạy tại thư mục gốc `PK_NK_HG`:
-
-```bash
-# Kiểm tra biên dịch 4 project Backend (.NET 10)
-dotnet build backend/DentalClinic.sln -c Debug
-
-# Kiểm tra kiểu TypeScript và đóng gói Frontend (Vite)
-npm --prefix frontend run build
+```text
+http://localhost:5173
 ```
 
-*(Nếu Backend đang chạy ở chế độ `Debug` làm khóa tệp DLL trong `bin/Debug`, dùng `dotnet build backend/src/Dental.Api/Dental.Api.csproj -c Release`.)*
+---
 
-### 7.2. Xử lý sự cố thường gặp
+## Quy trình migration database
 
-| Triệu chứng / Lỗi | Nguyên nhân | Cách khắc phục |
-|---|---|---|
-| Backend báo thiếu `ConnectionStrings:Default`, `Jwt:Secret` hoặc `IdentitySecurity:HmacKey` | Chưa tạo `appsettings.Development.json` (hoặc khóa ngắn hơn 32 byte). | Kiểm tra lại cấu hình ở [Mục 4.1](#41-cấu-hình-backend) và khởi động lại API. |
-| Lỗi đăng nhập PostgreSQL (`28P01`) | Mật khẩu trong `ConnectionStrings:Default` khác mật khẩu đã khởi tạo trước đó trong volume Docker `pgdata` hoặc đụng PostgreSQL cài cục bộ trên cùng cổng `5432`. | Đặt đúng mật khẩu đã tạo hoặc tắt bớt một dịch vụ PostgreSQL đang chiếm cổng `5432`. |
-| `docker compose up -d` báo `dockerDesktopLinuxEngine` | **Docker Desktop** chưa mở hoặc chưa khởi động xong. | Mở Docker Desktop, chờ *Engine running* rồi chạy lại. |
-| Lỗi `Address already in use` ở cổng `5000`, `5173` hoặc `5432` | Tiến trình cũ đang chiếm cổng. | Đóng tiến trình đang chạy hoặc kiểm tra PID đang giữ cổng (trên PowerShell: `Get-NetTCPConnection -LocalPort 5000,5173,5432`). |
-| Frontend mở được nhưng không tải được dữ liệu | Backend chưa chạy ở cổng `5000` hoặc `VITE_API_BASE_URL` sai. | Kiểm tra `http://localhost:5000/swagger` hoặc `/api/queue/display`; đảm bảo `VITE_API_BASE_URL` trống khi dùng proxy dev `localhost:5173`. |
-| Quên mật khẩu / Kích hoạt báo `503` khi demo không có SMS | API đang chạy `Production` hoặc chưa bật `DevelopmentOtp:Enabled`. | Đảm bảo `ASPNETCORE_ENVIRONMENT=Development` và đặt `"DevelopmentOtp": { "Enabled": true }` trong `appsettings.Development.json`. |
+Dự án đã có sẵn **14 EF Core migrations** (mới nhất [AddVnpayPaymentAttempts](backend/src/Dental.Infrastructure/Migrations/20261206113147_AddVnpayPaymentAttempts.cs), ánh xạ **28 bảng nghiệp vụ**). Khi chạy Backend, `Program.cs` tự động kiểm tra và cập nhật database mới nhất.
 
-### 7.3. Triển khai Cloud và Production
+Khi có nhu cầu phát triển thêm bảng hoặc cột mới, chạy lệnh từ thư mục gốc dự án:
 
-- Để đóng gói container Backend, sử dụng [backend/Dockerfile](backend/Dockerfile); phía Frontend cấu hình `VITE_API_BASE_URL` trỏ tới origin Backend.
-- Khi vận hành **Production thực tế cho phòng khám**:
-  1. Cấp toàn bộ khóa (`ConnectionStrings__Default`, `Jwt__Secret`, `IdentitySecurity__HmacKey`, Twilio/VNPAY/Viettel AI) qua Environment Variables hoặc Secret Manager của máy chủ.
-  2. Đặt `ASPNETCORE_ENVIRONMENT=Production` và `Seed__DemoUsers=false`.
-  3. Bật HTTPS, cấu hình `Cors__AllowedOrigins` và `ReverseProxy__TrustForwardedHeaders` đúng tên miền, sao lưu PostgreSQL (`pg_dump`) và thư mục ảnh định kỳ.
-  4. Chỉ bật `VnpayPayment__Enabled=true` khi đã có thông tin merchant và endpoint IPN HTTPS hợp lệ.
+```bash
+dotnet ef migrations add <TenMigration> --context DentalDbContext --project backend/src/Dental.Infrastructure --startup-project backend/src/Dental.Api
+```
+
+Cập nhật thủ công vào database:
+
+```bash
+dotnet ef database update --context DentalDbContext --project backend/src/Dental.Infrastructure --startup-project backend/src/Dental.Api
+```
 
 ---
 
-## 8. Thông tin đồ án và giấy phép
+## Gọi số phòng chờ TV và Thanh toán VNPAY
 
-- **Đề tài:** Xây dựng Hệ thống quản lý phòng khám nha khoa Hoàng Gia
-- **Trường / Đơn vị:** Trường Đại học Thủ Dầu Một – Viện Công nghệ số
-- **Ngành:** Công nghệ thông tin
-- **Sinh viên thực hiện:** Nguyễn Ngô Vũ Hoàng Gia
-- **MSSV:** `2224802010628` – **Lớp:** `D22CNTT02` – **Khóa:** `2022–2027`
-- **Giảng viên hướng dẫn:** ThS. Ngô Thị Ngọc Dịu
-- **Giấy phép:** Dự án phục vụ mục đích học tập và nghiên cứu khoa học.
+- **Màn hình phòng chờ TV** công khai tại:
+
+```text
+http://localhost:5173/queue/display
+```
+
+  - Hiển thị lời mời khám hiệu lực trong 15 giây khi Nha sĩ hoặc Phụ tá bấm gọi số.
+  - Nếu có `ViettelTts:Token` trong `appsettings.Development.json`, hệ thống tự tổng hợp giọng đọc AI phát âm thanh qua API công khai; nếu bỏ trống vẫn hiển thị số và phát chuông báo mặc định.
+
+- **Thanh toán VNPAY** tại màn hình thu ngân (`/management/invoices`):
+  - Hỗ trợ thu toàn bộ số còn nợ qua **Tiền mặt**, **Chuyển khoản thủ công**, **VNPAY QR PAY** và thử **Trả góp qua thẻ (Installment Sandbox)** khi bật cấu hình Sandbox tương ứng.
+
+---
+
+## API và Swagger
+
+Trong môi trường `Development`, Swagger UI được bật tự động để tra cứu và test API.
+
+Sau khi chạy backend, mở trình duyệt tại:
+
+```text
+http://localhost:5000/swagger
+```
+
+Nhấn **Authorize** và nhập `Bearer {jwt_token}` lấy từ `/api/auth/login` để gọi các endpoint yêu cầu phân quyền RBAC.
+
+---
+
+## Tài khoản demo
+
+Khi chạy ở môi trường `Development` với `Seed:DemoUsers = true`, đăng nhập tại `http://localhost:5173/login` bằng các tài khoản mẫu sau:
+
+| Vai trò | Mã vai trò | Tài khoản (SĐT / CCCD) | Mật khẩu mặc định |
+|---|---|---|---|
+| **Quản trị viên** | `ADMIN` | `0900000001` | `AdminPassword@123` |
+| **Lễ tân / Thu ngân** | `RECEPTIONIST` | `0900000002` | `DemoPassword@123` |
+| **Nha sĩ** | `DENTIST` | `0900000003` | `DemoPassword@123` |
+| **Phụ tá** | `ASSISTANT` | `0900000004` | `DemoPassword@123` |
+| **Bệnh nhân** | `PATIENT` | `074088001234` | `DemoPassword@123` |
+| **Người giám hộ** | `PATIENT` | `074088005678` | `DemoPassword@123` |
+
+*(Ngoài ra còn có Lễ tân 2 `0900000012`, Nha sĩ 2 `0900000013`, Phụ tá 2 `0900000014` và Bệnh nhân 3 `074082009012` dùng chung mật khẩu `DemoPassword@123`.)*
+
+---
+
+## Checklist trước khi demo
+
+Trước khi báo cáo/demo, kiểm tra nhanh PostgreSQL đang chạy:
+
+```bash
+docker ps
+```
+
+Chạy backend ở terminal 1:
+
+```bash
+dotnet run --project backend/src/Dental.Api
+```
+
+Chạy frontend ở terminal 2:
+
+```bash
+cd frontend
+npm run dev
+```
+
+Checklist:
+
+- PostgreSQL đã bật ở cổng `5432`.
+- Backend chạy không lỗi tại `http://localhost:5000`.
+- Frontend chạy không lỗi tại `http://localhost:5173`.
+- Đã bật `"DevelopmentOtp": { "Enabled": true }` nếu demo OTP kích hoạt/quên mật khẩu không có SMS Twilio.
+- Đã điền `ViettelTts:Token` nếu demo giọng đọc AI trên màn hình TV.
+- Test nhanh chuỗi luồng chính:
+  - đặt lịch trực tuyến và tiếp đón đối soát CCCD tại quầy,
+  - Nha sĩ chọn phòng và gọi số lên màn hình TV (`/queue/display`),
+  - xem cảnh báo dị ứng/sinh hiệu và bắt đầu khám,
+  - cập nhật sơ đồ răng FDI 2D/3D và đối chiếu phim X-quang,
+  - kê đơn thuốc điện tử và in mẫu A5,
+  - thu tiền hóa đơn và in biên lai K80,
+  - phát thuốc theo hóa đơn đã thanh toán,
+  - xác nhận tiêu hao vật tư theo ca và xem báo cáo doanh thu.
+
+---
+
+## Hướng phát triển tiếp theo
+
+Một số hướng có thể mở rộng thêm sau đồ án:
+
+- Quản lý chuỗi nhiều chi nhánh phòng khám trên cùng hệ thống.
+- Tích hợp đối soát Bảo hiểm Y tế (BHYT) và phát hành hóa đơn điện tử.
+- Hỗ trợ chuẩn ảnh chẩn đoán nha khoa DICOM chuyên sâu.
+- Bổ sung phân hệ xếp lịch trực và quản lý ca làm việc nhân sự.
+- Tích hợp tra soát giao dịch (`QUERYDR`) và hoàn tiền trực tuyến qua VNPAY.
+- Xây dựng ứng dụng di động nhắc lịch hẹn tái khám cho bệnh nhân.
+- Thiết lập pipeline CI/CD tự động kiểm thử, build container ([backend/Dockerfile](backend/Dockerfile)) và triển khai.
+
+---
+
+## Mục tiêu dự án
+
+Dự án được thực hiện nhằm xây dựng một hệ thống quản lý vận hành và hồ sơ lâm sàng nha khoa hoàn chỉnh, áp dụng các kiến thức:
+
+- phát triển ứng dụng web SPA với Vue 3, TypeScript và Three.js,
+- xây dựng RESTful API trên ASP.NET Core 10 theo Clean Architecture,
+- thiết kế cơ sở dữ liệu quan hệ PostgreSQL và Entity Framework Core,
+- xác thực JWT, phân quyền RBAC và bảo mật dữ liệu định danh với Keyed HMAC,
+- xử lý nghiệp vụ y tế theo từng phân hệ chuyên môn,
+- tích hợp các dịch vụ thực tế (VNPAY, SMS OTP, AI Text-to-Speech),
+- tối ưu trải nghiệm người dùng trên máy tính và thiết bị di động,
+- kiểm thử và hoàn thiện sản phẩm để demo bảo vệ đồ án.
+
+---
+
+## Tác giả
+
+**Nguyễn Ngô Vũ Hoàng Gia** — MSSV: `2224802010628` — Lớp: `D22CNTT02`
+
+Trường Đại học Thủ Dầu Một – Viện Công nghệ số (Giảng viên hướng dẫn: ThS. Ngô Thị Ngọc Dịu).
+
+Dự án phục vụ mục đích học tập, nghiên cứu khoa học và báo cáo đồ án tốt nghiệp.
