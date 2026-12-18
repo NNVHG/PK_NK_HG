@@ -26,6 +26,7 @@ const AUTH_STORAGE_KEY = 'dental_auth_browser_session_v1';
 const LEGACY_TAB_STORAGE_KEY = 'dental_auth_tab_session_v1';
 const LEGACY_DEV_STORAGE_KEY = 'dental_auth_session_v1';
 export const PATIENT_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+export const STAFF_IDLE_TIMEOUT_MS = 60 * 60 * 1000;
 const SESSION_VERIFY_INTERVAL_MS = 10 * 1000;
 const SESSION_VERIFY_MIN_GAP_MS = 3 * 1000;
 const ACTIVITY_EVENTS = ['mousedown', 'keydown', 'touchstart', 'scroll', 'click', 'mousemove'] as const;
@@ -153,6 +154,10 @@ export const useAuthStore = defineStore('auth', () => {
     return roleCode === 'PATIENT';
   }
 
+  function getIdleTimeoutMs(roleCode = user.value?.roleCode): number {
+    return isPatientRole(roleCode) ? PATIENT_IDLE_TIMEOUT_MS : STAFF_IDLE_TIMEOUT_MS;
+  }
+
   function clearIdleTimer() {
     if (idleTimer !== null) {
       clearTimeout(idleTimer);
@@ -201,9 +206,7 @@ export const useAuthStore = defineStore('auth', () => {
     clearIdleTimer();
     if (!token.value) return;
 
-    const expiresAt = isPatientRole()
-      ? Math.min(tokenExpiresAt, lastActiveAt.value + PATIENT_IDLE_TIMEOUT_MS)
-      : tokenExpiresAt;
+    const expiresAt = Math.min(tokenExpiresAt, lastActiveAt.value + getIdleTimeoutMs());
     const remaining = expiresAt - now;
     if (remaining <= 0) {
       expireSession();
@@ -220,7 +223,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   function checkSessionExpiry(now = Date.now()): boolean {
     if (!token.value) return false;
-    if (tokenExpiresAt <= now || (isPatientRole() && now - lastActiveAt.value >= PATIENT_IDLE_TIMEOUT_MS)) {
+    if (tokenExpiresAt <= now || now - lastActiveAt.value >= getIdleTimeoutMs()) {
       expireSession();
       return true;
     }
@@ -228,7 +231,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function recordActivity(now = Date.now()) {
-    if (!token.value || checkSessionExpiry(now) || !isPatientRole()) return;
+    if (!token.value || checkSessionExpiry(now)) return;
 
     lastActiveAt.value = now;
     if (now - lastPersistedActivityAt >= ACTIVITY_PERSIST_THROTTLE_MS) {
@@ -252,7 +255,7 @@ export const useAuthStore = defineStore('auth', () => {
     if (!stored) return;
     const expiry = readTokenExpiry(stored.token);
     if (expiry <= now || stored.lastActiveAt > now ||
-        (isPatientRole(stored.user.roleCode) && now - stored.lastActiveAt >= PATIENT_IDLE_TIMEOUT_MS)) {
+        now - stored.lastActiveAt >= getIdleTimeoutMs(stored.user.roleCode)) {
       removePersistedSession();
       return;
     }
@@ -281,7 +284,7 @@ export const useAuthStore = defineStore('auth', () => {
 
     const expiry = readTokenExpiry(next.token);
     if (expiry <= now || next.lastActiveAt > now ||
-        (isPatientRole(next.user.roleCode) && now - next.lastActiveAt >= PATIENT_IDLE_TIMEOUT_MS)) {
+        now - next.lastActiveAt >= getIdleTimeoutMs(next.user.roleCode)) {
       clearSession(false);
       if (hadSession) emitSessionExpiredEvent();
       return;
