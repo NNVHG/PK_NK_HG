@@ -1032,7 +1032,7 @@ watch([workspaceDialog, showWorkspaceModal], ([dialog, open]) => {
   if (!open && dialog.open) dialog.close();
 }, { flush: 'post' });
 
-watch(() => [authStore.token, authStore.role, authStore.user?.userId, isPortalRoute.value], () => {
+watch(() => `${authStore.token ?? ''}:${authStore.role ?? ''}:${authStore.user?.userId ?? ''}:${isPortalRoute.value}`, () => {
   workspaceRequest++;
   staffWorkspace.value = null;
   workspaceOptions.value = null;

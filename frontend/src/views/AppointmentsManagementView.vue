@@ -123,7 +123,7 @@
               </button>
             </div>
             <button
-              v-if="deskDate !== todayDateStr || deskSearchKeyword.trim() !== ''"
+              v-if="deskShowAllUpcoming || deskDate !== todayDateStr || deskSearchKeyword.trim() !== ''"
               type="button"
               class="app-btn app-btn--secondary"
               :disabled="deskBusy"
@@ -141,10 +141,17 @@
           <label for="desk-day">Ngày hẹn</label>
           <div class="date-filter-controls">
             <DateFilterPicker v-model="deskDate" input-id="desk-day" label="Ngày hẹn"
-              :today="todayDateStr" :disabled="deskBusy" required @change="loadDesk(1)" />
-            <button type="button" class="date-today-chip" :aria-pressed="deskDate === todayDateStr"
+              :today="todayDateStr" :disabled="deskBusy" required @change="onDeskDateChange" />
+            <button type="button" class="date-today-chip" :aria-pressed="!deskShowAllUpcoming && deskDate === todayDateStr"
               :disabled="deskBusy" @click="setDeskToday">Hôm nay</button>
+            <button type="button" class="date-today-chip date-upcoming-chip" :aria-pressed="deskShowAllUpcoming"
+              :disabled="deskBusy"
+              :title="`Hiện tất cả lịch hẹn từ ${formatDate(deskRangeFrom)} đến ${formatDate(upcomingEndDate)}`"
+              @click="showAllUpcomingDesk">Tất cả (1 tháng)</button>
           </div>
+          <small v-if="deskShowAllUpcoming" class="desk-range-hint">
+            Đang hiện từ {{ formatDate(deskRangeFrom) }} đến {{ formatDate(upcomingEndDate) }}
+          </small>
         </div>
       </form>
 
@@ -154,11 +161,12 @@
       </div>
 
       <div v-else-if="!filteredDeskRows.length" class="empty-state">
-        <p>Không có lịch hẹn nào phù hợp với điều kiện tìm kiếm ngày {{ formatDate(deskDate) }}.</p>
+        <p v-if="deskShowAllUpcoming">Không có lịch hẹn nào phù hợp từ {{ formatDate(deskRangeFrom) }} đến {{ formatDate(upcomingEndDate) }}.</p>
+        <p v-else>Không có lịch hẹn nào phù hợp với điều kiện tìm kiếm ngày {{ formatDate(deskDate) }}.</p>
       </div>
 
       <Transition v-else name="appt-page-swap" mode="out-in">
-        <div :key="'desk-page-' + deskPage + '-' + deskDate + '-' + deskSearchKeyword" class="confirmed-table-wrap">
+        <div :key="'desk-page-' + (deskShowAllUpcoming ? 'all-month' : deskDate) + '-' + deskPage + '-' + deskSearchKeyword" class="confirmed-table-wrap">
           <table class="confirmed-table">
             <thead>
               <tr>
@@ -173,6 +181,9 @@
             <tbody>
               <tr v-for="item in filteredDeskRows" :key="item.appointmentId">
                 <td class="cell-time">
+                  <div v-if="deskShowAllUpcoming" class="desk-appt-date" :class="{ 'desk-appt-date--today': item.appointmentDate === todayDateStr }">
+                    {{ item.appointmentDate === todayDateStr ? `Hôm nay · ${formatDate(item.appointmentDate)}` : formatDate(item.appointmentDate) }}
+                  </div>
                   <strong>{{ formatSessionLabel(item.slotTime) }}</strong>
                   <div class="patient-cell-code">{{ item.slotTime.slice(0, 5) }}</div>
                   <span v-if="item.queueNumber" class="badge-queue">STT #{{ item.queueNumber }}</span>
@@ -1014,6 +1025,9 @@ function formatCurrency(amount: number): string {
 // ============================================================================
 const deskPageSize = 100;
 const deskDate = ref(todayDateStr);
+const deskRangeFrom = ref(todayDateStr);
+const deskShowAllUpcoming = ref(false);
+const upcomingEndDate = computed(() => latestBookingDate(deskRangeFrom.value));
 const deskSearchKeyword = ref('');
 const deskRows = ref<AppointmentResponse[]>([]);
 const filteredDeskRows = computed(() =>
@@ -1034,12 +1048,21 @@ async function loadDesk(page = 1) {
   deskLoading.value = true;
   deskBusy.value = true;
   try {
-    const data = await appointmentsService.getForDesk(
-      deskDate.value,
-      page,
-      'Scheduled',
-      deskPageSize
-    );
+    const data = deskShowAllUpcoming.value
+      ? await appointmentsService.getForDesk(
+          undefined,
+          page,
+          'Scheduled',
+          deskPageSize,
+          deskRangeFrom.value,
+          upcomingEndDate.value
+        )
+      : await appointmentsService.getForDesk(
+          deskDate.value,
+          page,
+          'Scheduled',
+          deskPageSize
+        );
     deskRows.value = data.items;
     deskPage.value = page;
     deskTotal.value = data.totalCount;
@@ -1052,13 +1075,26 @@ async function loadDesk(page = 1) {
   }
 }
 
+function onDeskDateChange() {
+  deskShowAllUpcoming.value = false;
+  void loadDesk(1);
+}
+
 function setDeskToday() {
-  if (deskDate.value === todayDateStr) return;
+  if (!deskShowAllUpcoming.value && deskDate.value === todayDateStr) return;
+  deskShowAllUpcoming.value = false;
   deskDate.value = todayDateStr;
   void loadDesk(1);
 }
 
+function showAllUpcomingDesk() {
+  deskRangeFrom.value = vietnamDateTime().date;
+  deskShowAllUpcoming.value = true;
+  void loadDesk(1);
+}
+
 function resetDeskFilters() {
+  deskShowAllUpcoming.value = false;
   deskDate.value = todayDateStr;
   deskSearchKeyword.value = '';
   void loadDesk(1);
@@ -1468,7 +1504,7 @@ async function executeQuickCheckIn(
     `Đã tiếp đón ${entry.patientName} (STT #${entry.queueNumber})` +
     (matchedAppointmentId ? ` theo lịch hẹn #${matchedAppointmentId}.` : ' (vãng lai).')
   );
-  if (deskDate.value === todayDateStr) {
+  if (deskShowAllUpcoming.value || deskDate.value === todayDateStr) {
     await loadDesk(1);
   }
   return entry;
@@ -2622,10 +2658,14 @@ onBeforeUnmount(() => {
   background: #f8fafc;
 }
 
+.appointment-filters {
+  --desk-filter-date-width: 28rem;
+}
+
 .date-filter-controls {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(9.5rem, 1fr) auto auto;
   align-items: center;
   gap: .35rem;
 }
@@ -2644,6 +2684,7 @@ onBeforeUnmount(() => {
   font: inherit;
   font-size: .85rem;
   font-weight: 650;
+  white-space: nowrap;
   cursor: pointer;
 }
 .date-today-chip:hover:not(:disabled),
@@ -2653,6 +2694,30 @@ onBeforeUnmount(() => {
   color: #1d4ed8;
 }
 .date-today-chip:disabled { opacity: .55; cursor: not-allowed; }
+.desk-range-hint {
+  display: block;
+  margin-top: .35rem;
+  color: #1d4ed8;
+  font-size: .8rem;
+  font-weight: 500;
+}
+.desk-appt-date {
+  margin-bottom: .15rem;
+  color: #334155;
+  font-size: .78rem;
+  font-weight: 600;
+}
+.desk-appt-date--today {
+  color: #1d4ed8;
+}
+@media (max-width: 560px) {
+  .date-filter-controls {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .date-filter-controls .date-upcoming-chip {
+    grid-column: 1 / -1;
+  }
+}
 
 .confirmed-table-wrap {
   overflow-x: auto;

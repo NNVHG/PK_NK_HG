@@ -28,7 +28,7 @@ onMounted(() => phoneInput.value?.focus());
 let active = true;
 function clear() { newPhone.value = ''; confirmed.value = false; error.value = ''; message.value = ''; }
 onUnmounted(() => { active = false; clear(); if (returnFocus?.isConnected) returnFocus.focus(); });
-watch(() => [auth.user?.userId, auth.role], () => { active = false; clear(); });
+watch(() => `${auth.user?.userId ?? ''}:${auth.role ?? ''}`, () => { active = false; clear(); });
 watch(newPhone, () => { confirmed.value = false; message.value = ''; });
 async function submit() {
   if (busy.value || !active || auth.role !== 'ADMIN' || !confirmed.value) return;

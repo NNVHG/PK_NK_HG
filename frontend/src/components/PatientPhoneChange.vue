@@ -41,7 +41,7 @@ let active = true, revision = 0;
 const current = (version: number) => active && revision === version && auth.user?.userId === owner && auth.role === 'PATIENT';
 function clearReview() { revision++; preview.value = null; currentPassword.value = ''; scopeConfirmed.value = false; message.value = ''; }
 watch(newPhone, () => { clearReview(); error.value = ''; });
-watch(() => [auth.user?.userId, auth.role], () => { active = false; clearReview(); newPhone.value = ''; error.value = ''; });
+watch(() => `${auth.user?.userId ?? ''}:${auth.role ?? ''}`, () => { active = false; clearReview(); newPhone.value = ''; error.value = ''; });
 onUnmounted(() => { active = false; clearReview(); newPhone.value = ''; error.value = ''; });
 interface ApiErrorLike {
   response?: {

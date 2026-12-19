@@ -5,5 +5,7 @@ public sealed record AppointmentQueryRequest(
     int? PatientId = null,
     string? Status = null,
     int Page = 1,
-    int PageSize = 20
+    int PageSize = 20,
+    DateOnly? FromDate = null,
+    DateOnly? ToDate = null
 );

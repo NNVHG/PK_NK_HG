@@ -518,7 +518,7 @@ async function complete() {
   } finally { if (ticket === version) busy.value = false; }
 }
 watch(visitId, load, { immediate: true });
-watch(() => [auth.role, auth.user?.userId], load);
+watch(() => `${auth.role ?? ''}:${auth.user?.userId ?? ''}`, load);
 onUnmounted(() => { version++; ready.value = false; store.replace(null); visit.value = null; correctionDiagnosis.value = ''; correctionNotes.value = ''; unlockReason.value = ''; unlockHistory.value = []; error.value = ''; success.value = ''; confirmed.value = false; });
 </script>
 

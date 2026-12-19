@@ -1134,7 +1134,7 @@ watch(keyword, () => {
   clearTimeout(searchTimer); searchSequence++; clearSelection(); patients.value = []; searched.value = false; searchError.value = ''; searching.value = false;
   if (keyword.value.trim() && canCheckIn.value) searchTimer = setTimeout(() => { void searchPatients(1); }, 350);
 });
-watch(() => [auth.user?.userId, auth.role], () => {
+watch(() => `${auth.user?.userId ?? ''}:${auth.role ?? ''}`, () => {
   qrScanGeneration++;
   closeQr();
   clearTimeout(searchTimer);
@@ -1144,7 +1144,18 @@ watch(() => [auth.user?.userId, auth.role], () => {
   clearSelection();
   keyword.value = '';
   deskRows.value = [];
+  deskTotal.value = 0;
+  deskNext.value = false;
+  deskPage.value = 1;
+  deskError.value = '';
+  deskLoading.value = false;
+  openDeskEntries.value = {};
   waitingRows.value = [];
+  waitingTotal.value = 0;
+  waitingNext.value = false;
+  waitingPage.value = 1;
+  waitingError.value = '';
+  waitingLoading.value = false;
   patients.value = [];
 }, { flush: 'sync' });
 watch(checkInPhone, resetGuardianAccountSearch);

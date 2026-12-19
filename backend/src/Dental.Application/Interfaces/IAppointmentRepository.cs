@@ -22,4 +22,14 @@ public interface IAppointmentRepository
         CancellationToken ct = default,
         int? ownerUserId = null,
         bool includeUnlinked = false);
+    Task<(IReadOnlyList<Appointment> Items, int TotalCount)> GetAppointmentsInRangeAsync(
+        DateOnly? fromDate,
+        DateOnly? toDate,
+        int? patientId,
+        string? status,
+        int page,
+        int pageSize,
+        CancellationToken ct = default,
+        int? ownerUserId = null,
+        bool includeUnlinked = false);
 }

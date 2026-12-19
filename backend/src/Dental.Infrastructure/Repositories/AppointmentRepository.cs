@@ -68,15 +68,11 @@ public sealed class AppointmentRepository : IAppointmentRepository
     public Task<bool> HasCompletedVisitForPatientAsync(int patientId, CancellationToken ct = default)
         => _db.Visits.AnyAsync(v => v.PatientId == patientId && v.Status == VisitStatuses.Completed, ct);
 
-    public async Task<(IReadOnlyList<Appointment> Items, int TotalCount)> GetAppointmentsAsync(
-        DateOnly? date,
+    private IQueryable<Appointment> BuildAppointmentsQuery(
         int? patientId,
         string? status,
-        int page,
-        int pageSize,
-        CancellationToken ct = default,
-        int? ownerUserId = null,
-        bool includeUnlinked = false)
+        int? ownerUserId,
+        bool includeUnlinked)
     {
         var query = _db.Appointments
             .AsNoTracking()
@@ -102,20 +98,67 @@ public sealed class AppointmentRepository : IAppointmentRepository
                     g.GuardianPatient.User != null &&
                     g.GuardianPatient.User.IsActive)));
 
-        if (date.HasValue)
-            query = query.Where(a => a.AppointmentDate == date.Value);
-
         if (patientId.HasValue)
             query = query.Where(a => a.PatientId == patientId.Value);
 
         if (!string.IsNullOrWhiteSpace(status))
             query = query.Where(a => a.Status == status);
 
+        return query;
+    }
+
+    public async Task<(IReadOnlyList<Appointment> Items, int TotalCount)> GetAppointmentsAsync(
+        DateOnly? date,
+        int? patientId,
+        string? status,
+        int page,
+        int pageSize,
+        CancellationToken ct = default,
+        int? ownerUserId = null,
+        bool includeUnlinked = false)
+    {
+        var query = BuildAppointmentsQuery(patientId, status, ownerUserId, includeUnlinked);
+
+        if (date.HasValue)
+            query = query.Where(a => a.AppointmentDate == date.Value);
+
         var totalCount = await query.CountAsync(ct);
 
         var items = await query
             .OrderByDescending(a => a.CreatedAt)
             .ThenByDescending(a => a.AppointmentId)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        return (items, totalCount);
+    }
+
+    public async Task<(IReadOnlyList<Appointment> Items, int TotalCount)> GetAppointmentsInRangeAsync(
+        DateOnly? fromDate,
+        DateOnly? toDate,
+        int? patientId,
+        string? status,
+        int page,
+        int pageSize,
+        CancellationToken ct = default,
+        int? ownerUserId = null,
+        bool includeUnlinked = false)
+    {
+        var query = BuildAppointmentsQuery(patientId, status, ownerUserId, includeUnlinked);
+
+        if (fromDate.HasValue)
+            query = query.Where(a => a.AppointmentDate >= fromDate.Value);
+
+        if (toDate.HasValue)
+            query = query.Where(a => a.AppointmentDate <= toDate.Value);
+
+        var totalCount = await query.CountAsync(ct);
+
+        var items = await query
+            .OrderBy(a => a.AppointmentDate)
+            .ThenBy(a => a.SlotTime)
+            .ThenBy(a => a.AppointmentId)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(ct);

@@ -40,10 +40,16 @@
       <div class="scanner-body">
         <!-- TAB 1: CAMERA SCANNER -->
         <template v-if="activeMode === 'camera'">
-          <div class="scanner-viewport">
+          <div
+            ref="viewportRef"
+            class="scanner-viewport"
+            :class="{ 'scanner-viewport--interactive': isStreaming && !scanSuccess && !cameraError && !isLoading }"
+            @click="handleViewportFocus"
+          >
             <video
               ref="videoRef"
               class="scanner-video"
+              :style="zoomMode === 'digital' && zoomLevel > 1 ? { transform: `scale(${zoomLevel})`, transformOrigin: '50% 50%' } : undefined"
               playsinline
               muted
               autoplay
@@ -53,7 +59,13 @@
             <canvas ref="canvasRef" class="scanner-canvas-hidden" aria-hidden="true"></canvas>
 
             <!-- Target Viewfinder & Laser Beam -->
-            <div class="scanner-reticle" :class="{ 'scanner-reticle--success': scanSuccess }">
+            <div
+              class="scanner-reticle"
+              :class="{
+                'scanner-reticle--success': scanSuccess,
+                'scanner-reticle--focusing': refocusing && !focusIndicator
+              }"
+            >
               <div class="reticle-corner reticle-tl"></div>
               <div class="reticle-corner reticle-tr"></div>
               <div class="reticle-corner reticle-bl"></div>
@@ -67,6 +79,44 @@
               </div>
             </div>
 
+            <!-- Tap-to-focus ring & priority ROI indicator -->
+            <div
+              v-if="focusIndicator && isStreaming && !scanSuccess"
+              :key="focusIndicator.id"
+              class="focus-ring"
+              :class="{ 'focus-ring--active': focusIndicator.active }"
+              :style="{ left: `${focusIndicator.x}%`, top: `${focusIndicator.y}%` }"
+              aria-hidden="true"
+            >
+              <span class="focus-dot"></span>
+            </div>
+
+            <!-- Persistent subtle target pin when software ROI focus is pinned off-center -->
+            <div
+              v-if="scanTarget && !focusIndicator && isStreaming && !scanSuccess"
+              class="roi-pin"
+              :style="{ left: `${scanTargetViewport.x}%`, top: `${scanTargetViewport.y}%` }"
+              aria-hidden="true"
+            ></div>
+
+            <!-- Detected QR bounding-box lock-on highlight -->
+            <div
+              v-if="detectedBox && scanSuccess"
+              class="qr-lock-box"
+              :style="{
+                left: `${detectedBox.left}%`,
+                top: `${detectedBox.top}%`,
+                width: `${detectedBox.width}%`,
+                height: `${detectedBox.height}%`
+              }"
+              aria-hidden="true"
+            ></div>
+
+            <!-- Transient focus feedback pill -->
+            <div v-if="focusStatus && isStreaming && !scanSuccess" class="focus-status-pill" role="status" aria-live="polite">
+              {{ focusStatus }}
+            </div>
+
             <!-- Loading overlay when camera is initializing -->
             <div v-if="isLoading" class="scanner-loading-overlay">
               <span class="spin-icon">⏳</span>
@@ -74,10 +124,10 @@
             </div>
 
             <!-- Fallback or Error message inside viewport -->
-            <div v-if="cameraError" class="scanner-error-overlay">
+            <div v-if="cameraError" class="scanner-error-overlay" @click.stop>
               <span class="error-icon">⚠️</span>
               <p class="error-text">{{ cameraError }}</p>
-              <button type="button" class="app-btn app-btn--secondary app-btn--sm" @click="startScanner">
+              <button type="button" class="app-btn app-btn--secondary app-btn--sm" @click="startScanner()">
                 Thử lại camera
               </button>
             </div>
@@ -93,7 +143,7 @@
                 v-model="selectedDeviceId"
                 class="camera-select"
                 :disabled="isLoading"
-                @change="switchCamera"
+                @change="switchCamera($event)"
               >
                 <option v-for="(dev, idx) in videoDevices" :key="dev.deviceId" :value="dev.deviceId">
                   {{ dev.label || `Camera ${idx + 1}` }}
@@ -110,6 +160,50 @@
             >
               {{ refocusing ? 'Đang lấy nét…' : 'Lấy nét lại' }}
             </button>
+
+            <button
+              v-if="scanTarget"
+              type="button"
+              class="app-btn app-btn--secondary app-btn--sm"
+              @click="resetScanTarget"
+            >
+              Về giữa khung
+            </button>
+
+            <!-- Hardware or digital zoom control (universal across browsers & cameras) -->
+            <div
+              v-if="hasZoom"
+              class="toolbar-item zoom-control"
+              role="group"
+              :aria-label="zoomMode === 'digital' ? 'Thu phóng kỹ thuật số' : 'Thu phóng camera'"
+              :title="zoomMode === 'digital' ? 'Thu phóng kỹ thuật số (hỗ trợ cả webcam/trình duyệt không có zoom quang học)' : 'Thu phóng phần cứng camera'"
+            >
+              <button
+                type="button"
+                class="zoom-step-btn"
+                aria-label="Thu nhỏ camera"
+                :disabled="zoomLevel <= zoomMin"
+                @click="adjustZoom(-zoomStep)"
+              >−</button>
+              <input
+                v-model.number="zoomLevel"
+                type="range"
+                class="zoom-slider"
+                :min="zoomMin"
+                :max="zoomMax"
+                :step="zoomStep"
+                :aria-label="zoomMode === 'digital' ? 'Mức thu phóng kỹ thuật số' : 'Mức thu phóng camera'"
+                @input="setZoom(zoomLevel)"
+              />
+              <button
+                type="button"
+                class="zoom-step-btn"
+                aria-label="Phóng to camera"
+                :disabled="zoomLevel >= zoomMax"
+                @click="adjustZoom(zoomStep)"
+              >+</button>
+              <span class="zoom-badge">{{ zoomLevel.toFixed(1) }}×</span>
+            </div>
 
             <!-- Torch toggle if supported -->
             <button
@@ -201,7 +295,7 @@
 
       <footer class="scanner-footer">
         <span class="scanner-hint">
-          Đặt mã QR trong khung. Nếu hình bị mờ, giữ yên và dịch mã ra xa một chút.
+          Đặt mã QR trong khung — hệ thống tự động lấy nét và thu phóng khi mã nhỏ, hoặc chạm trực tiếp vào mã để ưu tiên quét.
         </span>
         <button type="button" class="app-btn app-btn--secondary" @click="handleClose">
           Đóng
@@ -228,6 +322,7 @@ const emit = defineEmits<{
   (e: 'success', data: { raw: string; identity: ScannedIdentity }): void;
 }>();
 
+const viewportRef = ref<HTMLElement | null>(null);
 const videoRef = ref<HTMLVideoElement | null>(null);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const quickUsbInput = ref<HTMLInputElement | null>(null);
@@ -248,10 +343,44 @@ const hasTorch = ref(false);
 const torchOn = ref(false);
 const canRefocus = ref(false);
 const refocusing = ref(false);
+const AUTO_ZOOM_MAX = 2.5;
+const AUTO_ZOOM_TRIGGER_RATIO = 0.24;
+const AUTO_ZOOM_TARGET_RATIO = 0.38;
+const AUTO_ZOOM_COOLDOWN_MS = 1000;
+const AUTO_ZOOM_RESET_MS = 4500;
+const AUTO_FOCUS_BOX_COOLDOWN_MS = 2000;
+const AUTO_FOCUS_BLUR_COOLDOWN_MS = 3500;
+
+const hasZoom = ref(false);
+const zoomMode = ref<'none' | 'hardware' | 'digital'>('none');
+const zoomMin = ref(1);
+const zoomMax = ref(1);
+const zoomStep = ref(0.1);
+const zoomLevel = ref(1);
+const autoZoomEnabled = ref(true);
+const autoZoomActive = ref(false);
+const scanTarget = ref<{ x: number; y: number } | null>(null);
+const scanTargetViewport = ref<{ x: number; y: number }>({ x: 50, y: 50 });
+const focusIndicator = ref<{ id: number; x: number; y: number; active: boolean } | null>(null);
+const focusStatus = ref('');
+const detectedBox = ref<{ left: number; top: number; width: number; height: number } | null>(null);
 
 let mediaStream: MediaStream | null = null;
 let scanTimer: ReturnType<typeof setTimeout> | null = null;
 let focusTimer: ReturnType<typeof setTimeout> | null = null;
+let focusUiTimer: ReturnType<typeof setTimeout> | null = null;
+let scanTargetTimer: ReturnType<typeof setTimeout> | null = null;
+let supportsSingleShot = false;
+let supportsContinuous = false;
+let supportsPointFocus = false;
+let hasManualTarget = false;
+let baseZoomLevel = 1;
+let scannerStartedAt = 0;
+let lastQrSeenAt = 0;
+let lastAutoZoomAt = 0;
+let lastAutoFocusAt = 0;
+let focusAttemptId = 0;
+let focusSeq = 0;
 let currentTicket = 0;
 
 /**
@@ -280,15 +409,261 @@ async function submitUsbCode() {
 }
 
 type WindowWithWebkitAudio = Window & { webkitAudioContext?: typeof AudioContext };
-type CameraCapabilities = MediaTrackCapabilities & { torch?: boolean; focusMode?: string[] };
-type CameraControls = MediaTrackConstraintSet & { torch?: boolean; focusMode?: string };
+interface FocusPoint { x: number; y: number }
+interface FrameRect { x: number; y: number; width: number; height: number }
+type ZoomCapability = { min?: number; max?: number; step?: number };
+type CameraCapabilities = MediaTrackCapabilities & {
+  torch?: boolean;
+  focusMode?: string[];
+  pointsOfInterest?: boolean | unknown[];
+  zoom?: ZoomCapability;
+};
+type CameraSettings = MediaTrackSettings & { zoom?: number };
+type CameraControls = MediaTrackConstraintSet & {
+  torch?: boolean;
+  focusMode?: string;
+  pointsOfInterest?: FocusPoint[];
+  zoom?: number;
+};
 interface DetectedBarcodeLike {
   rawValue?: string;
+  boundingBox?: { x: number; y: number; width: number; height: number };
 }
 interface BarcodeDetectorLike {
   detect(source: CanvasImageSource): Promise<DetectedBarcodeLike[]>;
 }
 type BarcodeDetectorConstructor = new (options?: { formats?: string[] }) => BarcodeDetectorLike;
+
+function clampUnit(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+function viewportPointToFrameNormalized(
+  px: number,
+  py: number,
+  cw: number,
+  ch: number,
+  vw: number,
+  vh: number,
+  digitalZoom = 1
+): FocusPoint {
+  if (cw <= 0 || ch <= 0 || vw <= 0 || vh <= 0) {
+    return { x: clampUnit(px / (cw || 1)), y: clampUnit(py / (ch || 1)) };
+  }
+  const z = digitalZoom > 1 ? digitalZoom : 1;
+  const unscaledX = cw / 2 + (px - cw / 2) / z;
+  const unscaledY = ch / 2 + (py - ch / 2) / z;
+  const scale = Math.max(cw / vw, ch / vh);
+  const renderedW = vw * scale;
+  const renderedH = vh * scale;
+  const offsetX = (renderedW - cw) / 2;
+  const offsetY = (renderedH - ch) / 2;
+  return {
+    x: clampUnit((unscaledX + offsetX) / renderedW),
+    y: clampUnit((unscaledY + offsetY) / renderedH)
+  };
+}
+
+function frameRectToViewportPercent(
+  rect: FrameRect,
+  cw: number,
+  ch: number,
+  vw: number,
+  vh: number,
+  digitalZoom = 1
+): { left: number; top: number; width: number; height: number } | null {
+  if (cw <= 0 || ch <= 0 || vw <= 0 || vh <= 0 || rect.width <= 0 || rect.height <= 0) return null;
+  const z = digitalZoom > 1 ? digitalZoom : 1;
+  const scale = Math.max(cw / vw, ch / vh);
+  const offsetX = (vw * scale - cw) / 2;
+  const offsetY = (vh * scale - ch) / 2;
+  const toScreenX = (fx: number) => cw / 2 + ((fx * scale - offsetX) - cw / 2) * z;
+  const toScreenY = (fy: number) => ch / 2 + ((fy * scale - offsetY) - ch / 2) * z;
+  const leftPx = toScreenX(rect.x);
+  const topPx = toScreenY(rect.y);
+  const rightPx = toScreenX(rect.x + rect.width);
+  const bottomPx = toScreenY(rect.y + rect.height);
+  const clampedLeft = Math.max(0, Math.min(cw, leftPx));
+  const clampedTop = Math.max(0, Math.min(ch, topPx));
+  const clampedRight = Math.max(clampedLeft, Math.min(cw, rightPx));
+  const clampedBottom = Math.max(clampedTop, Math.min(ch, bottomPx));
+  if (clampedRight - clampedLeft < 4 || clampedBottom - clampedTop < 4) return null;
+  return {
+    left: (clampedLeft / cw) * 100,
+    top: (clampedTop / ch) * 100,
+    width: ((clampedRight - clampedLeft) / cw) * 100,
+    height: ((clampedBottom - clampedTop) / ch) * 100
+  };
+}
+
+function framePointToViewportPercent(
+  point: FocusPoint,
+  cw: number,
+  ch: number,
+  vw: number,
+  vh: number,
+  digitalZoom = 1
+): FocusPoint {
+  if (cw <= 0 || ch <= 0 || vw <= 0 || vh <= 0) {
+    return { x: clampUnit(point.x) * 100, y: clampUnit(point.y) * 100 };
+  }
+  const z = digitalZoom > 1 ? digitalZoom : 1;
+  const scale = Math.max(cw / vw, ch / vh);
+  const offsetX = (vw * scale - cw) / 2;
+  const offsetY = (vh * scale - ch) / 2;
+  const sx = cw / 2 + ((point.x * vw * scale - offsetX) - cw / 2) * z;
+  const sy = ch / 2 + ((point.y * vh * scale - offsetY) - ch / 2) * z;
+  return { x: clampUnit(sx / cw) * 100, y: clampUnit(sy / ch) * 100 };
+}
+
+function computeRoiCrop(
+  width: number,
+  height: number,
+  sideRatio: number,
+  target: FocusPoint | null
+): FrameRect {
+  const side = Math.max(1, Math.round(Math.min(width, height) * sideRatio));
+  const cropW = Math.min(width, side);
+  const cropH = Math.min(height, side);
+  const cx = target ? target.x * width : width / 2;
+  const cy = target ? target.y * height : height / 2;
+  return {
+    x: Math.max(0, Math.min(width - cropW, Math.round(cx - cropW / 2))),
+    y: Math.max(0, Math.min(height - cropH, Math.round(cy - cropH / 2))),
+    width: cropW,
+    height: cropH
+  };
+}
+
+/**
+ * Percentile contrast stretch + light unsharp sharpening for dim, washed-out, or fixed-focus cameras.
+ */
+function enhanceImageData(
+  source: Uint8ClampedArray,
+  width: number,
+  height: number
+): Uint8ClampedArray | null {
+  const pixelCount = width * height;
+  if (width < 12 || height < 12 || source.length < pixelCount * 4) return null;
+  const lum = new Uint8Array(pixelCount);
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < pixelCount; i++) {
+    const o = i * 4;
+    const g = (source[o] * 77 + source[o + 1] * 150 + source[o + 2] * 29) >> 8;
+    lum[i] = g;
+    hist[g]++;
+  }
+  const lowTarget = Math.floor(pixelCount * 0.02);
+  const highTarget = Math.ceil(pixelCount * 0.98);
+  let acc = 0;
+  let pLow = 0;
+  let pHigh = 255;
+  for (let v = 0; v < 256; v++) {
+    acc += hist[v];
+    if (acc >= lowTarget) { pLow = v; break; }
+  }
+  acc = 0;
+  for (let v = 0; v < 256; v++) {
+    acc += hist[v];
+    if (acc >= highTarget) { pHigh = v; break; }
+  }
+  const range = Math.max(24, pHigh - pLow);
+  const gain = Math.min(3, 255 / range);
+  const stretched = new Uint8Array(pixelCount);
+  for (let i = 0; i < pixelCount; i++) {
+    const s = Math.round((lum[i] - pLow) * gain);
+    stretched[i] = s < 0 ? 0 : s > 255 ? 255 : s;
+  }
+  const out = new Uint8ClampedArray(pixelCount * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = y * width + x;
+      let val = stretched[idx];
+      if (x > 0 && x < width - 1 && y > 0 && y < height - 1) {
+        const sharp = val * 5 - stretched[idx - 1] - stretched[idx + 1] - stretched[idx - width] - stretched[idx + width];
+        val = Math.round(val * 0.65 + sharp * 0.35);
+        if (val < 0) val = 0;
+        else if (val > 255) val = 255;
+      }
+      const o = idx * 4;
+      out[o] = val;
+      out[o + 1] = val;
+      out[o + 2] = val;
+      out[o + 3] = 255;
+    }
+  }
+  return out;
+}
+
+/**
+ * Integral-image local adaptive binarization for laminated CCCD glare and uneven lighting.
+ */
+function adaptiveThresholdImageData(
+  source: Uint8ClampedArray,
+  width: number,
+  height: number
+): Uint8ClampedArray | null {
+  const pixelCount = width * height;
+  if (width < 16 || height < 16 || source.length < pixelCount * 4) return null;
+  const lum = new Uint8Array(pixelCount);
+  const stride = width + 1;
+  const integral = new Uint32Array(stride * (height + 1));
+  for (let y = 0; y < height; y++) {
+    let rowSum = 0;
+    const rowOff = y * width;
+    const intOff = (y + 1) * stride;
+    const prevOff = y * stride;
+    for (let x = 0; x < width; x++) {
+      const o = (rowOff + x) * 4;
+      const g = (source[o] * 77 + source[o + 1] * 150 + source[o + 2] * 29) >> 8;
+      lum[rowOff + x] = g;
+      rowSum += g;
+      integral[intOff + x + 1] = integral[prevOff + x + 1] + rowSum;
+    }
+  }
+  const radius = Math.max(6, Math.min(18, Math.round(Math.min(width, height) / 36)));
+  const out = new Uint8ClampedArray(pixelCount * 4);
+  for (let y = 0; y < height; y++) {
+    const y0 = Math.max(0, y - radius);
+    const y1 = Math.min(height - 1, y + radius);
+    const r0 = y0 * stride;
+    const r1 = (y1 + 1) * stride;
+    const rowOff = y * width;
+    for (let x = 0; x < width; x++) {
+      const x0 = Math.max(0, x - radius);
+      const x1 = Math.min(width - 1, x + radius);
+      const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+      const sum = integral[r1 + x1 + 1] - integral[r0 + x1 + 1] - integral[r1 + x0] + integral[r0 + x0];
+      const val = lum[rowOff + x] * area < sum - area * 6 ? 0 : 255;
+      const o = (rowOff + x) * 4;
+      out[o] = val;
+      out[o + 1] = val;
+      out[o + 2] = val;
+      out[o + 3] = 255;
+    }
+  }
+  return out;
+}
+
+function jsqrLocationToFrameRect(
+  location: {
+    topLeftCorner: FocusPoint;
+    topRightCorner: FocusPoint;
+    bottomRightCorner: FocusPoint;
+    bottomLeftCorner: FocusPoint;
+  } | undefined,
+  cropX: number,
+  cropY: number,
+  scale: number
+): FrameRect | null {
+  if (!location || scale <= 0) return null;
+  const corners = [location.topLeftCorner, location.topRightCorner, location.bottomRightCorner, location.bottomLeftCorner];
+  const xs = corners.map(c => cropX + c.x / scale);
+  const ys = corners.map(c => cropY + c.y / scale);
+  const minX = Math.min(...xs);
+  const minY = Math.min(...ys);
+  return { x: minX, y: minY, width: Math.max(...xs) - minX, height: Math.max(...ys) - minY };
+}
 
 /**
  * Web Audio API audio confirmation beep (880Hz -> 1320Hz chirp, 90ms)
@@ -321,46 +696,133 @@ function playSuccessBeep() {
 /**
  * Enumerate available video inputs for switching between front/back/USB counter cameras
  */
-async function enumerateCameras(ticket: number, deviceId?: string) {
+async function enumerateCameras(ticket: number, deviceId?: string, fallbackDeviceId?: string) {
   try {
     if (!navigator.mediaDevices?.enumerateDevices) return;
     const devices = await navigator.mediaDevices.enumerateDevices();
     if (ticket !== currentTicket) return;
-    videoDevices.value = devices.filter(d => d.kind === 'videoinput' && d.deviceId);
-    selectedDeviceId.value = deviceId ?? '';
+    const cams = devices.filter(d => d.kind === 'videoinput' && d.deviceId);
+    videoDevices.value = cams;
+    const candidate = deviceId || fallbackDeviceId || '';
+    if (candidate && cams.some(d => d.deviceId === candidate)) {
+      selectedDeviceId.value = candidate;
+    } else if (cams.length > 0 && !selectedDeviceId.value) {
+      selectedDeviceId.value = cams[0].deviceId;
+    } else if (candidate) {
+      selectedDeviceId.value = candidate;
+    }
   } catch {
     // Ignore enumeration failure
   }
 }
 
+function extractErrorName(err: unknown): string {
+  if (err instanceof Error && err.name) return err.name;
+  if (typeof err === 'object' && err !== null && 'name' in err) {
+    return String((err as { name?: unknown }).name ?? '');
+  }
+  return '';
+}
+
+function isFatalCameraPermissionError(errorName: string): boolean {
+  return errorName === 'NotAllowedError'
+    || errorName === 'PermissionDeniedError'
+    || errorName === 'SecurityError';
+}
+
+function formatCameraOpenError(errorName: string, insecureContext: boolean): string {
+  if (insecureContext || errorName === 'SecurityError') {
+    return 'Trình duyệt chặn Camera vì trang không chạy trên HTTPS hoặc localhost. Hãy mở bằng https:// / http://localhost hoặc dùng tab "Máy quét mã vạch USB".';
+  }
+  if (errorName === 'NotAllowedError' || errorName === 'PermissionDeniedError') {
+    return 'Quyền Camera bị từ chối. Hãy cấp quyền Camera trong trình duyệt rồi nhấn "Thử lại camera", hoặc chuyển sang tab "Máy quét mã vạch USB".';
+  }
+  if (errorName === 'NotFoundError' || errorName === 'DevicesNotFoundError') {
+    return 'Không tìm thấy thiết bị Camera. Vui lòng kiểm tra kết nối camera hoặc chuyển sang tab "Máy quét mã vạch USB".';
+  }
+  if (errorName === 'NotReadableError' || errorName === 'TrackStartError') {
+    return 'Camera đang được ứng dụng hoặc tab khác sử dụng (hoặc trình điều khiển bận). Hãy đóng ứng dụng đang giữ camera rồi nhấn "Thử lại camera".';
+  }
+  if (errorName === 'OverconstrainedError' || errorName === 'ConstraintNotSatisfiedError') {
+    return 'Camera không hỗ trợ cấu hình hình ảnh yêu cầu. Vui lòng chọn camera khác hoặc chuyển sang tab "Máy quét mã vạch USB".';
+  }
+  if (errorName === 'AbortError') {
+    return 'Quá trình mở Camera bị gián đoạn. Vui lòng nhấn "Thử lại camera".';
+  }
+  return errorName
+    ? `Không thể mở Camera (${errorName}). Vui lòng kiểm tra thiết bị hoặc chuyển sang tab "Máy quét mã vạch USB".`
+    : 'Không thể mở Camera. Vui lòng kiểm tra thiết bị hoặc chuyển sang tab "Máy quét mã vạch USB".';
+}
+
+async function acquireCameraStream(preferredDevice: string, explicitSelection = false): Promise<MediaStream> {
+  const videoPreferences = { width: { ideal: 1280 }, height: { ideal: 720 } };
+  const attempts: MediaStreamConstraints[] = [];
+  if (preferredDevice) {
+    attempts.push({ video: { ...videoPreferences, deviceId: { exact: preferredDevice } }, audio: false });
+    if (explicitSelection) {
+      // Retry the explicitly chosen camera without resolution constraints, and never silently switch back to another lens.
+      attempts.push({ video: { deviceId: { exact: preferredDevice } }, audio: false });
+      attempts.push({ video: { deviceId: { ideal: preferredDevice } }, audio: false });
+    }
+  }
+  if (!explicitSelection) {
+    attempts.push({ video: { ...videoPreferences, facingMode: { ideal: 'environment' } }, audio: false });
+    attempts.push({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    attempts.push({ video: true, audio: false });
+  }
+
+  let lastError: unknown = null;
+  for (let i = 0; i < attempts.length; i++) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia(attempts[i]);
+      if (!explicitSelection && i > 0 && preferredDevice) {
+        selectedDeviceId.value = '';
+      }
+      return stream;
+    } catch (err) {
+      lastError = err;
+      const errorName = extractErrorName(err);
+      if (isFatalCameraPermissionError(errorName)) {
+        throw err;
+      }
+    }
+  }
+  throw lastError;
+}
+
 /**
  * Start camera feed and setup processing loop
  */
-async function startScanner() {
+async function startScanner(explicitSelection = false, targetDeviceId?: string) {
+  const isExplicitSwitch = explicitSelection === true;
+  const hadLiveStream = !!mediaStream;
+  const requestedDevice = targetDeviceId ?? selectedDeviceId.value;
   stopScanner();
+  if (isExplicitSwitch && requestedDevice) {
+    selectedDeviceId.value = requestedDevice;
+  }
   isLoading.value = true;
   cameraError.value = '';
   parseError.value = '';
   scanSuccess.value = false;
   const ticket = ++currentTicket;
 
+  const insecureContext = typeof window !== 'undefined' && window.isSecureContext === false;
   if (!navigator.mediaDevices?.getUserMedia) {
     isLoading.value = false;
-    cameraError.value = 'Trình duyệt không hỗ trợ truy cập Camera. Vui lòng chuyển sang tab Máy quét USB hoặc tải ảnh lên.';
+    cameraError.value = insecureContext
+      ? formatCameraOpenError('SecurityError', true)
+      : 'Trình duyệt không hỗ trợ truy cập Camera. Vui lòng chuyển sang tab Máy quét USB hoặc tải ảnh lên.';
     return;
   }
 
   try {
-    const preferredDevice = selectedDeviceId.value;
-    const videoPreferences = { width: { ideal: 1280 }, height: { ideal: 720 } };
-    const constraints: MediaStreamConstraints = {
-      video: preferredDevice
-        ? { ...videoPreferences, deviceId: { ideal: preferredDevice } }
-        : { ...videoPreferences, facingMode: { ideal: 'environment' } },
-      audio: false
-    };
-
-    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    // Allow USB/mobile camera drivers a short moment to release the previous stream when switching lenses.
+    if (isExplicitSwitch && hadLiveStream) {
+      await new Promise(resolve => setTimeout(resolve, 180));
+      if (ticket !== currentTicket) return;
+    }
+    const stream = await acquireCameraStream(requestedDevice, isExplicitSwitch);
     if (ticket !== currentTicket) {
       stream.getTracks().forEach(t => t.stop());
       return;
@@ -369,26 +831,85 @@ async function startScanner() {
     mediaStream = stream;
     await nextTick();
     if (ticket !== currentTicket) return;
+    if (!videoRef.value) {
+      await nextTick();
+      if (ticket !== currentTicket) return;
+    }
 
     if (!videoRef.value) {
       stopScanner();
+      cameraError.value = 'Không thể khởi tạo khung hình Camera. Vui lòng nhấn "Thử lại camera" hoặc mở lại hộp thoại quét.';
       return;
     }
 
+    videoRef.value.muted = true;
+    videoRef.value.playsInline = true;
     videoRef.value.srcObject = stream;
-    await videoRef.value.play();
+    try {
+      await videoRef.value.play();
+    } catch (playErr) {
+      const playErrorName = extractErrorName(playErr);
+      if (playErrorName === 'NotAllowedError' || playErrorName === 'PermissionDeniedError') {
+        throw playErr;
+      }
+      // Transient AbortError/NotSupportedError on play() should not discard a live camera stream.
+    }
     if (ticket !== currentTicket) return;
-    const track = stream.getVideoTracks()[0];
+    const track = stream.getVideoTracks?.()[0];
     if (track) {
-      const capabilities = (track.getCapabilities?.() || {}) as CameraCapabilities;
+      let capabilities: CameraCapabilities = {};
+      let settings: CameraSettings = {};
+      let supportedConstraints: (MediaTrackSupportedConstraints & { pointsOfInterest?: boolean }) | undefined;
+      try {
+        capabilities = (track.getCapabilities?.() || {}) as CameraCapabilities;
+      } catch {
+        capabilities = {};
+      }
+      try {
+        settings = (track.getSettings?.() || {}) as CameraSettings;
+      } catch {
+        settings = {};
+      }
+      try {
+        supportedConstraints = navigator.mediaDevices?.getSupportedConstraints?.() as (MediaTrackSupportedConstraints & { pointsOfInterest?: boolean }) | undefined;
+      } catch {
+        supportedConstraints = undefined;
+      }
       hasTorch.value = !!capabilities.torch;
-      canRefocus.value = capabilities.focusMode?.includes('single-shot') === true;
-      if (capabilities.focusMode?.includes('continuous')) {
+      supportsSingleShot = capabilities.focusMode?.includes('single-shot') === true;
+      supportsContinuous = capabilities.focusMode?.includes('continuous') === true;
+      supportsPointFocus = capabilities.pointsOfInterest !== undefined || supportedConstraints?.pointsOfInterest === true;
+      canRefocus.value = supportsSingleShot || supportsContinuous || supportsPointFocus;
+      if (
+        capabilities.zoom &&
+        typeof capabilities.zoom.min === 'number' &&
+        typeof capabilities.zoom.max === 'number' &&
+        capabilities.zoom.max > capabilities.zoom.min
+      ) {
+        hasZoom.value = true;
+        zoomMode.value = 'hardware';
+        zoomMin.value = capabilities.zoom.min;
+        zoomMax.value = capabilities.zoom.max;
+        zoomStep.value = capabilities.zoom.step && capabilities.zoom.step > 0 ? capabilities.zoom.step : 0.1;
+        const initialZoom = typeof settings.zoom === 'number' ? settings.zoom : capabilities.zoom.min;
+        zoomLevel.value = Math.max(zoomMin.value, Math.min(zoomMax.value, initialZoom));
+        baseZoomLevel = zoomLevel.value;
+      } else {
+        hasZoom.value = true;
+        zoomMode.value = 'digital';
+        zoomMin.value = 1;
+        zoomMax.value = 3;
+        zoomStep.value = 0.25;
+        zoomLevel.value = 1;
+        baseZoomLevel = 1;
+      }
+      if (supportsContinuous) {
         void setCameraControls(track, { focusMode: 'continuous' }).catch(() => {});
       }
-      void enumerateCameras(ticket, track.getSettings().deviceId);
+      void enumerateCameras(ticket, settings.deviceId, isExplicitSwitch ? requestedDevice : selectedDeviceId.value);
     }
 
+    scannerStartedAt = Date.now();
     isStreaming.value = true;
     isLoading.value = false;
 
@@ -397,18 +918,7 @@ async function startScanner() {
   } catch (err: unknown) {
     if (ticket !== currentTicket) return;
     stopScanner();
-    const errorName = err instanceof Error
-      ? err.name
-      : (typeof err === 'object' && err !== null && 'name' in err
-        ? String((err as { name?: unknown }).name ?? '')
-        : '');
-    if (errorName === 'NotAllowedError' || errorName === 'PermissionDeniedError') {
-      cameraError.value = 'Quyền Camera bị từ chối. Bạn có thể cho phép quyền hoặc chuyển sang tab "Máy quét mã vạch USB".';
-    } else if (errorName === 'NotFoundError' || errorName === 'DevicesNotFoundError') {
-      cameraError.value = 'Không tìm thấy thiết bị Camera. Vui lòng chuyển sang tab "Máy quét mã vạch USB".';
-    } else {
-      cameraError.value = 'Không thể mở Camera. Vui lòng kiểm tra thiết bị hoặc chuyển sang tab "Máy quét USB".';
-    }
+    cameraError.value = formatCameraOpenError(extractErrorName(err), insecureContext);
   }
 }
 
@@ -440,10 +950,20 @@ function startDecodingLoop(ticket: number) {
 
     try {
       let qrData: string | undefined;
+      let qrRect: FrameRect | null = null;
+      let candidateBox: FrameRect | null = null;
+      const digitalZoom = zoomMode.value === 'digital' && zoomLevel.value > 1.01 ? zoomLevel.value : 1;
       if (nativeDetector) {
         try {
           const detected = await nativeDetector.detect(video);
-          qrData = detected[0]?.rawValue;
+          const first = detected[0];
+          qrData = first?.rawValue;
+          if (first?.boundingBox && first.boundingBox.width > 0 && first.boundingBox.height > 0) {
+            const b = first.boundingBox;
+            const rect = { x: b.x, y: b.y, width: b.width, height: b.height };
+            if (qrData) qrRect = rect;
+            else candidateBox = rect;
+          }
         } catch {
           nativeDetector = null;
         }
@@ -451,26 +971,113 @@ function startDecodingLoop(ticket: number) {
       if (ticket !== currentTicket) return;
 
       if (!qrData && canvas && context) {
-        // Prioritize the center and scan the full image periodically.
-        const fullFrame = ++softwareFrame % 4 === 0;
+        // Multi-scale native-resolution ROI decoding for dense CCCD QR codes (avoid shrinking tiny QR modules).
+        const target = scanTarget.value;
+        const frameNo = ++softwareFrame;
         const { videoWidth: width, videoHeight: height } = video;
-        const side = Math.max(1, Math.round(Math.min(width, height) * 0.8));
-        const cropWidth = fullFrame ? width : side;
-        const cropHeight = fullFrame ? height : side;
-        const longEdge = fullFrame ? (softwareFrame % 8 === 0 ? 800 : 640) : 416;
-        const scale = Math.min(1, longEdge / Math.max(cropWidth, cropHeight));
-        const drawW = Math.max(1, Math.round(cropWidth * scale));
-        const drawH = Math.max(1, Math.round(cropHeight * scale));
+        const useDigitalZoomCrop = digitalZoom > 1.01;
+        const cycle = frameNo % 3;
+        const fullFrame = !useDigitalZoomCrop && cycle === 0;
+        const baseRatio = target ? 0.5 : (useDigitalZoomCrop ? 0.9 : (cycle === 1 ? 0.5 : 0.72));
+        const effectiveRatio = fullFrame ? 1 : Math.max(0.25, baseRatio / digitalZoom);
+        const crop = fullFrame
+          ? { x: 0, y: 0, width, height }
+          : computeRoiCrop(width, height, effectiveRatio, target);
+        const cropLongEdge = Math.max(crop.width, crop.height);
+        const maxLongEdge = fullFrame ? 1280 : 960;
+        const upscaleTarget = !fullFrame && cropLongEdge < 480 ? Math.min(2, 600 / cropLongEdge) : 1;
+        const scale = cropLongEdge > maxLongEdge ? maxLongEdge / cropLongEdge : upscaleTarget;
+        const drawW = Math.max(1, Math.round(crop.width * scale));
+        const drawH = Math.max(1, Math.round(crop.height * scale));
         if (canvas.width !== drawW || canvas.height !== drawH) {
           canvas.width = drawW;
           canvas.height = drawH;
         }
-        context.drawImage(video, (width - cropWidth) / 2, (height - cropHeight) / 2,
-          cropWidth, cropHeight, 0, 0, drawW, drawH);
-        const pixels = context.getImageData(0, 0, drawW, drawH);
-        qrData = jsQR(pixels.data, drawW, drawH, { inversionAttempts: 'dontInvert' })?.data;
+        if ('imageSmoothingEnabled' in context) {
+          context.imageSmoothingEnabled = true;
+        }
+        context.drawImage(video, crop.x, crop.y, crop.width, crop.height, 0, 0, drawW, drawH);
+
+        // If native BarcodeDetector is available and user digitally zoomed, also detect directly on the zoomed crop.
+        if (nativeDetector && useDigitalZoomCrop) {
+          try {
+            const zoomedDetected = await nativeDetector.detect(canvas);
+            const first = zoomedDetected[0];
+            if (first?.rawValue) {
+              qrData = first.rawValue;
+              if (first.boundingBox && first.boundingBox.width > 0 && first.boundingBox.height > 0 && scale > 0) {
+                const b = first.boundingBox;
+                qrRect = { x: crop.x + b.x / scale, y: crop.y + b.y / scale, width: b.width / scale, height: b.height / scale };
+              }
+            } else if (!candidateBox && first?.boundingBox && first.boundingBox.width > 0 && first.boundingBox.height > 0 && scale > 0) {
+              const b = first.boundingBox;
+              candidateBox = { x: crop.x + b.x / scale, y: crop.y + b.y / scale, width: b.width / scale, height: b.height / scale };
+            }
+          } catch {
+            // Fall through to jsQR.
+          }
+        }
+
+        if (!qrData) {
+          const pixels = context.getImageData(0, 0, drawW, drawH);
+          const inversionAttempts = fullFrame ? 'attemptBoth' : 'dontInvert';
+          const decoded = jsQR(pixels.data, drawW, drawH, { inversionAttempts });
+          if (decoded?.data) {
+            qrData = decoded.data;
+            qrRect = jsqrLocationToFrameRect(decoded.location, crop.x, crop.y, scale);
+          } else if (!fullFrame) {
+            const processed = frameNo % 2 === 0
+              ? enhanceImageData(pixels.data, drawW, drawH)
+              : adaptiveThresholdImageData(pixels.data, drawW, drawH);
+            if (processed) {
+              const retry = jsQR(processed, drawW, drawH, {
+                inversionAttempts: frameNo % 2 === 0 ? 'attemptBoth' : 'dontInvert'
+              });
+              if (retry?.data) {
+                qrData = retry.data;
+                qrRect = jsqrLocationToFrameRect(retry.location, crop.x, crop.y, scale);
+              }
+            }
+          }
+        }
       }
-      if (qrData) await handleDetectedCode(qrData);
+
+      const now = Date.now();
+      if (!qrData && candidateBox) {
+        lastQrSeenAt = now;
+        const cx = clampUnit((candidateBox.x + candidateBox.width / 2) / video.videoWidth);
+        const cy = clampUnit((candidateBox.y + candidateBox.height / 2) / video.videoHeight);
+        const viewportEl = viewportRef.value;
+        const vpPoint = viewportEl
+          ? framePointToViewportPercent({ x: cx, y: cy }, viewportEl.clientWidth, viewportEl.clientHeight, video.videoWidth, video.videoHeight, digitalZoom)
+          : { x: cx * 100, y: cy * 100 };
+
+        if (!hasManualTarget) {
+          if (canRefocus.value && now - lastAutoFocusAt > AUTO_FOCUS_BOX_COOLDOWN_MS) {
+            lastAutoFocusAt = now;
+            void applyFocusAtPoint({ x: cx, y: cy }, vpPoint, false);
+          } else if (!canRefocus.value && Math.hypot(cx - 0.5, cy - 0.5) > 0.08) {
+            pinScanTarget({ x: cx, y: cy }, vpPoint, false);
+          }
+        }
+        void maybeAutoZoom(candidateBox, video.videoWidth, video.videoHeight, now);
+      } else if (!qrData) {
+        maybeResetAutoZoom(now);
+        if (
+          canRefocus.value &&
+          !hasManualTarget &&
+          !refocusing.value &&
+          scannerStartedAt > 0 &&
+          now - scannerStartedAt > 1800 &&
+          now - lastQrSeenAt > 2200 &&
+          now - lastAutoFocusAt > AUTO_FOCUS_BLUR_COOLDOWN_MS
+        ) {
+          lastAutoFocusAt = now;
+          void applyFocusAtPoint(undefined, undefined, false);
+        }
+      }
+
+      if (qrData) await handleDetectedCode(qrData, qrRect);
     } catch {
       // Keep scanning after an unreadable frame.
     }
@@ -486,7 +1093,7 @@ function startDecodingLoop(ticket: number) {
 /**
  * Handle and parse raw QR string
  */
-async function handleDetectedCode(rawString: string) {
+async function handleDetectedCode(rawString: string, frameRect?: FrameRect | null) {
   if (scanSuccess.value || !props.isOpen) return;
   const ticket = currentTicket;
   parseError.value = '';
@@ -495,6 +1102,23 @@ async function handleDetectedCode(rawString: string) {
     if (props.parseCode && !code) throw Error('Invalid QR');
     const identity = props.parseCode ? null : await decodeCitizenQr(rawString);
     if (ticket !== currentTicket || !props.isOpen || scanSuccess.value) return;
+    const viewportEl = viewportRef.value;
+    const videoEl = videoRef.value;
+    if (frameRect && viewportEl && videoEl && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+      const digitalZoom = zoomMode.value === 'digital' && zoomLevel.value > 1.01 ? zoomLevel.value : 1;
+      detectedBox.value = frameRectToViewportPercent(
+        frameRect,
+        viewportEl.clientWidth,
+        viewportEl.clientHeight,
+        videoEl.videoWidth,
+        videoEl.videoHeight,
+        digitalZoom
+      );
+    } else {
+      detectedBox.value = null;
+    }
+    focusIndicator.value = null;
+    focusStatus.value = '';
     scanSuccess.value = true;
     playSuccessBeep();
 
@@ -533,7 +1157,15 @@ function handleFileUpload(event: Event) {
       if (!ctx) return;
       ctx.drawImage(img, 0, 0);
       const imgData = ctx.getImageData(0, 0, img.width, img.height);
-      const code = jsQR(imgData.data, img.width, img.height);
+      let code = jsQR(imgData.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+      if (!code?.data) {
+        const enhanced = enhanceImageData(imgData.data, img.width, img.height);
+        if (enhanced) code = jsQR(enhanced, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+      }
+      if (!code?.data) {
+        const thresholded = adaptiveThresholdImageData(imgData.data, img.width, img.height);
+        if (thresholded) code = jsQR(thresholded, img.width, img.height, { inversionAttempts: 'dontInvert' });
+      }
       if (code && code.data) {
         await handleDetectedCode(code.data);
       } else {
@@ -549,34 +1181,259 @@ function handleFileUpload(event: Event) {
 /**
  * Switch camera device
  */
-function switchCamera() {
-  startScanner();
+function switchCamera(event?: Event) {
+  const selectEl = event?.target as HTMLSelectElement | null | undefined;
+  const nextDeviceId = selectEl && typeof selectEl.value === 'string' && selectEl.value
+    ? selectEl.value
+    : selectedDeviceId.value;
+  selectedDeviceId.value = nextDeviceId;
+  return startScanner(true, nextDeviceId);
 }
 
-function setCameraControls(track: MediaStreamTrack, controls: CameraControls) {
-  const constraints = track.getConstraints();
-  return track.applyConstraints({ ...constraints, advanced: [{ ...constraints.advanced?.[0], ...controls }] });
+async function setCameraControls(track: MediaStreamTrack, controls: CameraControls) {
+  const constraints = track.getConstraints?.() || {};
+  const previous = (constraints.advanced?.[0] || {}) as CameraControls;
+  const merged: CameraControls = { ...previous, ...controls };
+  if (!('pointsOfInterest' in controls)) delete merged.pointsOfInterest;
+  try {
+    return await track.applyConstraints({ ...constraints, advanced: [merged] });
+  } catch (err) {
+    // Some browsers/USB webcam drivers reject unrelated top-level constraints during advanced updates.
+    if (Object.keys(constraints).length > 0) {
+      return await track.applyConstraints({ advanced: [controls] });
+    }
+    throw err;
+  }
+}
+
+function showFocusFeedback(viewportX: number, viewportY: number, statusText: string, active: boolean) {
+  if (focusUiTimer) {
+    clearTimeout(focusUiTimer);
+    focusUiTimer = null;
+  }
+  focusIndicator.value = { id: ++focusSeq, x: viewportX, y: viewportY, active };
+  focusStatus.value = statusText;
+  focusUiTimer = setTimeout(() => {
+    focusIndicator.value = null;
+    focusStatus.value = '';
+    focusUiTimer = null;
+  }, 1100);
+}
+
+function resetScanTarget() {
+  if (scanTargetTimer) {
+    clearTimeout(scanTargetTimer);
+    scanTargetTimer = null;
+  }
+  hasManualTarget = false;
+  scanTarget.value = null;
+  scanTargetViewport.value = { x: 50, y: 50 };
+}
+
+function pinScanTarget(point: FocusPoint, viewportPoint: FocusPoint | undefined, manual: boolean) {
+  const ticket = currentTicket;
+  const isOffCenter = Math.hypot(point.x - 0.5, point.y - 0.5) > 0.08;
+  if (isOffCenter) {
+    hasManualTarget = manual;
+    scanTarget.value = point;
+    scanTargetViewport.value = viewportPoint ?? { x: point.x * 100, y: point.y * 100 };
+    if (scanTargetTimer) clearTimeout(scanTargetTimer);
+    scanTargetTimer = setTimeout(() => {
+      if (ticket === currentTicket) resetScanTarget();
+    }, 10000);
+  } else {
+    resetScanTarget();
+  }
+}
+
+async function applyFocusAtPoint(point?: FocusPoint, viewportPoint?: FocusPoint, manual = true) {
+  const track = mediaStream?.getVideoTracks()[0];
+  if (!track || scanSuccess.value) return;
+  const ticket = currentTicket;
+  const hasHardwareFocus = canRefocus.value;
+  if (point) {
+    pinScanTarget(point, viewportPoint, manual);
+  } else if (manual) {
+    resetScanTarget();
+  }
+
+  if (viewportPoint) {
+    showFocusFeedback(
+      viewportPoint.x,
+      viewportPoint.y,
+      hasHardwareFocus ? 'Đang lấy nét vào mã QR…' : 'Đang ưu tiên quét vùng đã chọn',
+      hasHardwareFocus
+    );
+  }
+
+  if (!hasHardwareFocus) return;
+  if (focusTimer) {
+    clearTimeout(focusTimer);
+    focusTimer = null;
+  }
+  const attemptId = ++focusAttemptId;
+  refocusing.value = true;
+  try {
+    const targetPoint = point ?? { x: 0.5, y: 0.5 };
+    if (supportsSingleShot) {
+      if (supportsPointFocus && point) {
+        try {
+          await setCameraControls(track, { focusMode: 'single-shot', pointsOfInterest: [targetPoint] });
+        } catch {
+          supportsPointFocus = false;
+          await setCameraControls(track, { focusMode: 'single-shot' });
+        }
+      } else {
+        await setCameraControls(track, { focusMode: 'single-shot' });
+      }
+    } else if (supportsPointFocus && point) {
+      try {
+        const next: CameraControls = supportsContinuous
+          ? { focusMode: 'continuous', pointsOfInterest: [targetPoint] }
+          : { pointsOfInterest: [targetPoint] };
+        await setCameraControls(track, next);
+      } catch {
+        supportsPointFocus = false;
+        if (supportsContinuous) {
+          await setCameraControls(track, { focusMode: 'continuous' });
+        }
+      }
+    } else if (supportsContinuous) {
+      await setCameraControls(track, { focusMode: 'continuous' });
+    }
+    if (ticket !== currentTicket || attemptId !== focusAttemptId) return;
+    if (focusStatus.value) focusStatus.value = 'Đã lấy nét';
+    focusTimer = setTimeout(async () => {
+      if (ticket !== currentTicket || attemptId !== focusAttemptId) return;
+      if (supportsSingleShot && supportsContinuous) {
+        await setCameraControls(track, { focusMode: 'continuous' }).catch(() => {});
+      }
+      if (ticket === currentTicket && attemptId === focusAttemptId) {
+        refocusing.value = false;
+        focusTimer = null;
+      }
+    }, 650);
+  } catch {
+    if (ticket === currentTicket && attemptId === focusAttemptId) refocusing.value = false;
+  }
+}
+
+async function handleViewportFocus(event: MouseEvent) {
+  if (!isStreaming.value || scanSuccess.value || cameraError.value || isLoading.value) return;
+  const el = viewportRef.value;
+  const video = videoRef.value;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  const px = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
+  const py = Math.max(0, Math.min(rect.height, event.clientY - rect.top));
+  const viewportPercent = { x: (px / rect.width) * 100, y: (py / rect.height) * 100 };
+  const digitalZoom = zoomMode.value === 'digital' && zoomLevel.value > 1.01 ? zoomLevel.value : 1;
+  const framePoint = viewportPointToFrameNormalized(
+    px,
+    py,
+    rect.width,
+    rect.height,
+    video?.videoWidth || rect.width,
+    video?.videoHeight || rect.height,
+    digitalZoom
+  );
+  await applyFocusAtPoint(framePoint, viewportPercent, true);
 }
 
 async function refocusCamera() {
-  const track = mediaStream?.getVideoTracks()[0];
-  if (!track || !canRefocus.value || refocusing.value || scanSuccess.value) return;
-  const ticket = currentTicket;
-  refocusing.value = true;
-  try {
-    await setCameraControls(track, { focusMode: 'single-shot' });
-    if (ticket !== currentTicket) return;
-    focusTimer = setTimeout(async () => {
-      if (ticket !== currentTicket) return;
-      const capabilities = track.getCapabilities() as CameraCapabilities;
-      if (capabilities.focusMode?.includes('continuous')) {
-        await setCameraControls(track, { focusMode: 'continuous' }).catch(() => {});
-      }
-      if (ticket === currentTicket) refocusing.value = false;
-    }, 650);
-  } catch {
-    if (ticket === currentTicket) refocusing.value = false;
+  if (!canRefocus.value || scanSuccess.value) return;
+  await applyFocusAtPoint(undefined, undefined, true);
+}
+
+function syncScanTargetViewport(digitalZoom: number) {
+  const viewportEl = viewportRef.value;
+  const videoEl = videoRef.value;
+  if (scanTarget.value && viewportEl && videoEl && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+    scanTargetViewport.value = framePointToViewportPercent(
+      scanTarget.value,
+      viewportEl.clientWidth,
+      viewportEl.clientHeight,
+      videoEl.videoWidth,
+      videoEl.videoHeight,
+      digitalZoom > 1.01 ? digitalZoom : 1
+    );
   }
+}
+
+async function applyZoomInternal(value: number) {
+  if (!hasZoom.value || !Number.isFinite(value)) return;
+  const clamped = Math.max(zoomMin.value, Math.min(zoomMax.value, Number(value.toFixed(2))));
+  zoomLevel.value = clamped;
+  if (zoomMode.value === 'digital') {
+    syncScanTargetViewport(clamped);
+    return;
+  }
+  if (zoomMode.value !== 'hardware') return;
+  const track = mediaStream?.getVideoTracks()[0];
+  if (!track) return;
+  const ticket = currentTicket;
+  try {
+    await setCameraControls(track, { zoom: clamped });
+  } catch {
+    if (ticket === currentTicket) {
+      const settings = (track.getSettings?.() || {}) as CameraSettings;
+      if (typeof settings.zoom === 'number') zoomLevel.value = settings.zoom;
+    }
+  }
+}
+
+async function maybeAutoZoom(box: FrameRect, videoWidth: number, videoHeight: number, now: number) {
+  if (!autoZoomEnabled.value || !hasZoom.value || scanSuccess.value) return;
+  const minEdge = Math.min(videoWidth, videoHeight);
+  if (minEdge <= 0 || box.width <= 0 || box.height <= 0) return;
+  const qrRatio = Math.max(box.width, box.height) / minEdge;
+  if (qrRatio <= 0 || qrRatio >= AUTO_ZOOM_TRIGGER_RATIO) return;
+  if (now - lastAutoZoomAt < AUTO_ZOOM_COOLDOWN_MS) return;
+
+  const maxAllowed = Math.min(zoomMax.value, AUTO_ZOOM_MAX);
+  if (zoomLevel.value >= maxAllowed - 0.01) return;
+
+  const rawDesired = zoomLevel.value * (AUTO_ZOOM_TARGET_RATIO / qrRatio);
+  const stepSize = Math.max(zoomStep.value, zoomMode.value === 'hardware' ? 0.5 : 0.35);
+  const nextZoom = Math.min(maxAllowed, Math.min(rawDesired, zoomLevel.value + stepSize));
+  const rounded = Math.max(zoomMin.value, Math.min(maxAllowed, Number(nextZoom.toFixed(2))));
+  if (rounded <= zoomLevel.value + 0.01) return;
+
+  lastAutoZoomAt = now;
+  autoZoomActive.value = true;
+  await applyZoomInternal(rounded);
+  if (!focusIndicator.value && !scanSuccess.value) {
+    focusStatus.value = `Tự zoom ${rounded.toFixed(1)}×`;
+    if (focusUiTimer) clearTimeout(focusUiTimer);
+    focusUiTimer = setTimeout(() => {
+      if (!focusIndicator.value) focusStatus.value = '';
+      focusUiTimer = null;
+    }, 950);
+  }
+}
+
+function maybeResetAutoZoom(now: number) {
+  if (!autoZoomActive.value || !autoZoomEnabled.value || lastQrSeenAt <= 0) return;
+  if (now - lastQrSeenAt < AUTO_ZOOM_RESET_MS) return;
+  autoZoomActive.value = false;
+  lastAutoZoomAt = now;
+  void applyZoomInternal(baseZoomLevel);
+  if (!hasManualTarget && scanTarget.value) {
+    resetScanTarget();
+  }
+}
+
+async function setZoom(value: number) {
+  if (!hasZoom.value || !Number.isFinite(value)) return;
+  // Manual zoom immediately takes over so auto-zoom never fights user adjustment.
+  autoZoomEnabled.value = false;
+  autoZoomActive.value = false;
+  await applyZoomInternal(value);
+}
+
+function adjustZoom(delta: number) {
+  void setZoom(zoomLevel.value + delta);
 }
 
 /**
@@ -608,6 +1465,14 @@ function stopScanner() {
     clearTimeout(focusTimer);
     focusTimer = null;
   }
+  if (focusUiTimer) {
+    clearTimeout(focusUiTimer);
+    focusUiTimer = null;
+  }
+  if (scanTargetTimer) {
+    clearTimeout(scanTargetTimer);
+    scanTargetTimer = null;
+  }
   if (mediaStream) {
     mediaStream.getTracks().forEach(t => t.stop());
     mediaStream = null;
@@ -621,6 +1486,29 @@ function stopScanner() {
   hasTorch.value = false;
   canRefocus.value = false;
   refocusing.value = false;
+  supportsSingleShot = false;
+  supportsContinuous = false;
+  supportsPointFocus = false;
+  hasManualTarget = false;
+  baseZoomLevel = 1;
+  scannerStartedAt = 0;
+  lastQrSeenAt = 0;
+  lastAutoZoomAt = 0;
+  lastAutoFocusAt = 0;
+  focusAttemptId++;
+  hasZoom.value = false;
+  zoomMode.value = 'none';
+  zoomMin.value = 1;
+  zoomMax.value = 1;
+  zoomStep.value = 0.1;
+  zoomLevel.value = 1;
+  autoZoomEnabled.value = true;
+  autoZoomActive.value = false;
+  scanTarget.value = null;
+  scanTargetViewport.value = { x: 50, y: 50 };
+  focusIndicator.value = null;
+  focusStatus.value = '';
+  detectedBox.value = null;
 }
 
 function handleClose() {
@@ -794,6 +1682,11 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.6);
+  user-select: none;
+}
+
+.scanner-viewport--interactive {
+  cursor: crosshair;
 }
 
 .scanner-video {
@@ -822,6 +1715,88 @@ onBeforeUnmount(() => {
 
 .scanner-reticle--success {
   box-shadow: 0 0 0 9999px rgba(22, 163, 74, 0.4);
+}
+
+.scanner-reticle--focusing .reticle-corner {
+  border-color: #38bdf8;
+  transition: border-color 0.15s ease;
+}
+
+.focus-ring {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  transform: translate(-50%, -50%);
+  border: 2px solid #facc15;
+  border-radius: 10px;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.65);
+  animation: focusPulse 0.9s ease-out forwards;
+  z-index: 4;
+}
+
+.focus-ring--active {
+  border-color: #38bdf8;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.75);
+}
+
+.focus-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  color: #facc15;
+}
+
+.focus-ring--active .focus-dot {
+  color: #38bdf8;
+}
+
+@keyframes focusPulse {
+  0% { transform: translate(-50%, -50%) scale(1.35); opacity: 0.95; }
+  45% { transform: translate(-50%, -50%) scale(0.95); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1); opacity: 0.15; }
+}
+
+.roi-pin {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+  border: 2px dashed rgba(250, 204, 21, 0.85);
+  border-radius: 8px;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.qr-lock-box {
+  position: absolute;
+  border: 3px solid #22c55e;
+  border-radius: 6px;
+  background: rgba(34, 197, 94, 0.18);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 0 16px rgba(34, 197, 94, 0.85);
+  pointer-events: none;
+  z-index: 5;
+  transition: all 0.12s ease-out;
+}
+
+.focus-status-pill {
+  position: absolute;
+  top: 0.65rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.28rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.82);
+  color: #f8fafc;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 6;
 }
 
 .reticle-corner {
@@ -936,6 +1911,46 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-sm, 6px);
   background: #ffffff;
   color: var(--color-text-main, #0f172a);
+}
+
+.zoom-control {
+  gap: 0.35rem;
+  background: var(--color-surface-subtle, #f8fafc);
+  border: 1px solid var(--color-border-medium, #cbd5e1);
+  border-radius: var(--radius-sm, 6px);
+  padding: 0.2rem 0.45rem;
+}
+
+.zoom-step-btn {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--color-border-medium, #cbd5e1);
+  border-radius: 4px;
+  background: #ffffff;
+  color: var(--color-text-main, #0f172a);
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.zoom-step-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.zoom-slider {
+  width: 84px;
+  accent-color: var(--color-primary-hover, #1857b6);
+  cursor: pointer;
+}
+
+.zoom-badge {
+  min-width: 2.35rem;
+  text-align: right;
+  font-size: var(--font-size-xs, 0.78rem);
+  font-weight: 700;
+  color: var(--color-text-muted, #475569);
+  font-variant-numeric: tabular-nums;
 }
 
 .file-upload-btn {

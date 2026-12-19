@@ -270,7 +270,20 @@ export const useAuthStore = defineStore('auth', () => {
     startSessionHeartbeat();
   }
 
-  function syncSessionFromStorage(raw: string | null, now = Date.now()) {
+  function isSameUserInfo(a: UserInfo | null, b: UserInfo): boolean {
+  if (!a) return false;
+  return a.userId === b.userId
+    && a.fullName === b.fullName
+    && a.roleCode === b.roleCode
+    && a.roleName === b.roleName
+    && a.phone === b.phone
+    && a.email === b.email
+    && a.dateOfBirth === b.dateOfBirth
+    && a.gender === b.gender
+    && a.phoneVerified === b.phoneVerified;
+}
+
+function syncSessionFromStorage(raw: string | null, now = Date.now()) {
     const hadSession = !!token.value || !!user.value;
     const previousUserId = user.value?.userId ?? null;
     const previousToken = token.value;
@@ -291,7 +304,12 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     if (next.token === previousToken && next.user.userId === previousUserId) {
-      user.value = next.user;
+      if (!user.value
+        || user.value.fullName !== next.user.fullName
+        || user.value.roleCode !== next.user.roleCode
+        || user.value.roleName !== next.user.roleName) {
+        user.value = user.value ? { ...user.value, ...next.user } : next.user;
+      }
       lastActiveAt.value = next.lastActiveAt;
       lastPersistedActivityAt = next.lastActiveAt;
       scheduleExpiryCheck(now);
@@ -389,8 +407,10 @@ export const useAuthStore = defineStore('auth', () => {
       const res = await apiClient.get('/auth/me');
       if (token.value !== sessionToken || checkSessionExpiry()) return;
       if (res?.data && typeof res.data.userId === 'number' && typeof res.data.roleCode === 'string' && res.data.roleCode) {
-        user.value = res.data;
-        persistSession();
+        if (!isSameUserInfo(user.value, res.data)) {
+          user.value = res.data;
+          persistSession();
+        }
         scheduleExpiryCheck();
       }
     } catch (err: unknown) {

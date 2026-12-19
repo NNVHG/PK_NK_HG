@@ -450,7 +450,7 @@ async function attach(image: DentalImage) {
   }
   finally { if (current === generation) busy.value = false; }
 }
-watch(() => [props.patientId, props.toothNumber, props.preferredVisitId, props.defaultVisitId, auth.role, auth.user?.userId], () => {
+watch(() => `${props.patientId}:${props.toothNumber ?? ''}:${props.preferredVisitId ?? ''}:${props.defaultVisitId ?? ''}:${auth.role ?? ''}:${auth.user?.userId ?? ''}`, () => {
   generation++;
   clearToast();
   revokePreview();

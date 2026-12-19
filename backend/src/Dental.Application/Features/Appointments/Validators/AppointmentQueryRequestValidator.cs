@@ -18,5 +18,12 @@ public sealed class AppointmentQueryRequestValidator : AbstractValidator<Appoint
         RuleFor(x => x.PatientId).GreaterThan(0).When(x => x.PatientId.HasValue);
         RuleFor(x => x.Status).Must(status => string.IsNullOrEmpty(status) || AppointmentStatuses.All.Contains(status))
             .WithMessage("Trạng thái lịch hẹn không hợp lệ.");
+        RuleFor(x => x)
+            .Must(x => !x.Date.HasValue || (!x.FromDate.HasValue && !x.ToDate.HasValue))
+            .WithMessage("Không truyền đồng thời ngày cụ thể và khoảng ngày.");
+        RuleFor(x => x.ToDate)
+            .GreaterThanOrEqualTo(x => x.FromDate!.Value)
+            .When(x => x.FromDate.HasValue && x.ToDate.HasValue)
+            .WithMessage("Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.");
     }
 }

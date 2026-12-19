@@ -425,7 +425,7 @@ async function loadPayments(target = 1) {
   } catch { if (ticket === paymentVersion) { paymentTotal.value = 0; paymentPages.value = 0; paymentError.value = 'Không tải được các lần thanh toán. Chọn lại hóa đơn hoặc thử lại.'; } }
   finally { if (ticket === paymentVersion) paymentsBusy.value = false; }
 }
-watch(() => [auth.role, auth.user?.userId], loadProfiles);
+watch(() => `${auth.role ?? ''}:${auth.user?.userId ?? ''}`, loadProfiles);
 onMounted(loadProfiles);
 onUnmounted(() => { profileVersion++; profiles.value = []; patientId.value = 0; clearFilters(); clearInvoices(); });
 </script>

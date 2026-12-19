@@ -268,7 +268,7 @@ async function lookup(value: string, prescription = false) {
   }
 }
 
-watch(() => [auth.user?.userId, auth.role], () => {
+watch(() => `${auth.user?.userId ?? ''}:${auth.role ?? ''}`, () => {
   closeDetail(true);
   scannerOpen.value = false;
   code.value = error.value = '';

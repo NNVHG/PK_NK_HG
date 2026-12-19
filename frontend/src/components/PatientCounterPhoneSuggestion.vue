@@ -18,7 +18,7 @@ const auth = useAuthStore(), owner = auth.user?.userId;
 const suggestion = ref<CounterPhoneSuggestion | null>(null), busy = ref(false), loaded = ref(false), error = ref('');
 let alive = true, revision = 0;
 const current = (n: number) => alive && n === revision && auth.user?.userId === owner && auth.role === 'PATIENT';
-watch(() => [auth.user?.userId, auth.role], () => { alive = false; revision++; suggestion.value = null; error.value = ''; });
+watch(() => `${auth.user?.userId ?? ''}:${auth.role ?? ''}`, () => { alive = false; revision++; suggestion.value = null; error.value = ''; });
 onUnmounted(() => { alive = false; revision++; suggestion.value = null; error.value = ''; });
 async function load() {
   if (busy.value || props.disabled || !current(revision)) return;

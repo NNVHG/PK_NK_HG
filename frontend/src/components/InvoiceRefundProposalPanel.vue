@@ -116,7 +116,7 @@ async function reject(proposal: RefundProposal) {
  try {await invoiceRefundProposalsApi.reject(proposal.id,row.rejectNotes.trim() || null);await load();}
  catch(e){error.value=failure(e);await load();}finally{busy.value=false;}
 }
-watch(()=>[props.invoice.id,role.value],()=>{created.value=null;error.value='';void load();},{immediate:true});
+watch(() => `${props.invoice.id}:${role.value ?? ''}`, () => { created.value = null; error.value = ''; void load(); }, { immediate: true });
 onMounted(()=>{props.invoice.items.forEach(i=>{quantities[i.id]=0;});});
 </script>
 

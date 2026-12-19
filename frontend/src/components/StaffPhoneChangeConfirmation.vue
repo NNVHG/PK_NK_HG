@@ -26,7 +26,7 @@ const code = ref(''), confirmed = ref(false), busy = ref(false), message = ref('
 let active = true;
 function clear() { pending.value = null; code.value = ''; confirmed.value = false; message.value = ''; error.value = ''; }
 onUnmounted(() => { active = false; clear(); });
-watch(() => [auth.user?.userId, auth.role], () => { active = false; clear(); });
+watch(() => `${auth.user?.userId ?? ''}:${auth.role ?? ''}`, () => { active = false; clear(); });
 watch(code, () => { confirmed.value = false; });
 onMounted(load);
 async function load() {

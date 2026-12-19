@@ -436,15 +436,26 @@ public sealed class AppointmentService
         bool includeCounterDetails,
         CancellationToken ct)
     {
-        var (items, totalCount) = await _appointmentRepository.GetAppointmentsAsync(
-            request.Date,
-            request.PatientId,
-            request.Status,
-            request.Page,
-            request.PageSize,
-            ct,
-            ownerUserId,
-            includeUnlinked: includeCounterDetails);
+        var (items, totalCount) = request.FromDate.HasValue || request.ToDate.HasValue
+            ? await _appointmentRepository.GetAppointmentsInRangeAsync(
+                request.FromDate,
+                request.ToDate,
+                request.PatientId,
+                request.Status,
+                request.Page,
+                request.PageSize,
+                ct,
+                ownerUserId,
+                includeUnlinked: includeCounterDetails)
+            : await _appointmentRepository.GetAppointmentsAsync(
+                request.Date,
+                request.PatientId,
+                request.Status,
+                request.Page,
+                request.PageSize,
+                ct,
+                ownerUserId,
+                includeUnlinked: includeCounterDetails);
 
         var responseItems = await ToResponsesAsync(items, ct, includeCounterDetails);
 
