@@ -42,11 +42,11 @@
 
           <div class="document-type-selector">
             <label class="doc-radio">
-              <input type="radio" value="cccd" v-model="loginMode" />
+              <input type="radio" value="cccd" v-model="loginMode" @change="errorMessage = ''" />
               <span>SĐT / CCCD</span>
             </label>
             <label class="doc-radio">
-              <input type="radio" value="passport" v-model="loginMode" />
+              <input type="radio" value="passport" v-model="loginMode" @change="errorMessage = ''" />
               <span>Hộ chiếu</span>
             </label>
           </div>
@@ -71,7 +71,7 @@
                 id="phone"
                 v-model="phone"
                 type="text"
-                :placeholder="loginMode === 'passport' ? 'Nhập số hộ chiếu' : 'Số điện thoại hoặc CCCD'"
+                :placeholder="loginMode === 'passport' ? 'Nhập số hộ chiếu (6–12 ký tự)' : 'SĐT 10 số hoặc CCCD 12 số'"
                 required
                 autocomplete="username"
               />
@@ -89,7 +89,7 @@
               />
             </div>
 
-            <div v-if="errorMessage" class="error-alert">
+            <div v-if="errorMessage" class="error-alert" role="alert">
               {{ errorMessage }}
             </div>
 
@@ -110,6 +110,7 @@ import { computed, ref } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import { RouterLink, useRouter, useRoute } from 'vue-router';
 import { stageActivationPrefill } from '@/services/patientActivation';
+import { extractApiErrorMessage, getApiErrorCode, getApiErrorStatus } from '@/utils/apiError';
 
 const authStore = useAuthStore();
 const router = useRouter();
@@ -125,25 +126,41 @@ const registrationNotice = computed(() => route.query.registered === '1'
   ? 'Đăng ký thành công. Vui lòng đăng nhập bằng tài khoản vừa tạo.'
   : '');
 
-interface ApiErrorLike {
-  response?: {
-    status?: number;
-    data?: {
-      code?: string;
-      message?: string;
-    };
-  };
-}
-function asApiError(error: unknown): ApiErrorLike {
-  return typeof error === 'object' && error !== null ? (error as ApiErrorLike) : {};
+function validateLoginForm(identifier: string): string | null {
+  if (!identifier) {
+    return loginMode.value === 'passport'
+      ? 'Nhập số hộ chiếu.'
+      : 'Nhập SĐT gồm 10 số hoặc CCCD gồm 12 số.';
+  }
+
+  if (loginMode.value === 'passport') {
+    if (!/^[A-Za-z]{2,3}$/.test(nationalityCode.value.trim())) {
+      return 'Nhập mã quốc gia cấp hộ chiếu gồm 2–3 chữ cái.';
+    }
+    if (!/^[A-Za-z0-9]{6,12}$/.test(identifier)) {
+      return 'Nhập số Hộ chiếu gồm 6–12 ký tự chữ hoặc số hợp lệ.';
+    }
+  } else if (!/^(0\d{9}|\d{12})$/.test(identifier)) {
+    return 'Nhập SĐT gồm 10 số (bắt đầu bằng 0) hoặc CCCD gồm 12 số hợp lệ.';
+  }
+
+  if (password.value.length < 6) {
+    return 'Mật khẩu phải có ít nhất 6 ký tự.';
+  }
+
+  return null;
 }
 
 async function handleSubmit() {
   errorMessage.value = '';
-  if (loginMode.value === 'passport' && !/^[A-Za-z]{2,3}$/.test(nationalityCode.value.trim())) {
-    errorMessage.value = 'Nhập mã quốc gia cấp hộ chiếu gồm 2–3 chữ cái.';
+  const identifier = phone.value.trim();
+  const validationError = validateLoginForm(identifier);
+  if (validationError) {
+    errorMessage.value = validationError;
     return;
   }
+
+  phone.value = identifier;
   loading.value = true;
   try {
     const docType = loginMode.value === 'passport' ? 2 : (phone.value.length === 12 ? 1 : null);
@@ -152,8 +169,8 @@ async function handleSubmit() {
     await authStore.login(phone.value, password.value, docType, country);
     router.push(authStore.role === 'PATIENT' ? '/patient/dashboard' : '/management/dashboard');
   } catch (err: unknown) {
-    const apiErr = asApiError(err);
-    if (apiErr.response?.status === 401 && apiErr.response?.data?.code === 'AUTH_ACTIVATION_REQUIRED') {
+    const status = getApiErrorStatus(err);
+    if (status === 401 && getApiErrorCode(err) === 'AUTH_ACTIVATION_REQUIRED') {
       stageActivationPrefill({
         identifier: phone.value,
         documentType: loginMode.value,
@@ -163,11 +180,12 @@ async function handleSubmit() {
       return;
     }
 
-    if (apiErr.response?.status === 423) {
-      errorMessage.value = apiErr.response?.data?.message || 'Tài khoản tạm thời bị khóa 15 phút do nhập sai nhiều lần.';
-    } else {
-      errorMessage.value = apiErr.response?.data?.message || 'Đăng nhập thất bại. Vui lòng kiểm tra lại.';
-    }
+    errorMessage.value = extractApiErrorMessage(
+      err,
+      status === 423
+        ? 'Tài khoản tạm thời bị khóa 15 phút do nhập sai nhiều lần.'
+        : 'Đăng nhập thất bại. Vui lòng kiểm tra lại.'
+    );
   } finally {
     loading.value = false;
   }
