@@ -352,13 +352,14 @@
                 <p v-else class="recog-sub">Hệ thống sẽ tự động tạo hồ sơ bệnh nhân mới khi bạn bấm "Xác nhận đặt lịch".</p>
               </div>
 
-              <form @submit.prevent="submitBookingModal">
+              <!-- Bước 1: Nhập & kiểm tra các trường đặt lịch tại quầy -->
+              <form v-if="bookingStep === 'form'" novalidate @submit.prevent="proceedToBookingReview">
                 <!-- ================= MỤC 1: THÔNG TIN BỆNH NHÂN ================= -->
                 <fieldset class="form-section">
                   <legend class="section-legend">1. Thông tin bệnh nhân</legend>
 
                   <div class="form-grid">
-                    <div class="form-group">
+                    <div class="form-group" :class="{ 'has-field-error': showCounterFieldError('fullName') }">
                       <label for="form-name">Họ và tên <span class="req">*</span></label>
                       <input
                         id="form-name"
@@ -367,12 +368,14 @@
                         placeholder="VD: Nguyễn Văn A"
                         maxlength="100"
                         :disabled="modalSubmitting"
+                        :aria-invalid="showCounterFieldError('fullName') ? 'true' : undefined"
                         required
                         @input="onCounterNameInput"
-                        @blur="onCounterNameBlur"
+                        @blur="markCounterFieldTouched('fullName'); onCounterNameBlur()"
                       />
+                      <small v-if="showCounterFieldError('fullName')" class="field-error-text" role="alert">{{ counterFieldErrors.fullName }}</small>
                     </div>
-                    <div class="form-group">
+                    <div class="form-group" :class="{ 'has-field-error': showCounterFieldError('phone') }">
                       <label for="form-phone">{{ isChild ? 'Số điện thoại liên hệ của người giám hộ' : 'Số điện thoại liên hệ' }} <span class="req">*</span></label>
                       <input
                         id="form-phone"
@@ -381,15 +384,17 @@
                         placeholder="VD: 0912345678"
                         maxlength="10"
                         :disabled="modalSubmitting"
+                        :aria-invalid="showCounterFieldError('phone') ? 'true' : undefined"
                         required
-                        @blur="checkExistingPatient"
+                        @blur="markCounterFieldTouched('phone'); checkExistingPatient()"
                       />
+                      <small v-if="showCounterFieldError('phone')" class="field-error-text" role="alert">{{ counterFieldErrors.phone }}</small>
                     </div>
                   </div>
 
                   <div class="counter-birth-section">
                     <div class="form-grid counter-birth-grid">
-                      <div class="form-group">
+                      <div class="form-group" :class="{ 'has-field-error': showCounterFieldError('dateOfBirth') }">
                         <label for="counter-dob">Ngày sinh <span class="req" aria-hidden="true">*</span></label>
                         <BookingDatePicker
                           v-model="form.dateOfBirth"
@@ -405,24 +410,33 @@
                           :calendar-target="birthCalendarPane"
                           :disabled="modalSubmitting"
                           required
-                          @change="checkExistingPatient"
+                          @change="markCounterFieldTouched('dateOfBirth'); checkExistingPatient()"
                         />
+                        <small v-if="showCounterFieldError('dateOfBirth')" class="field-error-text" role="alert">{{ counterFieldErrors.dateOfBirth }}</small>
                       </div>
                       <div ref="birthCalendarPane" class="booking-calendar-pane counter-birth-calendar"></div>
-                      <div class="form-group counter-birth-gender">
+                      <div class="form-group counter-birth-gender" :class="{ 'has-field-error': showCounterFieldError('gender') }">
                         <label for="form-gender">Giới tính <span class="req">*</span></label>
-                        <select id="form-gender" v-model="form.gender" :disabled="modalSubmitting" required>
+                        <select
+                          id="form-gender"
+                          v-model="form.gender"
+                          :disabled="modalSubmitting"
+                          :aria-invalid="showCounterFieldError('gender') ? 'true' : undefined"
+                          required
+                          @change="markCounterFieldTouched('gender')"
+                        >
                           <option value="Male">Nam</option>
                           <option value="Female">Nữ</option>
                           <option value="Other">Khác</option>
                         </select>
+                        <small v-if="showCounterFieldError('gender')" class="field-error-text" role="alert">{{ counterFieldErrors.gender }}</small>
                       </div>
                     </div>
                   </div>
 
                   <!-- Trường CCCD và Địa chỉ (bổ sung so với web) -->
                   <div class="form-grid">
-                    <div class="form-group" v-if="!isChild">
+                    <div class="form-group" :class="{ 'has-field-error': showCounterFieldError('cccd') || showCounterFieldError('nationalityCode') }" v-if="!isChild">
                       <label for="form-document-type">Giấy tờ định danh <span class="req">*</span></label>
                       <select id="form-document-type" v-model="form.documentType" :disabled="modalSubmitting" @change="onCounterDocumentTypeChanged">
                         <option value="citizenId">CCCD</option>
@@ -436,9 +450,11 @@
                         :placeholder="form.documentType === 'passport' ? '6–12 chữ cái hoặc chữ số' : '12 chữ số CCCD'"
                         maxlength="12"
                         :disabled="modalSubmitting"
+                        :aria-invalid="showCounterFieldError('cccd') ? 'true' : undefined"
                         required
-                        @blur="checkExistingPatient"
+                        @blur="markCounterFieldTouched('cccd'); checkExistingPatient()"
                       />
+                      <small v-if="showCounterFieldError('cccd')" class="field-error-text" role="alert">{{ counterFieldErrors.cccd }}</small>
                       <label v-if="form.documentType === 'passport'" for="form-nationality">Quốc gia cấp hộ chiếu <span class="req">*</span></label>
                       <input
                         v-if="form.documentType === 'passport'"
@@ -448,11 +464,14 @@
                         placeholder="Ví dụ: VN"
                         maxlength="3"
                         :disabled="modalSubmitting"
+                        :aria-invalid="showCounterFieldError('nationalityCode') ? 'true' : undefined"
                         required
+                        @blur="markCounterFieldTouched('nationalityCode')"
                       />
+                      <small v-if="showCounterFieldError('nationalityCode')" class="field-error-text" role="alert">{{ counterFieldErrors.nationalityCode }}</small>
                       <small class="form-hint">Đối chiếu giấy tờ định danh trước khi xác nhận tại quầy.</small>
                     </div>
-                    <div class="form-group" :class="{ 'grid-full': isChild }">
+                    <div class="form-group" :class="{ 'grid-full': isChild, 'has-field-error': showCounterFieldError('address') }">
                       <label for="form-address">Địa chỉ cư trú</label>
                       <input
                         id="form-address"
@@ -461,11 +480,14 @@
                         placeholder="Địa chỉ số nhà, phường/xã..."
                         maxlength="200"
                         :disabled="modalSubmitting"
+                        :aria-invalid="showCounterFieldError('address') ? 'true' : undefined"
+                        @blur="markCounterFieldTouched('address')"
                       />
+                      <small v-if="showCounterFieldError('address')" class="field-error-text" role="alert">{{ counterFieldErrors.address }}</small>
                     </div>
                   </div>
 
-                  <div class="form-group">
+                  <div class="form-group" :class="{ 'has-field-error': showCounterFieldError('email') }">
                     <label for="form-email">Email <span class="optional">(không bắt buộc)</span></label>
                     <input
                       id="form-email"
@@ -474,7 +496,10 @@
                       placeholder="example@gmail.com"
                       maxlength="100"
                       :disabled="modalSubmitting"
+                      :aria-invalid="showCounterFieldError('email') ? 'true' : undefined"
+                      @blur="markCounterFieldTouched('email')"
                     />
+                    <small v-if="showCounterFieldError('email')" class="field-error-text" role="alert">{{ counterFieldErrors.email }}</small>
                   </div>
 
                   <!-- Người giám hộ nếu là Trẻ em (< 14 tuổi) theo chuẩn web & §1.6 -->
@@ -487,7 +512,7 @@
                       <p class="field-hint">Trẻ em không yêu cầu CCCD riêng và không có tài khoản riêng. Lễ tân kiểm tra hoặc xác nhận người giám hộ có tài khoản tại quầy; nếu chưa có tài khoản giám hộ phù hợp, hồ sơ trẻ vẫn được lưu với trạng thái Thiếu tài khoản.</p>
                     </div>
                     <div class="form-grid">
-                      <div class="form-group">
+                      <div class="form-group" :class="{ 'has-field-error': showCounterFieldError('guardianName') }">
                         <label for="guardian-name">Họ tên người giám hộ <span class="req">*</span></label>
                         <input
                           id="guardian-name"
@@ -496,18 +521,27 @@
                           placeholder="Họ tên cha / mẹ / người đại diện"
                           maxlength="100"
                           :disabled="modalSubmitting"
+                          :aria-invalid="showCounterFieldError('guardianName') ? 'true' : undefined"
                           :required="isChild"
                           @input="onCounterGuardianInput"
-                          @blur="onCounterGuardianBlur"
+                          @blur="markCounterFieldTouched('guardianName'); onCounterGuardianBlur()"
                         />
+                        <small v-if="showCounterFieldError('guardianName')" class="field-error-text" role="alert">{{ counterFieldErrors.guardianName }}</small>
                       </div>
-                      <div class="form-group">
+                      <div class="form-group" :class="{ 'has-field-error': showCounterFieldError('guardianRelation') }">
                         <label for="guardian-relation">Quan hệ với trẻ <span class="req">*</span></label>
-                        <select id="guardian-relation" v-model="form.guardianRelation" :disabled="modalSubmitting" :required="isChild">
+                        <select
+                          id="guardian-relation"
+                          v-model="form.guardianRelation"
+                          :disabled="modalSubmitting"
+                          :required="isChild"
+                          @change="markCounterFieldTouched('guardianRelation')"
+                        >
                           <option value="Bố/Mẹ">Bố/Mẹ</option>
                           <option value="Ông/Bà">Ông/Bà</option>
                           <option value="Người giám hộ hợp pháp">Người giám hộ hợp pháp</option>
                         </select>
+                        <small v-if="showCounterFieldError('guardianRelation')" class="field-error-text" role="alert">{{ counterFieldErrors.guardianRelation }}</small>
                       </div>
                     </div>
                     <div class="guardian-lookup-panel">
@@ -559,9 +593,15 @@
                       </p>
                     </div>
                     <label class="confirm-checkbox guardian-counter-confirmation">
-                      <input v-model="form.guardianVerifiedAtCounter" type="checkbox" />
+                      <input
+                        id="guardian-verified-counter"
+                        v-model="form.guardianVerifiedAtCounter"
+                        type="checkbox"
+                        @change="markCounterFieldTouched('guardianVerifiedAtCounter')"
+                      />
                       <span>Tôi đã xác minh trực tiếp người giám hộ tại quầy.</span>
                     </label>
+                    <small v-if="showCounterFieldError('guardianVerifiedAtCounter')" class="field-error-text" role="alert">{{ counterFieldErrors.guardianVerifiedAtCounter }}</small>
                   </div>
                 </fieldset>
 
@@ -570,39 +610,48 @@
                   <legend class="section-legend">2. Thời gian khám</legend>
 
                   <div class="form-grid">
-                    <div class="form-group grid-full booking-date-field">
+                    <div class="form-group grid-full booking-date-field" :class="{ 'has-field-error': showCounterFieldError('appointmentDate') }">
                       <label for="modal-day">Ngày khám <span class="req">*</span></label>
                       <div class="booking-date-layout">
                         <BookingDatePicker
                           v-model="form.appointmentDate"
                           input-id="modal-day"
                           compact-label="Ngày khám"
-                          :min="bookingToday"
+                          :min="minCounterAppointmentDate"
                           :max="maxBookingDate"
                           :today="bookingToday"
                           :calendar-target="bookingCalendarPane"
                           compact editable-month-year show-quick-days
                           :disabled="modalSubmitting"
                           required
+                          @change="markCounterFieldTouched('appointmentDate')"
                         />
                         <div ref="bookingCalendarPane" class="booking-calendar-pane"></div>
                       </div>
+                      <small v-if="showCounterFieldError('appointmentDate')" class="field-error-text" role="alert">{{ counterFieldErrors.appointmentDate }}</small>
                       <small>{{ BOOKING_DATE_LIMIT_NOTICE }}</small>
+                      <small v-if="counterBookingWindow.isAfterHours" class="form-hint" role="status">
+                        🌙 {{ AFTER_HOURS_BOOKING_NOTICE }}
+                      </small>
                     </div>
-                    <div class="form-group grid-full">
+                    <div class="form-group grid-full" :class="{ 'has-field-error': showCounterFieldError('slot') }">
                       <label for="modal-slot">Buổi khám <span class="req">*</span></label>
                       <BookingTimeInput
                         input-id="modal-slot"
                         v-model="form.slot"
                         :slots="slots"
                         :selected-date="form.appointmentDate"
+                        :slot-duration-minutes="scheduleDuration"
+                        hide-ended-sessions
                         :disabled="modalSubmitting || scheduleLoading"
+                        @update:model-value="markCounterFieldTouched('slot')"
                       />
+                      <small v-if="showCounterFieldError('slot')" class="field-error-text" role="alert">{{ counterFieldErrors.slot }}</small>
                       <small v-if="scheduleLoading" class="form-hint">Đang tải cấu hình buổi khám…</small>
                     </div>
                   </div>
 
-                  <div class="form-group">
+                  <div class="form-group" :class="{ 'has-field-error': showCounterFieldError('notes') }">
                     <label for="modal-notes">Nội dung đặt lịch / Triệu chứng ban đầu</label>
                     <textarea
                       id="modal-notes"
@@ -611,7 +660,10 @@
                       maxlength="500"
                       placeholder="Ghi chú triệu chứng đau nhức, nhu cầu khám, nhổ răng, chỉnh nha..."
                       :disabled="modalSubmitting"
+                      :aria-invalid="showCounterFieldError('notes') ? 'true' : undefined"
+                      @blur="markCounterFieldTouched('notes')"
                     ></textarea>
+                    <small v-if="showCounterFieldError('notes')" class="field-error-text" role="alert">{{ counterFieldErrors.notes }}</small>
                   </div>
                 </fieldset>
 
@@ -628,13 +680,135 @@
                   <button
                     type="submit"
                     class="app-btn app-btn--primary btn-submit-booking"
-                    :disabled="modalSubmitting || !isFormValid"
+                    :disabled="modalSubmitting || checkingPatient"
                   >
-                    <span v-if="modalSubmitting">Đang kiểm tra & đặt lịch…</span>
-                    <span v-else>✓ Xác nhận đặt lịch</span>
+                    <span v-if="checkingPatient">Đang đối chiếu hồ sơ…</span>
+                    <span v-else>Kiểm tra &amp; tiếp tục →</span>
                   </button>
                 </div>
               </form>
+
+              <!-- Bước 2: Đối chiếu & xác nhận toàn bộ thông tin trước khi đặt lịch -->
+              <section v-else class="booking-review-panel" aria-labelledby="counter-review-title">
+                <div class="booking-review-head">
+                  <h3 id="counter-review-title">Kiểm tra &amp; xác nhận thông tin đặt lịch</h3>
+                  <p>Vui lòng đối chiếu lại toàn bộ thông tin bên dưới với khách hàng trước khi lưu lịch hẹn.</p>
+                </div>
+
+                <div v-if="counterWillAutoCheckIn" class="recognition-banner recognition-matched">
+                  <div class="recog-title">🎫 <strong>Sẽ tự động cấp số chờ ngay sau khi xác nhận</strong></div>
+                  <p class="recog-sub">Khách đặt trong buổi đang diễn ra hôm nay nên hệ thống tạo lịch hẹn và đưa thẳng vào hàng đợi.</p>
+                </div>
+
+                <dl class="booking-review-grid">
+                  <div>
+                    <dt>Hồ sơ bệnh nhân</dt>
+                    <dd>
+                      <template v-if="matchedPatient">
+                        Hồ sơ cũ: <strong>{{ matchedPatient.fullName }}</strong> (#{{ matchedPatient.patientCode }})
+                      </template>
+                      <template v-else>
+                        <strong>Bệnh nhân mới</strong> (sẽ tự động tạo hồ sơ)
+                      </template>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Họ và tên</dt>
+                    <dd><strong>{{ form.fullName.trim() }}</strong></dd>
+                  </div>
+                  <div>
+                    <dt>{{ isChild ? 'SĐT người giám hộ' : 'Số điện thoại' }}</dt>
+                    <dd>{{ form.phone.trim() }}</dd>
+                  </div>
+                  <div>
+                    <dt>Ngày sinh</dt>
+                    <dd>{{ formatDate(form.dateOfBirth) }} <span v-if="isChild" class="cell-linked-badge">Trẻ &lt;14 tuổi</span></dd>
+                  </div>
+                  <div>
+                    <dt>Giới tính</dt>
+                    <dd>{{ counterGenderLabel }}</dd>
+                  </div>
+                  <div v-if="!isChild">
+                    <dt>{{ form.documentType === 'passport' ? 'Hộ chiếu' : 'CCCD' }}</dt>
+                    <dd>
+                      {{ maskCitizenId(form.cccd.trim()) }}
+                      <template v-if="form.documentType === 'passport' && form.nationalityCode.trim()">
+                        · Quốc gia: {{ form.nationalityCode.trim().toUpperCase() }}
+                      </template>
+                    </dd>
+                  </div>
+                  <template v-else>
+                    <div>
+                      <dt>Người giám hộ</dt>
+                      <dd>{{ form.guardianName.trim() }} ({{ form.guardianRelation }})</dd>
+                    </div>
+                    <div>
+                      <dt>Liên kết giám hộ</dt>
+                      <dd>
+                        <template v-if="confirmedGuardianPatient">
+                          {{ confirmedGuardianPatient.fullName }} (#{{ confirmedGuardianPatient.patientCode }})
+                        </template>
+                        <template v-else-if="matchedPatient?.hasActiveGuardian">
+                          Đã có người giám hộ liên kết
+                        </template>
+                        <template v-else>
+                          Chưa liên kết (hồ sơ sẽ ghi trạng thái <strong>Thiếu tài khoản</strong>)
+                        </template>
+                      </dd>
+                    </div>
+                  </template>
+                  <div>
+                    <dt>Email</dt>
+                    <dd>{{ form.email.trim() || 'Không cung cấp' }}</dd>
+                  </div>
+                  <div>
+                    <dt>Địa chỉ</dt>
+                    <dd>{{ form.address.trim() || 'Không cung cấp' }}</dd>
+                  </div>
+                  <div>
+                    <dt>Ngày khám</dt>
+                    <dd><strong>{{ formatDate(form.appointmentDate) }}</strong></dd>
+                  </div>
+                  <div>
+                    <dt>Buổi khám</dt>
+                    <dd><strong>{{ formatSessionLabel(form.slot) }}</strong></dd>
+                  </div>
+                  <div class="booking-review-full">
+                    <dt>Ghi chú / Triệu chứng</dt>
+                    <dd>{{ form.notes.trim() || 'Không có ghi chú' }}</dd>
+                  </div>
+                </dl>
+
+                <label class="confirm-checkbox booking-review-confirm">
+                  <input
+                    id="counter-review-confirmed"
+                    v-model="bookingReviewConfirmed"
+                    type="checkbox"
+                    :disabled="modalSubmitting"
+                  />
+                  <span>Tôi đã kiểm tra và xác nhận toàn bộ thông tin trên chính xác với khách hàng.</span>
+                </label>
+
+                <div class="dialog-footer">
+                  <button
+                    type="button"
+                    class="app-btn app-btn--secondary"
+                    :disabled="modalSubmitting"
+                    @click="backToBookingForm"
+                  >
+                    ← Quay lại chỉnh sửa
+                  </button>
+                  <button
+                    type="button"
+                    class="app-btn app-btn--primary btn-submit-booking"
+                    :disabled="modalSubmitting || !bookingReviewConfirmed || !isFormValid"
+                    @click="submitBookingModal"
+                  >
+                    <span v-if="modalSubmitting">Đang kiểm tra &amp; đặt lịch…</span>
+                    <span v-else>✓ Xác nhận đặt lịch</span>
+                  </button>
+                </div>
+              </section>
             </div>
           </div>
         </div>
@@ -920,7 +1094,14 @@ import { useBookingSchedule } from '@/composables/useBookingSchedule';
 import { isUnderFourteen } from '@/utils/patientAge';
 import { capitalizeVietnameseName } from '@/utils/vietnameseName';
 import BookingDatePicker from '@/components/BookingDatePicker.vue';
-import { BOOKING_DATE_LIMIT_NOTICE, latestBookingDate } from '@/utils/bookingWindow';
+import {
+  AFTER_HOURS_BOOKING_NOTICE,
+  BOOKING_DATE_LIMIT_NOTICE,
+  addIsoDays,
+  getVietnamNow,
+  isValidIsoDay,
+  latestBookingDate
+} from '@/utils/bookingWindow';
 import BookingTimeInput from '@/components/BookingTimeInput.vue';
 import AppointmentRescheduling from '@/components/AppointmentRescheduling.vue';
 import CameraCccdScanner from '@/components/CameraCccdScanner.vue';
@@ -1168,6 +1349,11 @@ interface QuickQrReviewState {
 }
 
 const isBookingModalOpen = ref(false);
+const bookingStep = ref<'form' | 'confirm'>('form');
+const bookingReviewConfirmed = ref(false);
+const bookingValidationAttempted = ref(false);
+const touchedCounterFields = ref<Record<string, boolean>>({});
+const lookupBlockingError = ref('');
 const bookingCalendarPane = ref<HTMLElement | null>(null);
 const birthCalendarPane = ref<HTMLElement | null>(null);
 const isCameraOpen = ref(false);
@@ -1271,10 +1457,73 @@ function clearConfirmedGuardian() {
   selectedGuardianCandidateId.value = 0;
 }
 
-const { slots, revision: scheduleRevision, loading: scheduleLoading, load: loadSchedule } = useBookingSchedule(false);
+const { slots, revision: scheduleRevision, duration: scheduleDuration, loading: scheduleLoading, load: loadSchedule } = useBookingSchedule(false);
+
+function addMinutesToHhmm(hhmm: string, minutes: number): string {
+  const [h, m] = hhmm.slice(0, 5).split(':').map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return hhmm;
+  const total = Math.min(24 * 60, h * 60 + m + Math.max(0, minutes));
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+function resolveCounterSessionEnds(slotList: readonly string[], durationMinutes?: number): { morningEnd: string; afternoonEnd: string } {
+  const duration = durationMinutes && durationMinutes > 0 ? durationMinutes : 30;
+  const morningSlots = slotList.filter(s => s < '12:00');
+  const afternoonSlots = slotList.filter(s => s >= '12:00');
+  const lastMorning = morningSlots[morningSlots.length - 1];
+  const lastAfternoon = afternoonSlots[afternoonSlots.length - 1];
+  return {
+    morningEnd: lastMorning ? addMinutesToHhmm(lastMorning, duration) : '12:00',
+    afternoonEnd: lastAfternoon ? addMinutesToHhmm(lastAfternoon, duration) : '20:00'
+  };
+}
+
+const counterBookingWindow = computed(() => {
+  const now = getVietnamNow();
+  const today = bookingToday.value;
+  const maxDate = latestBookingDate(today);
+  const { afternoonEnd } = resolveCounterSessionEnds(slots.value, scheduleDuration?.value);
+  const isClosedToday = today === now.date && slots.value.length > 0 && now.time >= afternoonEnd;
+  if (isClosedToday) {
+    const tomorrow = addIsoDays(today, 1);
+    return { minDate: tomorrow, maxDate, defaultDate: tomorrow, isAfterHours: true };
+  }
+  return { minDate: today, maxDate, defaultDate: today, isAfterHours: false };
+});
+
+const minCounterAppointmentDate = computed(() => counterBookingWindow.value.minDate);
+
+function isCounterSlotEnded(appointmentDate: string, slot: string): boolean {
+  if (!appointmentDate || !slot || !slots.value.length) return false;
+  const now = getVietnamNow();
+  if (appointmentDate !== now.date) return false;
+  const { morningEnd, afternoonEnd } = resolveCounterSessionEnds(slots.value, scheduleDuration?.value);
+  const sessionEnd = slot.slice(0, 5) < '12:00' ? morningEnd : afternoonEnd;
+  return now.time >= sessionEnd;
+}
+
+watch(
+  [() => counterBookingWindow.value.minDate, () => slots.value],
+  () => {
+    if (!isBookingModalOpen.value) return;
+    if (form.value.appointmentDate && form.value.appointmentDate < minCounterAppointmentDate.value) {
+      form.value.appointmentDate = minCounterAppointmentDate.value;
+      form.value.slot = '';
+      return;
+    }
+    if (form.value.slot && isCounterSlotEnded(form.value.appointmentDate, form.value.slot)) {
+      form.value.slot = '';
+    }
+  }
+);
 
 function resetForm() {
   bookingToday.value = vietnamDateTime().date;
+  bookingStep.value = 'form';
+  bookingReviewConfirmed.value = false;
+  bookingValidationAttempted.value = false;
+  touchedCounterFields.value = {};
+  lookupBlockingError.value = '';
   form.value = {
     fullName: '',
     phone: '',
@@ -1288,7 +1537,7 @@ function resetForm() {
     guardianName: '',
     guardianRelation: 'Bố/Mẹ',
     guardianVerifiedAtCounter: false,
-    appointmentDate: bookingToday.value,
+    appointmentDate: minCounterAppointmentDate.value,
     slot: '',
     notes: ''
   };
@@ -1322,6 +1571,7 @@ async function checkExistingPatient() {
   const phone = form.value.phone.trim();
   matchedPatient.value = null;
   patientCandidates.value = [];
+  lookupBlockingError.value = '';
   modalError.value = '';
   if (!cccd && (!phone || !form.value.fullName.trim() || !form.value.dateOfBirth)) return;
 
@@ -1332,7 +1582,8 @@ async function checkExistingPatient() {
       const check = await qrPatientIntakeService.lookup(cccd);
       if (currentSeq !== checkSeq) return;
       if (check.existing && !check.existing.isActive) {
-        modalError.value = 'Hồ sơ theo CCCD đã ngừng hoạt động. Vui lòng nhờ Admin đối soát trước khi đặt lịch.';
+        lookupBlockingError.value = 'Hồ sơ theo CCCD đã ngừng hoạt động. Vui lòng nhờ Admin đối soát trước khi đặt lịch.';
+        modalError.value = lookupBlockingError.value;
         return;
       }
       if (check.existing?.isActive) {
@@ -1344,7 +1595,8 @@ async function checkExistingPatient() {
               form.value.dateOfBirth && form.value.dateOfBirth !== patient.dateOfBirth.slice(0, 10) ||
               form.value.phone && form.value.phone !== patient.phone) {
             matchedPatient.value = null;
-            modalError.value = 'Thông tin trên hồ sơ không khớp dữ liệu đã nhập. Vui lòng kiểm tra lại trước khi tiếp tục.';
+            lookupBlockingError.value = 'Thông tin trên hồ sơ không khớp dữ liệu đã nhập. Vui lòng kiểm tra lại trước khi tiếp tục.';
+            modalError.value = lookupBlockingError.value;
             return;
           }
           if (!form.value.fullName) form.value.fullName = patient.fullName;
@@ -1381,7 +1633,10 @@ function onCounterDocumentTypeChanged() {
   lastScannedIdentity.value = null;
   matchedPatient.value = null;
   patientCandidates.value = [];
+  lookupBlockingError.value = '';
   modalError.value = '';
+  if (touchedCounterFields.value.cccd) touchedCounterFields.value.cccd = false;
+  if (touchedCounterFields.value.nationalityCode) touchedCounterFields.value.nationalityCode = false;
 }
 
 function selectExistingPatient(patient: PatientSummary) {
@@ -1803,39 +2058,219 @@ async function handleCccdScanned(data: { raw: string; identity: ScannedIdentity 
   await handleQuickQrCheckInScan(data);
 }
 
+type CounterFieldKey =
+  | 'fullName'
+  | 'phone'
+  | 'dateOfBirth'
+  | 'gender'
+  | 'cccd'
+  | 'nationalityCode'
+  | 'address'
+  | 'email'
+  | 'guardianName'
+  | 'guardianRelation'
+  | 'guardianVerifiedAtCounter'
+  | 'appointmentDate'
+  | 'slot'
+  | 'notes';
+
+const COUNTER_FIELD_FOCUS_IDS: Partial<Record<CounterFieldKey, string>> = {
+  fullName: 'form-name',
+  phone: 'form-phone',
+  dateOfBirth: 'counter-dob',
+  gender: 'form-gender',
+  cccd: 'form-cccd',
+  nationalityCode: 'form-nationality',
+  address: 'form-address',
+  email: 'form-email',
+  guardianName: 'guardian-name',
+  guardianRelation: 'guardian-relation',
+  guardianVerifiedAtCounter: 'guardian-verified-counter',
+  appointmentDate: 'modal-day',
+  slot: 'modal-slot',
+  notes: 'modal-notes'
+};
+
+const COUNTER_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function markCounterFieldTouched(field: CounterFieldKey) {
+  touchedCounterFields.value = { ...touchedCounterFields.value, [field]: true };
+}
+
+function getCounterFieldErrors(): Partial<Record<CounterFieldKey, string>> {
+  const f = form.value;
+  const errors: Partial<Record<CounterFieldKey, string>> = {};
+  const name = f.fullName.trim();
+  const phone = f.phone.trim();
+  const email = f.email.trim();
+  const address = f.address.trim();
+  const notes = f.notes.trim();
+  const cccd = f.cccd.trim();
+  const nationality = f.nationalityCode.trim();
+
+  if (!name || name.length < 2) {
+    errors.fullName = 'Vui lòng nhập họ và tên bệnh nhân (tối thiểu 2 ký tự).';
+  } else if (name.length > 100) {
+    errors.fullName = 'Họ và tên tối đa 100 ký tự.';
+  }
+
+  if (!/^0[0-9]{9}$/.test(phone)) {
+    errors.phone = 'Số điện thoại phải gồm đúng 10 chữ số và bắt đầu bằng số 0.';
+  }
+
+  if (!f.dateOfBirth) {
+    errors.dateOfBirth = 'Vui lòng chọn ngày sinh.';
+  } else if (!isValidIsoDay(f.dateOfBirth)) {
+    errors.dateOfBirth = 'Ngày sinh không hợp lệ.';
+  } else if (f.dateOfBirth < minCounterBirthDate.value || f.dateOfBirth > bookingToday.value) {
+    errors.dateOfBirth = `Ngày sinh phải trong khoảng ${formatDate(minCounterBirthDate.value)} – ${formatDate(bookingToday.value)}.`;
+  }
+
+  if (!['Male', 'Female', 'Other'].includes(f.gender)) {
+    errors.gender = 'Vui lòng chọn giới tính.';
+  }
+
+  if (isChild.value) {
+    const guardianName = f.guardianName.trim();
+    if (!guardianName || guardianName.length < 2) {
+      errors.guardianName = 'Vui lòng nhập họ tên người giám hộ (tối thiểu 2 ký tự).';
+    }
+    if (!f.guardianRelation.trim()) {
+      errors.guardianRelation = 'Vui lòng chọn quan hệ với trẻ.';
+    }
+    if (!f.guardianVerifiedAtCounter) {
+      errors.guardianVerifiedAtCounter = 'Vui lòng xác nhận đã đối chiếu người giám hộ trực tiếp tại quầy.';
+    }
+  } else if (f.documentType === 'citizenId') {
+    if (!/^[0-9]{12}$/.test(cccd)) {
+      errors.cccd = 'Số CCCD phải gồm đúng 12 chữ số.';
+    }
+  } else if (f.documentType === 'passport') {
+    if (!/^[A-Za-z0-9]{6,12}$/.test(cccd)) {
+      errors.cccd = 'Số hộ chiếu gồm 6–12 chữ cái hoặc chữ số.';
+    }
+    if (!/^[A-Za-z]{2,3}$/.test(nationality)) {
+      errors.nationalityCode = 'Mã quốc gia cấp hộ chiếu gồm 2–3 chữ cái (ví dụ: VN).';
+    }
+  }
+
+  if (email && (email.length > 100 || !COUNTER_EMAIL_RE.test(email))) {
+    errors.email = 'Địa chỉ email không đúng định dạng.';
+  }
+
+  if (address.length > 200) {
+    errors.address = 'Địa chỉ cư trú tối đa 200 ký tự.';
+  }
+
+  if (!f.appointmentDate) {
+    errors.appointmentDate = 'Vui lòng chọn ngày khám.';
+  } else if (!isValidIsoDay(f.appointmentDate)) {
+    errors.appointmentDate = 'Ngày khám không hợp lệ.';
+  } else if (f.appointmentDate > maxBookingDate.value) {
+    errors.appointmentDate = BOOKING_DATE_LIMIT_NOTICE;
+  } else if (f.appointmentDate < minCounterAppointmentDate.value) {
+    errors.appointmentDate = counterBookingWindow.value.isAfterHours
+      ? AFTER_HOURS_BOOKING_NOTICE
+      : 'Không thể đặt lịch hẹn trong quá khứ.';
+  }
+
+  if (!f.slot) {
+    errors.slot = 'Vui lòng chọn buổi khám.';
+  } else if (isCounterSlotEnded(f.appointmentDate, f.slot)) {
+    errors.slot = 'Buổi khám đã kết thúc trong ngày. Vui lòng chọn buổi còn hoạt động hoặc ngày khác.';
+  }
+
+  if (notes.length > 500) {
+    errors.notes = 'Ghi chú đặt lịch tối đa 500 ký tự.';
+  }
+
+  return errors;
+}
+
+const counterFieldErrors = computed(() => getCounterFieldErrors());
+
+function showCounterFieldError(field: CounterFieldKey): boolean {
+  return Boolean(
+    counterFieldErrors.value[field] &&
+    (bookingValidationAttempted.value || touchedCounterFields.value[field])
+  );
+}
+
+const counterGenderLabel = computed(() => {
+  if (form.value.gender === 'Male') return 'Nam';
+  if (form.value.gender === 'Female') return 'Nữ';
+  return 'Khác';
+});
+
+const counterWillAutoCheckIn = computed(() => {
+  const f = form.value;
+  if (!f.appointmentDate || !f.slot) return false;
+  const now = getVietnamNow();
+  return f.appointmentDate === now.date && now.time >= f.slot.slice(0, 5) && !isCounterSlotEnded(f.appointmentDate, f.slot);
+});
+
 // Kiểm tra tính hợp lệ của toàn bộ form đặt lịch
 const isFormValid = computed(() => {
-  const f = form.value;
-  if (!f.fullName.trim() || f.fullName.trim().length < 2) return false;
-  if (!/^0[0-9]{9}$/.test(f.phone.trim())) return false;
-  if (!f.dateOfBirth || f.dateOfBirth.length !== 10) return false;
-  if (isChild.value && !f.guardianName.trim()) return false;
-  if (isChild.value && !f.guardianVerifiedAtCounter) return false;
-  if (!isChild.value && f.documentType === 'citizenId' && !/^[0-9]{12}$/.test(f.cccd.trim())) return false;
-  if (!isChild.value && f.documentType === 'passport' &&
-      (!/^[A-Za-z0-9]{6,12}$/.test(f.cccd.trim()) || !/^[A-Za-z]{2,3}$/.test(f.nationalityCode.trim()))) return false;
+  if (lookupBlockingError.value) return false;
   if (patientCandidates.value.length && !matchedPatient.value) return false;
-  if (f.appointmentDate < bookingToday.value || f.appointmentDate > maxBookingDate.value || !f.slot) return false;
-  return true;
+  return Object.keys(counterFieldErrors.value).length === 0;
 });
+
+function validateCounterBookingBeforeConfirm(): string | null {
+  bookingToday.value = vietnamDateTime().date;
+  const errors = getCounterFieldErrors();
+  if (errors.appointmentDate) return errors.appointmentDate;
+  if (errors.slot) {
+    if (form.value.slot && isCounterSlotEnded(form.value.appointmentDate, form.value.slot)) {
+      form.value.slot = '';
+    }
+    return errors.slot;
+  }
+  if (lookupBlockingError.value) return lookupBlockingError.value;
+  if (patientCandidates.value.length && !matchedPatient.value) {
+    return 'Đã tìm thấy hồ sơ trùng thông tin. Vui lòng chọn đúng hồ sơ bệnh nhân trước khi tiếp tục.';
+  }
+  const orderedKeys = Object.keys(COUNTER_FIELD_FOCUS_IDS) as CounterFieldKey[];
+  const firstKey = orderedKeys.find(key => errors[key]);
+  if (firstKey) return errors[firstKey]!;
+  return null;
+}
+
+function proceedToBookingReview() {
+  if (modalSubmitting.value || checkingPatient.value) return;
+  bookingValidationAttempted.value = true;
+  modalError.value = '';
+  const problem = validateCounterBookingBeforeConfirm();
+  if (problem) {
+    modalError.value = problem;
+    const errors = getCounterFieldErrors();
+    const firstKey = (Object.keys(COUNTER_FIELD_FOCUS_IDS) as CounterFieldKey[]).find(key => errors[key]);
+    const focusId = firstKey ? COUNTER_FIELD_FOCUS_IDS[firstKey] : undefined;
+    if (focusId && typeof document !== 'undefined') {
+      void nextTick(() => {
+        document.getElementById(focusId)?.focus?.();
+      });
+    }
+    return;
+  }
+  bookingReviewConfirmed.value = false;
+  bookingStep.value = 'confirm';
+}
+
+function backToBookingForm() {
+  if (modalSubmitting.value) return;
+  bookingReviewConfirmed.value = false;
+  bookingStep.value = 'form';
+}
 
 // XÁC NHẬN ĐẶT LỊCH: Tạo hồ sơ nếu chưa có -> Tạo lịch hẹn (coi như đã duyệt)
 async function submitBookingModal() {
   if (modalSubmitting.value) return;
-  bookingToday.value = vietnamDateTime().date;
-  if (form.value.appointmentDate > maxBookingDate.value) {
-    modalError.value = BOOKING_DATE_LIMIT_NOTICE;
-    return;
-  }
-  if (form.value.appointmentDate && form.value.appointmentDate < bookingToday.value) {
-    modalError.value = 'Không thể đặt lịch hẹn trong quá khứ.';
-    return;
-  }
-  if (!isFormValid.value) {
-    if (isChild.value && !form.value.guardianVerifiedAtCounter)
-      modalError.value = 'Vui lòng xác nhận đã đối chiếu người giám hộ trực tiếp tại quầy.';
-    else if (!isChild.value && !isFormValid.value)
-      modalError.value = 'Vui lòng nhập và đối chiếu CCCD hoặc hộ chiếu cùng quốc gia cấp trước khi xác nhận.';
+  const problem = validateCounterBookingBeforeConfirm();
+  if (problem) {
+    bookingValidationAttempted.value = true;
+    bookingStep.value = 'form';
+    modalError.value = problem;
     return;
   }
   modalSubmitting.value = true;
@@ -3222,6 +3657,88 @@ onBeforeUnmount(() => {
 .form-hint {
   font-size: 0.76rem;
   color: #64748b;
+}
+
+.has-field-error input,
+.has-field-error select,
+.has-field-error textarea {
+  border-color: #dc2626;
+  background-color: #fef2f2;
+}
+
+.field-error-text {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #dc2626;
+}
+
+.booking-review-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.booking-review-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: #0f2d59;
+}
+
+.booking-review-head p {
+  margin: 0.2rem 0 0;
+  font-size: 0.84rem;
+  color: #475569;
+}
+
+.booking-review-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem 1rem;
+  padding: 0.9rem 1rem;
+  border-radius: 10px;
+  border: 1px solid #dbe5ed;
+  background: #f8fafc;
+}
+
+.booking-review-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.booking-review-grid dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.booking-review-grid dd {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #0f172a;
+  overflow-wrap: anywhere;
+}
+
+.booking-review-full {
+  grid-column: 1 / -1;
+}
+
+.booking-review-confirm {
+  padding: 0.7rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #1e3a8a;
+}
+
+@media (max-width: 640px) {
+  .booking-review-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Hộp người giám hộ cho trẻ em */

@@ -54,12 +54,62 @@
               >
                 ✕ Hủy khám
               </button>
+              <button
+                type="button"
+                class="btn btn-outline-sm"
+                :disabled="busy || dirty"
+                :title="canReturnToWaiting ? 'Đóng hồ sơ và trả bệnh nhân về trạng thái Đang chờ trong hàng đợi' : 'Đóng hồ sơ đang mở để màn hình trống'"
+                @click="closeSelection"
+              >
+                Đóng hồ sơ
+              </button>
               <button type="button" class="btn btn-outline-sm" :disabled="busy" @click="reloadVisit">
                 {{ dirty ? 'Hủy sửa & tải lại' : 'Tải lại' }}
               </button>
             </div>
           </div>
         </header>
+
+        <div
+          v-if="returnWaitingDialogOpen && selected"
+          class="cancel-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="clinical-return-title"
+          @click.self="closeReturnToWaitingDialog"
+        >
+          <form class="cancel-modal-card" @submit.prevent="confirmReturnToWaiting">
+            <div class="cancel-modal-head">
+              <h3 id="clinical-return-title">Đóng hồ sơ &amp; trả về hàng chờ</h3>
+              <button type="button" class="cancel-modal-close" :disabled="returningToWaiting" aria-label="Đóng" @click="closeReturnToWaitingDialog">✕</button>
+            </div>
+            <p class="cancel-modal-meta">
+              {{ selected.patientName }} · {{ selected.patientCode }} · Lượt số {{ selected.queueNumber }} · Lần khám #{{ selected.visitId }}
+            </p>
+            <div class="cancel-modal-warning" role="note">
+              <p>Hủy lời mời trên TV và đưa lượt này trở lại trạng thái <strong>Đang chờ</strong> trong <strong>Hàng đợi hôm nay</strong> (chưa bắt đầu khám).</p>
+              <p>Số thứ tự, hồ sơ khám và sinh hiệu/tiền sử vẫn được giữ nguyên.</p>
+            </div>
+            <p v-if="returnWaitingError" class="alert-box alert-error" role="alert">{{ returnWaitingError }}</p>
+            <div class="form-group">
+              <label for="clinical-return-reason">Ghi chú (không bắt buộc)</label>
+              <textarea
+                id="clinical-return-reason"
+                v-model="returnWaitingReason"
+                rows="3"
+                maxlength="500"
+                placeholder="Ví dụ: Gọi nhầm số / bệnh nhân chưa sẵn sàng vào phòng..."
+                :disabled="returningToWaiting"
+              />
+            </div>
+            <div class="cancel-modal-actions">
+              <button type="button" class="btn btn-outline-sm" :disabled="returningToWaiting" @click="closeReturnToWaitingDialog">Quay lại</button>
+              <button type="submit" class="btn btn-primary" :disabled="returningToWaiting">
+                {{ returningToWaiting ? 'Đang trả về…' : 'Xác nhận trả về chờ' }}
+              </button>
+            </div>
+          </form>
+        </div>
 
         <div
           v-if="cancelDialogOpen && selected"
@@ -164,7 +214,7 @@
                 <p v-if="dentistError" class="alert-box alert-error" role="alert">⚠️ {{ dentistError }}</p>
               </div>
 
-              <p class="pre-exam-hint">Kiểm tra dị ứng, huyết áp và bấm <strong>▶ Bắt đầu khám</strong> ở góc trên bên phải để mở khu chẩn đoán &amp; sơ đồ răng FDI.</p>
+              <p class="pre-exam-hint">Kiểm tra dị ứng, huyết áp và bấm <strong>▶ Bắt đầu khám</strong> ở góc trên bên phải để mở khu chẩn đoán &amp; sơ đồ răng FDI. Khi chưa bắt đầu khám, bạn vẫn có thể quay lại <strong>Hàng đợi hôm nay</strong> để gọi lại hoặc mời bệnh nhân khác.</p>
             </div>
           </div>
 
@@ -290,7 +340,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { onBeforeRouteUpdate, useRoute } from 'vue-router';
+import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import axios from 'axios';
 import DiagnosisAutocomplete from '@/components/DiagnosisAutocomplete.vue';
 import SafetyAlertBanner from '@/components/SafetyAlertBanner.vue';
@@ -307,6 +357,7 @@ import { formatClinicalVisitStatus } from '@/utils/statusLabels';
 
 const auth = useAuthStore();
 const route = useRoute();
+const router = useRouter();
 const entries = ref<QueueEntryResponse[]>([]);
 const selected = ref<QueueEntryResponse | null>(null);
 const visit = ref<VisitDetails | null>(null);
@@ -328,6 +379,10 @@ const cancellingVisit = ref(false);
 const cancelDialogOpen = ref(false);
 const cancelReason = ref('');
 const cancelDialogError = ref('');
+const returningToWaiting = ref(false);
+const returnWaitingDialogOpen = ref(false);
+const returnWaitingReason = ref('');
+const returnWaitingError = ref('');
 const tvCalling = ref(false);
 const tvCalledMsg = ref('');
 const queueError = ref('');
@@ -338,7 +393,7 @@ const needsReview = ref(false), dentists = ref<BookingDentist[]>([]), startDenti
 let life = 0, queueVersion = 0, visitVersion = 0, dentistVersion = 0, preferredVersion = 0;
 const targetDentistId = computed(() => auth.role === 'DENTIST' ? auth.user?.userId : startDentistId.value);
 const visitNavQuery = computed(() => selected.value?.queueEntryId ? { queueEntryId: String(selected.value.queueEntryId) } : undefined);
-const busy = computed(() => loadingQueue.value || loadingVisit.value || starting.value || saving.value || cancellingVisit.value || tvCalling.value);
+const busy = computed(() => loadingQueue.value || loadingVisit.value || starting.value || saving.value || cancellingVisit.value || returningToWaiting.value || tvCalling.value);
 const canCallOnTv = computed(() => {
   const entry = selected.value;
   const dentistId = auth.user?.userId;
@@ -359,6 +414,13 @@ const canStart = computed(() => !needsReview.value && !visit.value?.isLocked && 
   && (selected.value.dentistId === null || selected.value.dentistId === targetDentistId.value)
   && (visit.value?.dentistId === null || visit.value?.dentistId === targetDentistId.value)
   && (auth.role !== 'ADMIN' || (!dentistsLoading.value && dentists.value.some(d => d.dentistId === targetDentistId.value))));
+const canReturnToWaiting = computed(() => {
+  const entry = selected.value;
+  if (!entry || needsReview.value || !visit.value || visit.value.isLocked || visit.value.status !== 'Created' || visit.value.startedAt) return false;
+  if (entry.status !== 6) return false;
+  if (entry.queueDate !== new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })) return false;
+  return auth.role === 'ADMIN' || (auth.role === 'DENTIST' && entry.dentistId === auth.user?.userId);
+});
 const canCancelConsultation = computed(() => !needsReview.value && !visit.value?.isLocked && visit.value?.status === 'InProgress'
   && selected.value !== null && [1, 2, 5, 6].includes(selected.value.status) && ['ADMIN', 'DENTIST'].includes(auth.role)
   && (auth.role === 'ADMIN' || visit.value?.dentistId === auth.user?.userId));
@@ -460,11 +522,8 @@ async function openInitialVisit() {
         (auth.role === 'DENTIST' && linked.dentistId !== null && linked.dentistId !== auth.user?.userId)) throw new Error('Invalid visit link');
       entry = linked;
     } else if (auth.role === 'DENTIST' && auth.user) {
-      const [calling, inProgress] = await Promise.all([
-        queueService.getToday(1, 6, auth.user.userId),
-        queueService.getToday(1, 2, auth.user.userId)
-      ]);
-      entry = calling.totalCount === 1 ? calling.items[0] : inProgress.totalCount === 1 ? inProgress.items[0] : undefined;
+      const inProgress = await queueService.getToday(1, 2, auth.user.userId);
+      entry = inProgress.totalCount === 1 ? inProgress.items[0] : undefined;
     }
     if (ticket !== preferredVersion || !entry?.visitId || busy.value || dirty.value) return;
     if (!entries.value.some(row => row.queueEntryId === entry.queueEntryId)) entries.value = [entry, ...entries.value];
@@ -584,6 +643,86 @@ async function triggerTvRecall() {
   }
 }
 
+function clearClinicalSelection(keepMessage = false) {
+  preferredVersion++;
+  visitVersion++;
+  clearTvCallStatus();
+  cancelDialogOpen.value = false;
+  cancelReason.value = '';
+  cancelDialogError.value = '';
+  returnWaitingDialogOpen.value = false;
+  returnWaitingReason.value = '';
+  returnWaitingError.value = '';
+  selected.value = null;
+  visit.value = null;
+  vitals.value = null;
+  vitalSignsError.value = '';
+  latestHistory.value = null;
+  historyError.value = '';
+  diagnosis.value = '';
+  clinicalNotes.value = '';
+  needsReview.value = false;
+  visitError.value = '';
+  actionError.value = '';
+  if (!keepMessage) successMessage.value = '';
+}
+
+async function closeSelection() {
+  if (busy.value || dirty.value) return;
+  if (canReturnToWaiting.value) {
+    openReturnToWaitingDialog();
+    return;
+  }
+  clearClinicalSelection(false);
+  if (route.query.queueEntryId !== undefined || route.query.visitId !== undefined) {
+    await router.replace({ query: {} }).catch(() => {});
+  }
+}
+
+function openReturnToWaitingDialog() {
+  if (!canReturnToWaiting.value || busy.value) return;
+  returnWaitingReason.value = '';
+  returnWaitingError.value = '';
+  returnWaitingDialogOpen.value = true;
+}
+
+function closeReturnToWaitingDialog() {
+  if (returningToWaiting.value) return;
+  returnWaitingDialogOpen.value = false;
+  returnWaitingError.value = '';
+}
+
+async function confirmReturnToWaiting() {
+  const entry = selected.value;
+  if (!entry || !canReturnToWaiting.value || returningToWaiting.value) return;
+  const reason = returnWaitingReason.value.trim();
+  if (reason.length > 500) {
+    returnWaitingError.value = 'Ghi chú tối đa 500 ký tự.';
+    return;
+  }
+  const ticket = life;
+  returningToWaiting.value = true;
+  returnWaitingError.value = '';
+  actionError.value = '';
+  successMessage.value = '';
+  try {
+    await queueService.returnToWaiting(entry.queueEntryId, reason || null);
+    if (ticket !== life) return;
+    entries.value = entries.value.filter(item => item.queueEntryId !== entry.queueEntryId);
+    clearClinicalSelection(true);
+    successMessage.value = 'Đã trả bệnh nhân về trạng thái Đang chờ trong Hàng đợi hôm nay.';
+    if (route.query.queueEntryId !== undefined || route.query.visitId !== undefined) {
+      await router.replace({ query: {} }).catch(() => {});
+    }
+  } catch (error) {
+    if (ticket === life) {
+      returnWaitingError.value = errorMessage(error, 'Không thể trả bệnh nhân về hàng chờ. Tải lại hồ sơ và thử lại.');
+    }
+  } finally {
+    if (ticket === life) returningToWaiting.value = false;
+  }
+}
+
 function openCancelDialog() {
   if (!canCancelConsultation.value || busy.value) return;
   cancelReason.value = '';
@@ -613,16 +752,12 @@ async function confirmCancelConsultation() {
   try {
     await queueService.cancelConsultation(entry.queueEntryId, reason);
     if (ticket !== life) return;
-    clearTvCallStatus();
-    cancelDialogOpen.value = false;
-    cancelReason.value = '';
-    selected.value = null;
-    visit.value = null;
-    diagnosis.value = '';
-    clinicalNotes.value = '';
-    needsReview.value = false;
     entries.value = entries.value.filter(item => item.queueEntryId !== entry.queueEntryId);
+    clearClinicalSelection(true);
     successMessage.value = 'Đã hủy ca khám. Dữ liệu trong ca đã được hủy (chỉ giữ lại sinh hiệu và tiền sử/dị ứng nếu có).';
+    if (route.query.queueEntryId !== undefined || route.query.visitId !== undefined) {
+      await router.replace({ query: {} }).catch(() => {});
+    }
   } catch (error) {
     if (ticket === life) {
       cancelDialogError.value = errorMessage(error, 'Không thể hủy ca khám. Vui lòng kiểm tra trạng thái hóa đơn/đơn thuốc.');

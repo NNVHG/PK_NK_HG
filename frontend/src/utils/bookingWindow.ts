@@ -104,3 +104,34 @@ export function resolveBookingDateWindow(
     isAfterHours: false
   };
 }
+
+export function isValidIsoDay(value: string): boolean {
+  if (!ISO_DATE_RE.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+export function validateAppointmentDateChoice(
+  appointmentDate: string,
+  window: Pick<BookingDateWindow, 'minDate' | 'maxDate' | 'isAfterHours'>
+): string | null {
+  if (!appointmentDate) return 'Vui lòng chọn ngày khám.';
+  if (!isValidIsoDay(appointmentDate)) return 'Ngày khám không hợp lệ.';
+  if (window.minDate && appointmentDate < window.minDate) {
+    return window.isAfterHours
+      ? AFTER_HOURS_BOOKING_NOTICE
+      : 'Ngày khám không được ở trong quá khứ hoặc đã hết giờ nhận lịch hôm nay.';
+  }
+  if (window.maxDate && appointmentDate > window.maxDate) {
+    return BOOKING_DATE_LIMIT_NOTICE;
+  }
+  return null;
+}
+
+export function validateAppointmentSlotChoice(slot: string): string | null {
+  if (!slot) return 'Vui lòng chọn buổi khám (Buổi sáng hoặc Buổi chiều).';
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(slot)) {
+    return 'Khung giờ khám không hợp lệ. Vui lòng chọn lại Buổi sáng hoặc Buổi chiều.';
+  }
+  return null;
+}

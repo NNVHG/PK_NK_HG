@@ -220,6 +220,21 @@ public sealed class QueueController : ControllerBase
         [FromServices] QueueAbsenceRequestValidator validator, CancellationToken ct)
         => ChangeAbsence(id, request, validator, true, ct);
 
+    [HttpPost("{id:int}/return-to-waiting")]
+    [Authorize(Policy = AppPolicies.QueueSkip)]
+    [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
+    public async Task<IActionResult> ReturnToWaiting(int id, [FromBody] QueueAbsenceRequest request,
+        [FromServices] QueueAbsenceRequestValidator validator, CancellationToken ct)
+    {
+        if (id <= 0) return Failure(Error.Validation);
+        var validation = await validator.ValidateAsync(request, ct);
+        if (!validation.IsValid) return validation.ToBadRequestObjectResult();
+        if (_currentUser.UserId is not int actorId) return Unauthorized();
+        var result = await _queueService.ReturnToWaitingAsync(id, actorId, _currentUser.RoleCode ?? string.Empty,
+            request, HttpContext.Connection.RemoteIpAddress?.ToString(), ct);
+        return result.IsFailure ? Failure(result.Error) : Ok(result.Value);
+    }
+
     private async Task<IActionResult> ChangeAbsence(int id, QueueAbsenceRequest request,
         QueueAbsenceRequestValidator validator, bool recall, CancellationToken ct)
     {

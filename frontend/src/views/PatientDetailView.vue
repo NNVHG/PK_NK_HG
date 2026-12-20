@@ -391,7 +391,7 @@ const backLinkLocation = computed(() => {
 });
 
 const backLinkLabel = computed(() => {
-  if (returnPreExamContext.value) return '← Quay lại Đo sinh hiệu & Tiền khám';
+  if (returnPreExamContext.value) return '← Quay lại Đo sinh hiệu & Hỗ trợ';
   return authStore.role === 'PATIENT' ? '← Hồ sơ của tôi' : '← Danh sách bệnh nhân';
 });
 

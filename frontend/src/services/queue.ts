@@ -154,6 +154,13 @@ export const queueService = {
     return response.data;
   },
 
+  async returnToWaiting(queueEntryId: number, reason: string | null): Promise<QueueEntryResponse> {
+    const response = await apiClient.post<QueueEntryResponse>(`/queue/${queueEntryId}/return-to-waiting`, {
+      confirmed: true, reason
+    });
+    return response.data;
+  },
+
   async cancelConsultation(queueEntryId: number, reason: string): Promise<QueueEntryResponse> {
     return (await apiClient.put<QueueEntryResponse>(`/queue/${queueEntryId}/status`, { newStatus: 4, reason })).data;
   },

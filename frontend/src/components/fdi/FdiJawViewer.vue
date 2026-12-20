@@ -381,10 +381,12 @@ const props = withDefaults(defineProps<{
   patientId?: number | null;
   visitId?: number | null;
   imagesLocation?: RouteLocationRaw | null;
+  hideXrayWhenEmpty?: boolean;
 }>(), {
   patientId: null,
   visitId: null,
   imagesLocation: null,
+  hideXrayWhenEmpty: false,
 });
 const emit = defineEmits<{ compare: [tooth: number | null] }>();
 const jawOptions = [
@@ -401,9 +403,14 @@ const inspectorId = useId();
 const hintId = useId();
 let scene: ReturnType<typeof createFdiJawScene> | undefined;
 
-const canCompareXray = computed(() =>
+const hasValidPatientId = computed(() =>
   typeof props.patientId === 'number' && Number.isSafeInteger(props.patientId) && props.patientId > 0
 );
+const canCompareXray = computed(() => {
+  if (!hasValidPatientId.value) return false;
+  if (!props.hideXrayWhenEmpty) return true;
+  return xrayLoadedPatientId.value === props.patientId && xrayOnlyCount.value > 0;
+});
 const compareXray = ref(false);
 const xrayItems = ref<DentalImage[]>([]);
 const xrayHasMore = ref(false);
@@ -484,29 +491,43 @@ function resetXrayState() {
 }
 
 async function loadXrayImages(more = false) {
-  if (!canCompareXray.value) { resetXrayState(); return; }
+  if (!hasValidPatientId.value) { resetXrayState(); return; }
   const patientId = props.patientId!;
   if (xrayLoading.value && more) return;
   const current = ++xrayGeneration;
   xrayLoading.value = true;
   xrayError.value = '';
   try {
-    const beforeId = more ? (xrayItems.value.at(-1)?.id ?? 0) : 0;
-    const page = await dentalImagesService.list(patientId, beforeId, null);
-    if (current !== xrayGeneration) return;
-    if (!Array.isArray(page?.items) || typeof page.hasMore !== 'boolean' || page.items.some(i => i.patientId !== patientId)) {
-      throw new Error('Unexpected image scope');
+    let beforeId = more ? (xrayItems.value.at(-1)?.id ?? 0) : 0;
+    let accumulated = more ? [...xrayItems.value] : [];
+    let hasMore = false;
+    const maxPages = !more && props.hideXrayWhenEmpty ? 5 : 1;
+    for (let pageNo = 0; pageNo < maxPages; pageNo++) {
+      const page = await dentalImagesService.list(patientId, beforeId, null);
+      if (current !== xrayGeneration) return;
+      if (!Array.isArray(page?.items) || typeof page.hasMore !== 'boolean' || page.items.some(i => i.patientId !== patientId)) {
+        throw new Error('Unexpected image scope');
+      }
+      const nextItems = page.items.filter(item => !accumulated.some(old => old.id === item.id));
+      accumulated = [...accumulated, ...nextItems];
+      hasMore = page.hasMore;
+      if (!hasMore || !page.items.length || accumulated.some(img => isXrayCategory(img.category))) {
+        break;
+      }
+      beforeId = page.items.at(-1)!.id;
     }
-    xrayItems.value = more
-      ? [...xrayItems.value, ...page.items.filter(item => !xrayItems.value.some(old => old.id === item.id))]
-      : page.items;
-    xrayHasMore.value = page.hasMore;
+    xrayItems.value = accumulated;
+    xrayHasMore.value = hasMore;
     xrayLoadedPatientId.value = patientId;
+    if (props.hideXrayWhenEmpty && !accumulated.some(img => isXrayCategory(img.category))) {
+      compareXray.value = false;
+    }
     if (!more || !selectedXrayId.value || !filteredXrayImages.value.some(i => i.id === selectedXrayId.value)) {
       pickPreferredXrayId();
     }
   } catch {
     if (current === xrayGeneration) {
+      if (props.hideXrayWhenEmpty) compareXray.value = false;
       xrayError.value = 'Không tải được danh sách phim X-quang của bệnh nhân.';
     }
   } finally {
@@ -636,7 +657,12 @@ watch(() => props.patientId, nextPatientId => {
     compareXray.value = false;
     return;
   }
-  if (compareXray.value) {
+  if (compareXray.value || props.hideXrayWhenEmpty) {
+    void loadXrayImages(false);
+  }
+});
+watch(() => props.hideXrayWhenEmpty, hide => {
+  if (hide && hasValidPatientId.value && xrayLoadedPatientId.value !== props.patientId) {
     void loadXrayImages(false);
   }
 });
@@ -665,6 +691,9 @@ function handleContextLoss() {
 }
 
 onMounted(() => {
+  if (props.hideXrayWhenEmpty && hasValidPatientId.value && xrayLoadedPatientId.value !== props.patientId) {
+    void loadXrayImages(false);
+  }
   if (!canvas.value || !viewport.value) return;
   try {
     scene = createFdiJawScene(canvas.value, viewport.value,

@@ -6,7 +6,8 @@
         'is-selected': isWholeToothSelected || selectedSurfaces.length > 0,
         'is-fully-selected': isWholeToothSelected,
         'is-readonly': readonly,
-        'is-missing': missingTooth
+        'is-missing': missingTooth,
+        'has-assigned-service': assignedServiceCount > 0
       },
       toothStateClass
     ]"
@@ -82,6 +83,12 @@
     </button>
 
     <div class="tooth-surface-target-wrap">
+      <span
+        v-if="assignedServiceCount > 0"
+        class="tooth-service-badge"
+        :title="assignedServiceTooltip"
+        :aria-label="assignedServiceTooltip"
+      >{{ assignedServiceCount }}</span>
       <svg
         :width="surfaceSvgSize"
         :height="surfaceSvgSize"
@@ -228,6 +235,8 @@ interface Props {
   toothNumber: number;
   selectedSurfaces?: ToothSurface[];
   conditionBySurface?: Partial<Record<ToothSurface, string>>;
+  assignedServiceCount?: number;
+  assignedServiceTooltip?: string;
   missingTooth?: boolean;
   isWholeToothSelected?: boolean;
   readonly?: boolean;
@@ -239,6 +248,8 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   selectedSurfaces: () => [],
   conditionBySurface: () => ({}),
+  assignedServiceCount: 0,
+  assignedServiceTooltip: '',
   missingTooth: false,
   isWholeToothSelected: false,
   readonly: false,
@@ -317,7 +328,8 @@ function getSurfaceAriaLabel(surface: ToothSurface): string {
 }
 
 const toothAriaLabel = computed(() => {
-  return `Răng FDI ${props.toothNumber}, ${toothInfo.value.nameVi}`;
+  const base = `Răng FDI ${props.toothNumber}, ${toothInfo.value.nameVi}`;
+  return props.assignedServiceCount > 0 ? `${base}. Đã chỉ định ${props.assignedServiceCount} dịch vụ` : base;
 });
 
 const numberBtnAriaLabel = computed(() => {
@@ -479,11 +491,37 @@ function onToothNumberClick() {
 .st-treatment .svg-crown { fill: #fef3c7; stroke: #d97706; }
 
 .tooth-surface-target-wrap {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-width: 36px;
   min-height: 36px;
+}
+
+.tooth-service-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  z-index: 2;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #0f766e;
+  border: 1.5px solid #ffffff;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 14px;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+  pointer-events: auto;
+}
+
+.fdi-tooth.has-assigned-service {
+  box-shadow: inset 0 0 0 1.5px rgba(15, 118, 110, 0.5);
+  border-radius: 8px;
 }
 
 .tooth-number-btn {

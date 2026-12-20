@@ -117,7 +117,7 @@
     {{ context.prescription ? 'Đơn chỉ đọc với quyền hoặc trạng thái hiện tại.' : 'Chưa có đơn thuốc. Chỉ nha sĩ phụ trách kê đơn khi ca khám cho phép.' }}
    </div>
 
-   <details v-if="context.prescription && !context.prescription.isCancelled" class="rx-saved-tools" :open="auth.role !== 'DENTIST'" @toggle="updateSavedTools">
+   <details v-if="auth.role !== 'PATIENT' && context.prescription && !context.prescription.isCancelled" class="rx-saved-tools" :open="auth.role !== 'DENTIST'" @toggle="updateSavedTools">
     <summary>Thao tác với đơn đã lưu</summary>
     <div class="prescription-management-strip" :class="{ 'prescription-management-strip--dentist': auth.role === 'DENTIST' }">
      <section :class="auth.role === 'DENTIST' ? 'rx-preview-column' : 'rx-tool-card'" aria-label="Xem và in đơn thuốc">

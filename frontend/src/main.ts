@@ -25,9 +25,12 @@ function redirectToLoginOnExpiry() {
   });
 }
 
+const PUBLIC_DISPLAY_PATHS = new Set(['/queue/display', '/queue/public-monitor']);
+
 function syncRouteOnSessionSwitch(event: Event) {
   const detail = (event as CustomEvent<{ userChanged?: boolean; roleCode?: string }>).detail;
   const currentRoute = router.currentRoute.value;
+  if (PUBLIC_DISPLAY_PATHS.has(currentRoute.path)) return;
   const targetPath = detail?.roleCode === 'PATIENT' ? '/patient/dashboard' : '/management/dashboard';
   if (currentRoute.meta?.guestOnly || detail?.userChanged) {
     void router.replace(targetPath);

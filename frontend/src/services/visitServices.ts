@@ -23,7 +23,7 @@ export const visitServicesApi = {
     return (await apiClient.post<AssignedService[]>(`/visits/${visitId}/services`, payload)).data;
   },
   async catalog(page: number, keyword = ''): Promise<CatalogPage> {
-    return (await apiClient.get<CatalogPage>('/services', { params: { isActive: true, page, pageSize: 20, ...(keyword.trim() ? { keyword: keyword.trim() } : {}) } })).data;
+    return (await apiClient.get<CatalogPage>('/services', { params: { isActive: true, page, pageSize: 100, ...(keyword.trim() ? { keyword: keyword.trim() } : {}) } })).data;
   },
   async findActiveByCode(code: string): Promise<CatalogOption | null> {
     const result = (await apiClient.get<CatalogPage>('/services', {

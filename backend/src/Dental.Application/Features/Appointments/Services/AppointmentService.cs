@@ -144,6 +144,20 @@ public sealed class AppointmentService
         var isCounterActor = actorRoleCode is RoleCodes.Admin or RoleCodes.Receptionist;
         var isCounterWalkIn = isCounterActor && isToday && nowVietnamTime >= request.SlotTime;
 
+        if (isToday && isCounterActor)
+        {
+            var sessionEnd = request.SlotTime < snapshot.Schedule.LunchStart
+                ? snapshot.Schedule.LunchStart
+                : snapshot.Schedule.WorkEnd;
+            if (nowVietnamTime >= sessionEnd)
+            {
+                var closedMessage = nowVietnamTime >= snapshot.Schedule.WorkEnd
+                    ? "Nha khoa đã hết giờ làm việc hôm nay, hãy đặt lịch cho ngày mai để hàm răng chắc khỏe."
+                    : "Buổi khám đã kết thúc trong ngày. Vui lòng chọn buổi còn hoạt động hoặc ngày khác.";
+                return Result<AppointmentResponse>.Failure(Error.AppointmentInvalidTime.Code, closedMessage);
+            }
+        }
+
         if (isToday && !isCounterActor && request.SlotTime <= nowVietnamTime)
         {
             var closedMessage = !snapshot.Schedule.Slots().Any(t => t > nowVietnamTime)

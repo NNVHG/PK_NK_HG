@@ -1,6 +1,6 @@
 <template>
   <div class="booking-page">
-    <header class="booking-header">
+    <header v-if="!auth.isAuthenticated" class="booking-header">
       <div class="header-inner">
         <RouterLink to="/" class="brand-link" aria-label="Nha khoa Hoàng Gia - Trang chủ">
           <img src="/logo-ngang.svg" alt="Nha khoa Hoàng Gia" class="brand-logo" width="158" height="42" />
@@ -29,20 +29,69 @@
 
           <div class="card-body">
             <p class="status-message" :class="{ 'status-visible': receipt }" role="status" aria-live="polite">{{ receiptMessage }}</p>
-            <p v-if="error" class="alert-message" role="alert">{{error}}</p>
+            <div v-if="(!catalog || receipt) && error" class="alert-message" role="alert">
+              <p class="alert-single">{{ error }}</p>
+            </div>
             <p v-if="profilesError" class="alert-message" role="alert">{{profilesError}}</p>
             <p v-if="busy && !catalog" class="loading-message" role="status">Đang tải khung hẹn…</p>
             <button v-if="!catalog" class="secondary-button" type="button" :disabled="busy" @click="load">Tải lại khung hẹn</button>
 
-            <form v-if="catalog&&!receipt" @submit.prevent="submit()">
+            <form v-if="catalog&&!receipt" novalidate @submit.prevent="submit()">
               <fieldset :disabled="busy||!!retryBody">
                 <legend class="sr-only">Thông tin đặt lịch</legend>
                 <p v-if="patient" class="patient-notice">Đặt lịch cho tài khoản cá nhân: <strong>{{patient.fullName}}</strong> · {{patient.patientCode}} · <RouterLink to="/patient/appointments/mine?tab=book" class="portal-inline-link">Mở cổng lịch hẹn cá nhân</RouterLink></p>
                 <div class="field-grid">
-                  <label class="field field-wide"><span>Họ và tên <span class="required" aria-hidden="true">*</span></span><input v-model="form.fullName" :readonly="patientId>0" maxlength="100" autocomplete="name" required @input="onGuestNameInput" @blur="onGuestNameBlur" /></label>
-                  <label class="field"><span>{{ isChild ? 'Số điện thoại người giám hộ' : 'Số điện thoại liên hệ' }} <span class="required" aria-hidden="true">*</span></span><input v-model="form.phone" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel" required /><span class="field-hint">{{ isChild ? 'Dùng để đối chiếu và liên kết tài khoản người giám hộ tại quầy.' : 'Phòng khám dùng số này để liên hệ khi cần.' }}</span></label>
-                  <label class="field"><span>Giới tính <span class="required" aria-hidden="true">*</span></span><select v-model="form.gender" required><option value="">Chọn giới tính</option><option value="Male">Nam</option><option value="Female">Nữ</option><option value="Other">Khác</option></select></label>
-                  <div class="field field-wide">
+                  <label class="field field-wide" :class="{ 'has-error': !!fieldErrors.fullName }">
+                    <span>Họ và tên <span class="required" aria-hidden="true">*</span></span>
+                    <input
+                      id="guest-full-name"
+                      v-model="form.fullName"
+                      :readonly="patientId>0"
+                      maxlength="100"
+                      autocomplete="name"
+                      required
+                      :aria-invalid="fieldErrors.fullName ? 'true' : undefined"
+                      @input="onGuestNameInput"
+                      @blur="onGuestNameBlur"
+                    />
+                    <span v-if="fieldErrors.fullName" class="field-error" role="alert">{{ fieldErrors.fullName }}</span>
+                  </label>
+
+                  <label class="field" :class="{ 'has-error': !!fieldErrors.phone }">
+                    <span>{{ isChild ? 'Số điện thoại người giám hộ' : 'Số điện thoại liên hệ' }} <span class="required" aria-hidden="true">*</span></span>
+                    <input
+                      id="guest-phone"
+                      v-model="form.phone"
+                      type="tel"
+                      inputmode="numeric"
+                      maxlength="10"
+                      autocomplete="tel"
+                      required
+                      :aria-invalid="fieldErrors.phone ? 'true' : undefined"
+                      @input="clearFieldError('phone')"
+                    />
+                    <span v-if="fieldErrors.phone" class="field-error" role="alert">{{ fieldErrors.phone }}</span>
+                    <span class="field-hint">{{ isChild ? 'Dùng để đối chiếu và liên kết tài khoản người giám hộ tại quầy.' : 'Phòng khám dùng số này để liên hệ khi cần.' }}</span>
+                  </label>
+
+                  <label class="field" :class="{ 'has-error': !!fieldErrors.gender }">
+                    <span>Giới tính <span class="required" aria-hidden="true">*</span></span>
+                    <select
+                      id="guest-gender"
+                      v-model="form.gender"
+                      required
+                      :aria-invalid="fieldErrors.gender ? 'true' : undefined"
+                      @change="clearFieldError('gender')"
+                    >
+                      <option value="">Chọn giới tính</option>
+                      <option value="Male">Nam</option>
+                      <option value="Female">Nữ</option>
+                      <option value="Other">Khác</option>
+                    </select>
+                    <span v-if="fieldErrors.gender" class="field-error" role="alert">{{ fieldErrors.gender }}</span>
+                  </label>
+
+                  <div class="field field-wide" :class="{ 'has-error': !!fieldErrors.dateOfBirth }">
                     <label for="guest-dob">Ngày sinh <span class="required" aria-hidden="true">*</span></label>
                     <BookingDatePicker
                       v-model="form.dateOfBirth"
@@ -59,9 +108,24 @@
                       highlight-open
                       :disabled="busy || !!retryBody || patientId > 0"
                       required
+                      @update:model-value="onBirthDateInput"
                     />
+                    <span v-if="fieldErrors.dateOfBirth" class="field-error" role="alert">{{ fieldErrors.dateOfBirth }}</span>
                   </div>
-                  <label class="field field-wide"><span>Email <span class="optional">(không bắt buộc)</span></span><input v-model="form.email" type="email" maxlength="100" autocomplete="email" /></label>
+
+                  <label class="field field-wide" :class="{ 'has-error': !!fieldErrors.email }">
+                    <span>Email <span class="optional">(không bắt buộc)</span></span>
+                    <input
+                      id="guest-email"
+                      v-model="form.email"
+                      type="email"
+                      maxlength="100"
+                      autocomplete="email"
+                      :aria-invalid="fieldErrors.email ? 'true' : undefined"
+                      @input="clearFieldError('email')"
+                    />
+                    <span v-if="fieldErrors.email" class="field-error" role="alert">{{ fieldErrors.email }}</span>
+                  </label>
                 </div>
 
                 <div v-if="isChild" class="guardian-section">
@@ -70,7 +134,20 @@
                     <p class="field-hint">Theo quy định (§1.6), trẻ dưới 14 tuổi không có tài khoản riêng và không yêu cầu CCCD. Vui lòng cung cấp thông tin người giám hộ đi cùng để đối chiếu tại quầy.</p>
                   </div>
                   <div class="field-grid">
-                    <label class="field"><span>Họ tên người giám hộ <span class="required" aria-hidden="true">*</span></span><input v-model="guardianForm.fullName" maxlength="100" placeholder="Họ tên cha/mẹ/người giám hộ" :required="isChild" @input="onGuardianNameInput" @blur="onGuardianNameBlur" /></label>
+                    <label class="field" :class="{ 'has-error': !!fieldErrors.guardianFullName }">
+                      <span>Họ tên người giám hộ <span class="required" aria-hidden="true">*</span></span>
+                      <input
+                        id="guest-guardian-name"
+                        v-model="guardianForm.fullName"
+                        maxlength="100"
+                        placeholder="Họ tên cha/mẹ/người giám hộ"
+                        :required="isChild"
+                        :aria-invalid="fieldErrors.guardianFullName ? 'true' : undefined"
+                        @input="onGuardianNameInput"
+                        @blur="onGuardianNameBlur"
+                      />
+                      <span v-if="fieldErrors.guardianFullName" class="field-error" role="alert">{{ fieldErrors.guardianFullName }}</span>
+                    </label>
                     <label class="field"><span>Quan hệ với trẻ <span class="required" aria-hidden="true">*</span></span><select v-model="guardianForm.relationship" :required="isChild"><option value="Bố/Mẹ">Bố/Mẹ</option><option value="Ông/Bà">Ông/Bà</option><option value="Người giám hộ hợp pháp">Người giám hộ hợp pháp</option></select></label>
                   </div>
                 </div>
@@ -78,7 +155,7 @@
                 <div class="section-divider"></div>
                 <div class="section-heading"><div><p class="card-kicker">Thời gian phù hợp</p><h3>Chọn lịch khám</h3></div></div>
                 <div class="field-grid">
-                  <div class="field field-wide">
+                  <div class="field field-wide" :class="{ 'has-error': !!fieldErrors.appointmentDate }">
                     <label for="guest-appointment-date" class="field-label">Ngày khám <span class="required" aria-hidden="true">*</span></label>
                     <BookingDatePicker
                       v-model="form.appointmentDate"
@@ -97,16 +174,18 @@
                       required
                       @input="onDateInput"
                     />
+                    <span v-if="fieldErrors.appointmentDate" class="field-error" role="alert">{{ fieldErrors.appointmentDate }}</span>
                     <small>{{ BOOKING_DATE_LIMIT_NOTICE }}</small>
                     <p v-if="isAfterHoursToday" class="after-hours-notice" role="status">
                       🌙 {{ AFTER_HOURS_BOOKING_NOTICE }}
                     </p>
                   </div>
 
-                  <div class="field field-wide slot-field-wrap">
+                  <div class="field field-wide slot-field-wrap" :class="{ 'has-error': !!fieldErrors.slot }">
                     <span class="field-label">Buổi khám <span class="required" aria-hidden="true">*</span></span>
                     <div class="session-grid" role="radiogroup" aria-label="Chọn buổi khám">
                       <button
+                        id="guest-session-morning"
                         type="button"
                         role="radio"
                         class="session-card"
@@ -124,6 +203,7 @@
                       </button>
 
                       <button
+                        id="guest-session-afternoon"
                         type="button"
                         role="radio"
                         class="session-card"
@@ -140,6 +220,7 @@
                         <span v-if="selectedSession === 'afternoon'" class="session-check" aria-hidden="true">✓</span>
                       </button>
                     </div>
+                    <span v-if="fieldErrors.slot" class="field-error" role="alert">{{ fieldErrors.slot }}</span>
                     <p v-if="!morningSlots.length && !afternoonSlots.length" class="slot-empty-hint">
                       {{ AFTER_HOURS_BOOKING_NOTICE }}
                     </p>
@@ -148,14 +229,47 @@
                     </p>
                   </div>
 
-                  <label class="field field-wide"><span>Nội dung đặt lịch <span class="optional">(không bắt buộc)</span></span><textarea v-model="form.notes" maxlength="500" rows="3" placeholder="Bạn có thể ghi chú thêm cho phòng khám" /></label>
+                  <label class="field field-wide" :class="{ 'has-error': !!fieldErrors.notes }">
+                    <span>Nội dung đặt lịch <span class="optional">(không bắt buộc)</span></span>
+                    <textarea
+                      id="guest-notes"
+                      v-model="form.notes"
+                      maxlength="500"
+                      rows="3"
+                      placeholder="Bạn có thể ghi chú thêm cho phòng khám"
+                      :aria-invalid="fieldErrors.notes ? 'true' : undefined"
+                      @input="clearFieldError('notes')"
+                    />
+                    <span v-if="fieldErrors.notes" class="field-error" role="alert">{{ fieldErrors.notes }}</span>
+                  </label>
                 </div>
               </fieldset>
 
-              <div class="form-footer">
-                <label class="consent"><input v-model="confirmed" type="checkbox" :disabled="busy||!!retryBody" required /><span>Tôi đã kiểm tra thông tin và đồng ý gửi yêu cầu</span></label>
-                <button v-if="!retryBody" class="primary-button" :disabled="busy||!confirmed">{{busy?'Đang gửi…':'Gửi yêu cầu đặt lịch'}}</button>
+              <div class="form-footer" :class="{ 'has-error': !!fieldErrors.confirmed }">
+                <label class="consent">
+                  <input
+                    id="guest-confirmed"
+                    v-model="confirmed"
+                    type="checkbox"
+                    :disabled="busy||!!retryBody"
+                    required
+                    :aria-invalid="fieldErrors.confirmed ? 'true' : undefined"
+                    @change="clearFieldError('confirmed')"
+                  />
+                  <span>Tôi đã kiểm tra thông tin và đồng ý gửi yêu cầu</span>
+                </label>
+                <span v-if="fieldErrors.confirmed" class="field-error consent-error" role="alert">{{ fieldErrors.confirmed }}</span>
+                <button v-if="!retryBody" class="primary-button" :disabled="busy">{{busy?'Đang gửi…':'Gửi yêu cầu đặt lịch'}}</button>
                 <button v-if="retryBody" class="primary-button" type="button" :disabled="busy" @click="submit">Gửi lại cùng yêu cầu để đối chiếu kết quả</button>
+                <div v-if="validationMessages.length || error" class="alert-message submit-alert" role="alert">
+                  <template v-if="validationMessages.length > 1">
+                    <p class="alert-title">Vui lòng nhập hoặc kiểm tra lại các thông tin còn thiếu hoặc chưa hợp lệ:</p>
+                    <ul class="alert-list">
+                      <li v-for="(msg, idx) in validationMessages" :key="idx">{{ msg }}</li>
+                    </ul>
+                  </template>
+                  <p v-else class="alert-single">{{ validationMessages[0] || error }}</p>
+                </div>
               </div>
             </form>
 
@@ -196,7 +310,15 @@ import {patientsService,type PatientSummary} from '@/services/patients';
 import {bookingRequestsService,type BookingCatalog,type BookingIntent,type BookingSubmission,type BookingReceipt} from '@/services/bookingRequests';
 import {isUnderFourteen} from '@/utils/patientAge';
 import {capitalizeVietnameseName} from '@/utils/vietnameseName';
-import {AFTER_HOURS_BOOKING_NOTICE,BOOKING_DATE_LIMIT_NOTICE,getVietnamNow,resolveBookingDateWindow} from '@/utils/bookingWindow';
+import {
+  AFTER_HOURS_BOOKING_NOTICE,
+  BOOKING_DATE_LIMIT_NOTICE,
+  getVietnamNow,
+  isValidIsoDay,
+  resolveBookingDateWindow,
+  validateAppointmentDateChoice,
+  validateAppointmentSlotChoice
+} from '@/utils/bookingWindow';
 import BookingDatePicker from '@/components/BookingDatePicker.vue';
 
 const preselectedService = typeof window !== 'undefined'
@@ -255,9 +377,62 @@ const receiptMessage = computed(() => {
 let nowTimer:ReturnType<typeof setInterval>|null=null;
 const identity=()=>`${auth.user?.userId}/${auth.role}`;
 function alive(ticket:number,owner:string){return !disposed&&ticket===generation&&owner===identity();}
-function onGuestNameInput(){if(patientId.value===0)form.fullName=capitalizeVietnameseName(form.fullName,false);}
+type GuestBookingField =
+  | 'fullName'
+  | 'phone'
+  | 'gender'
+  | 'dateOfBirth'
+  | 'email'
+  | 'guardianFullName'
+  | 'appointmentDate'
+  | 'slot'
+  | 'notes'
+  | 'confirmed';
+
+const fieldErrors = reactive<Partial<Record<GuestBookingField, string>>>({});
+const validationMessages = computed(() => Object.values(fieldErrors).filter((msg): msg is string => Boolean(msg)));
+
+function clearFieldError(field: GuestBookingField) {
+  delete fieldErrors[field];
+  error.value = validationMessages.value.join(' ');
+}
+
+function onBirthDateInput() {
+  clearFieldError('dateOfBirth');
+  if (!isChild.value && fieldErrors.guardianFullName) {
+    clearFieldError('guardianFullName');
+  }
+}
+
+function clearFieldErrors() {
+  for (const key of Object.keys(fieldErrors) as GuestBookingField[]) {
+    delete fieldErrors[key];
+  }
+}
+
+function focusFirstInvalidField(field: GuestBookingField | undefined) {
+  if (typeof document === 'undefined' || !field) return;
+  const selectorMap: Record<GuestBookingField, string> = {
+    fullName: '#guest-full-name',
+    phone: '#guest-phone',
+    gender: '#guest-gender',
+    dateOfBirth: '#guest-dob',
+    email: '#guest-email',
+    guardianFullName: '#guest-guardian-name',
+    appointmentDate: '#guest-appointment-date',
+    slot: '#guest-session-morning:not(:disabled), #guest-session-afternoon:not(:disabled)',
+    notes: '#guest-notes',
+    confirmed: '#guest-confirmed'
+  };
+  const el = document.querySelector<HTMLElement>(selectorMap[field]);
+  if (!el) return;
+  el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  el.focus?.({ preventScroll: true });
+}
+
+function onGuestNameInput(){if(patientId.value===0)form.fullName=capitalizeVietnameseName(form.fullName,false);clearFieldError('fullName');}
 function onGuestNameBlur(){if(patientId.value===0)form.fullName=capitalizeVietnameseName(form.fullName,true);}
-function onGuardianNameInput(){guardianForm.fullName=capitalizeVietnameseName(guardianForm.fullName,false);}
+function onGuardianNameInput(){guardianForm.fullName=capitalizeVietnameseName(guardianForm.fullName,false);clearFieldError('guardianFullName');}
 function onGuardianNameBlur(){guardianForm.fullName=capitalizeVietnameseName(guardianForm.fullName,true);}
 function formatSessionLabel(slot?: string | null): string {
   if (!slot) return 'Chưa chọn';
@@ -268,9 +443,11 @@ function pickSession(session: 'morning' | 'afternoon') {
   if (!list.length) return;
   form.slot = list[0];
   confirmed.value = false;
+  clearFieldError('slot');
 }
 function onDateInput() {
   confirmed.value = false;
+  clearFieldError('appointmentDate');
   if (!form.slot) return;
   const now = currentVietnamNow.value;
   if (form.appointmentDate === now.date && form.slot <= now.time) {
@@ -284,7 +461,7 @@ watch(minBookingDate, minDate => {
     onDateInput();
   }
 });
-function clear(){catalog.value=null;patient.value=null;patientId.value=0;Object.assign(form,{fullName:'',phone:'',dateOfBirth:'',gender:'',email:'',appointmentDate:'',slot:'',notes:''});guardianForm.fullName='';guardianForm.relationship='Bố/Mẹ';lastSubmittedIsChild.value=false;snapshot=null;retryBody.value=null;receipt.value=null;confirmed.value=false;error.value='';profilesError.value='';}
+function clear(){catalog.value=null;patient.value=null;patientId.value=0;Object.assign(form,{fullName:'',phone:'',dateOfBirth:'',gender:'',email:'',appointmentDate:'',slot:'',notes:''});guardianForm.fullName='';guardianForm.relationship='Bố/Mẹ';lastSubmittedIsChild.value=false;snapshot=null;retryBody.value=null;receipt.value=null;confirmed.value=false;error.value='';profilesError.value='';clearFieldErrors();}
 async function readCatalog() {
   const data = await bookingRequestsService.catalog();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(data.today) || !Array.isArray(data.slots) || !data.slots.length ||
@@ -303,30 +480,138 @@ async function load(){
  }catch{if(alive(ticket,owner))error.value='Không tải được khung hẹn. Vui lòng thử lại.';}
  finally{if(alive(ticket,owner))busy.value=false;}
 }
-function validDay(value:string){const d=new Date(value+'T00:00:00Z');return /^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value;}
-function intent():BookingIntent|null{
- const s=catalog.value;if(!s)return null;const minDate=minBookingDate.value||s.today;
- if (form.appointmentDate > bookingWindow.value.maxDate) return null;
- const cleanFullName=patientId.value>0?form.fullName.trim():capitalizeVietnameseName(form.fullName,true);
- const cleanGuardianName=capitalizeVietnameseName(guardianForm.fullName,true);
- if(!cleanFullName||cleanFullName.length>100||cleanFullName.includes('\0')||!/^0\d{9}$/.test(form.phone)||!validDay(form.dateOfBirth)||form.dateOfBirth<minBirthDate.value||form.dateOfBirth>s.today||!['Male','Female','Other'].includes(form.gender)||!validDay(form.appointmentDate)||form.appointmentDate<minDate||!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(form.slot)||form.notes.length>500||form.notes.includes('\0')||form.email.length>100||form.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)||patientId.value>0&&(!patient.value||patient.value.patientId!==patientId.value||patient.value.fullName!==cleanFullName||patient.value.dateOfBirth!==form.dateOfBirth))return null;
- if(isChild.value&&(!cleanGuardianName||cleanGuardianName.length>100))return null;
- let combinedNotes=form.notes.trim()||'';
- if(isChild.value){
-   const guardianNote=`[Giám hộ: ${cleanGuardianName} - ${guardianForm.relationship}]`;
-   combinedNotes=combinedNotes?`${combinedNotes} ${guardianNote}`:guardianNote;
-   if(combinedNotes.length>500)return null;
- }
- return{fullName:cleanFullName,phone:form.phone,dateOfBirth:form.dateOfBirth,gender:form.gender,email:form.email.trim()||null,appointmentDate:form.appointmentDate,slotTime:form.slot+':00',dentistId:null,notes:combinedNotes||null,scheduleRevision:s.revision,patientId:patientId.value||null};
+function validDay(value:string){return isValidIsoDay(value);}
+function collectBookingValidation(): {
+  payload: BookingIntent | null;
+  errors: Partial<Record<GuestBookingField, string>>;
+} {
+  const s = catalog.value;
+  if (!s) return { payload: null, errors: {} };
+  const errors: Partial<Record<GuestBookingField, string>> = {};
+  const minDate = minBookingDate.value || s.today;
+
+  const cleanFullName = patientId.value > 0 ? form.fullName.trim() : capitalizeVietnameseName(form.fullName, true);
+  if (!cleanFullName) {
+    errors.fullName = 'Vui lòng nhập họ và tên.';
+  } else if (cleanFullName.length > 100 || cleanFullName.includes('\0')) {
+    errors.fullName = 'Họ và tên không vượt quá 100 ký tự và không chứa ký tự không hợp lệ.';
+  } else if (
+    patientId.value > 0 &&
+    (!patient.value || patient.value.patientId !== patientId.value || patient.value.fullName !== cleanFullName || patient.value.dateOfBirth !== form.dateOfBirth)
+  ) {
+    errors.fullName = 'Thông tin hồ sơ cá nhân không khớp. Vui lòng tải lại khung hẹn.';
+  }
+
+  const cleanPhone = form.phone.trim();
+  const phoneTarget = isChild.value ? 'số điện thoại người giám hộ' : 'số điện thoại liên hệ';
+  if (!cleanPhone) {
+    errors.phone = `Vui lòng nhập ${phoneTarget}.`;
+  } else if (!/^0\d{9}$/.test(cleanPhone)) {
+    errors.phone = `Vui lòng nhập ${phoneTarget} gồm đúng 10 chữ số, bắt đầu bằng số 0.`;
+  }
+
+  if (!['Male', 'Female', 'Other'].includes(form.gender)) {
+    errors.gender = 'Vui lòng chọn giới tính.';
+  }
+
+  if (!form.dateOfBirth) {
+    errors.dateOfBirth = 'Vui lòng chọn ngày sinh.';
+  } else if (!validDay(form.dateOfBirth)) {
+    errors.dateOfBirth = 'Ngày sinh không hợp lệ.';
+  } else if (form.dateOfBirth > s.today) {
+    errors.dateOfBirth = 'Ngày sinh không được lớn hơn ngày hôm nay.';
+  } else if (minBirthDate.value && form.dateOfBirth < minBirthDate.value) {
+    errors.dateOfBirth = 'Ngày sinh vượt quá giới hạn tối đa (120 tuổi).';
+  }
+
+  const cleanEmail = form.email.trim();
+  if (cleanEmail.length > 100 || (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail))) {
+    errors.email = 'Vui lòng nhập địa chỉ email hợp lệ (tối đa 100 ký tự).';
+  }
+
+  const cleanGuardianName = capitalizeVietnameseName(guardianForm.fullName, true);
+  if (isChild.value) {
+    if (!cleanGuardianName) {
+      errors.guardianFullName = 'Vui lòng nhập họ tên người giám hộ cho trẻ dưới 14 tuổi.';
+    } else if (cleanGuardianName.length > 100 || cleanGuardianName.includes('\0')) {
+      errors.guardianFullName = 'Họ tên người giám hộ không vượt quá 100 ký tự.';
+    }
+  }
+
+  const dateError = validateAppointmentDateChoice(form.appointmentDate, {
+    minDate,
+    maxDate: bookingWindow.value.maxDate,
+    isAfterHours: isAfterHoursToday.value
+  });
+  if (dateError) errors.appointmentDate = dateError;
+
+  const slotError = validateAppointmentSlotChoice(form.slot);
+  if (slotError) errors.slot = slotError;
+
+  let combinedNotes = form.notes.trim() || '';
+  if (form.notes.includes('\0')) {
+    errors.notes = 'Nội dung đặt lịch chứa ký tự không hợp lệ.';
+  } else if (form.notes.length > 500) {
+    errors.notes = 'Nội dung đặt lịch không được vượt quá 500 ký tự.';
+  } else if (isChild.value) {
+    const guardianNote = `[Giám hộ: ${cleanGuardianName} - ${guardianForm.relationship}]`;
+    combinedNotes = combinedNotes ? `${combinedNotes} ${guardianNote}` : guardianNote;
+    if (combinedNotes.length > 500) {
+      const maxUserNotes = Math.max(0, 500 - guardianNote.length - 1);
+      errors.notes = `Nội dung đặt lịch quá dài khi kèm thông tin người giám hộ (tối đa ${maxUserNotes} ký tự).`;
+    }
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { payload: null, errors };
+  }
+
+  return {
+    payload: {
+      fullName: cleanFullName,
+      phone: cleanPhone,
+      dateOfBirth: form.dateOfBirth,
+      gender: form.gender,
+      email: cleanEmail || null,
+      appointmentDate: form.appointmentDate,
+      slotTime: `${form.slot}:00`,
+      dentistId: null,
+      notes: combinedNotes || null,
+      scheduleRevision: s.revision,
+      patientId: patientId.value || null
+    },
+    errors: {}
+  };
 }
-async function submit(){
- if(disposed||busy.value||receipt.value)return;
- if (!retryBody.value && catalog.value && form.appointmentDate > bookingWindow.value.maxDate) {
-   error.value = BOOKING_DATE_LIMIT_NOTICE;
-   return;
- }
- if(!retryBody.value){const payload=intent();if(!confirmed.value||!payload){error.value='Kiểm tra lại thông tin cá nhân, người giám hộ, ngày và khung giờ; rút gọn ghi chú nếu cần.';return;}snapshot=payload;retryBody.value={intent:payload,clientRequestId:crypto.randomUUID(),confirmed:true};}
- const body=retryBody.value,ticket=generation,owner=identity();busy.value=true;error.value='';
+
+function intent(): BookingIntent | null {
+  return collectBookingValidation().payload;
+}
+
+async function submit() {
+  if (disposed || busy.value || receipt.value) return;
+  if (!retryBody.value) {
+    clearFieldErrors();
+    const { payload, errors } = collectBookingValidation();
+    if (!confirmed.value) {
+      errors.confirmed = 'Vui lòng đánh dấu xác nhận đã kiểm tra thông tin và đồng ý gửi yêu cầu.';
+    }
+    const invalidKeys = Object.keys(errors) as GuestBookingField[];
+    if (invalidKeys.length > 0 || !payload) {
+      Object.assign(fieldErrors, errors);
+      const messages = invalidKeys.map((k) => errors[k]).filter((m): m is string => Boolean(m));
+      error.value = messages.join(' ') || 'Không tải được khung hẹn. Vui lòng thử lại.';
+      focusFirstInvalidField(invalidKeys[0]);
+      return;
+    }
+    form.phone = payload.phone;
+    snapshot = payload;
+    retryBody.value = { intent: payload, clientRequestId: crypto.randomUUID(), confirmed: true };
+  }
+  const body = retryBody.value, ticket = generation, owner = identity();
+  clearFieldErrors();
+  busy.value = true;
+  error.value = '';
  try {
   const data = await bookingRequestsService.submit(body);
   if (!alive(ticket, owner)) return;
@@ -362,6 +647,8 @@ async function submit(){
       } catch {
         if (alive(ticket, owner)) error.value = 'Chưa tải được giờ làm việc mới. Vui lòng thử gửi lại sau.';
       }
+    } else if (code === 'APP_REQUEST_DUPLICATE' || code === 'APP_005') {
+      error.value = 'Bạn đã có lịch hẹn trong ngày này. Mỗi người chỉ đặt 1 lịch/ngày nên không thể đặt thêm buổi khác cùng ngày. Vui lòng chọn ngày khác hoặc liên hệ phòng khám để đổi buổi khám.';
     } else if (['APP_002', 'APP_003', 'APP_004', 'APP_DATE_LIMIT'].includes(code) && typeof response.data.message === 'string') {
       error.value = response.data.message;
     } else {
@@ -420,9 +707,18 @@ onUnmounted(()=>{
 .session-window{font-size:.78rem;font-weight:600;opacity:.85}
 .session-check{font-size:1rem;font-weight:900;flex-shrink:0}
 @media(max-width:520px){.session-grid{grid-template-columns:minmax(0,1fr)}}
-.field input,.field select,.field textarea{box-sizing:border-box;display:block;width:100%;min-width:0;min-height:46px;border:1px solid #c8d9e7;border-radius:9px;padding:10px 12px;background:#fff;color:#18354c;font:inherit;font-size:1rem}.field textarea{resize:vertical;line-height:1.5}.field input[readonly]{background:#f4f7fa;color:#445d72}.field input::placeholder,.field textarea::placeholder{color:#687e90}.section-divider{height:1px;background:#e9eff5;margin:26px 0}.section-heading{margin-bottom:18px}.section-heading h3{font-size:1rem;margin:0}.patient-notice,.loading-message{padding:12px 14px;background:#eef7fd;border-radius:9px;line-height:1.5;color:#214e72}.patient-notice{margin:0 0 20px;overflow-wrap:anywhere}.portal-inline-link{color:#1857b6;font-weight:700;text-decoration:underline}
+.field input,.field select,.field textarea{box-sizing:border-box;display:block;width:100%;min-width:0;min-height:46px;border:1px solid #c8d9e7;border-radius:9px;padding:10px 12px;background:#fff;color:#18354c;font:inherit;font-size:1rem}.field textarea{resize:vertical;line-height:1.5}.field input[readonly]{background:#f4f7fa;color:#445d72}.field input::placeholder,.field textarea::placeholder{color:#687e90}
+.field.has-error input,.field.has-error select,.field.has-error textarea,.field.has-error :deep(.bdp-display-trigger){border-color:#dc2626;background:#fffafa}
+.field.has-error .session-card:not(.selected){border-color:#fca5a5;background:#fffafa}
+.field-error{display:block;color:#b91c1c;font-size:.82rem;font-weight:650;line-height:1.4}
+.consent-error{margin-top:6px}
+.alert-message{color:#9b1c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:9px;padding:12px 14px;line-height:1.5;margin:0 0 16px}
+.submit-alert{margin:10px 0 0;width:100%}
+.alert-title{margin:0 0 6px;font-weight:750}
+.alert-single{margin:0}
+.alert-list{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}.section-divider{height:1px;background:#e9eff5;margin:26px 0}.section-heading{margin-bottom:18px}.section-heading h3{font-size:1rem;margin:0}.patient-notice,.loading-message{padding:12px 14px;background:#eef7fd;border-radius:9px;line-height:1.5;color:#214e72}.patient-notice{margin:0 0 20px;overflow-wrap:anywhere}.portal-inline-link{color:#1857b6;font-weight:700;text-decoration:underline}
 .receipt-child-note{margin:10px 0 12px;padding:10px 12px;border-radius:8px;background:#eef7ff;border:1px solid #bfdbfe;color:#1e40af;font-size:.88rem;line-height:1.5}
-.form-footer{border-top:1px solid #e9eff5;margin-top:26px;padding-top:22px}.consent{display:flex;align-items:flex-start;gap:10px;font-size:.9rem;line-height:1.5;color:#29465d}.consent input{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:#1857b6}.primary-button,.secondary-button{min-height:48px;border:0;border-radius:9px;padding:11px 20px;font:inherit;font-weight:750;cursor:pointer}.primary-button{margin-top:18px;background:var(--hg-primary,#1857b6);color:#fff}.secondary-button{background:#eaf3fb;color:#1857b6}.primary-button:hover:not(:disabled){background:#144c9e}.primary-button:disabled,.secondary-button:disabled{opacity:.55;cursor:not-allowed}.alert-message{color:#9b1c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:9px;padding:12px 14px;line-height:1.5}.status-message:empty{display:none}.status-visible{color:#145c38;background:#e9f8ef;border:1px solid #b8e7c9;border-radius:9px;padding:12px 14px;line-height:1.5}.receipt-card{padding-top:4px}.receipt-label{font-size:.85rem;color:#536a7e;margin-bottom:4px}.receipt-code{font-weight:700;overflow-wrap:anywhere;color:#102e56}
+.form-footer{border-top:1px solid #e9eff5;margin-top:26px;padding-top:22px}.consent{display:flex;align-items:flex-start;gap:10px;font-size:.9rem;line-height:1.5;color:#29465d}.consent input{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:#1857b6}.primary-button,.secondary-button{min-height:48px;border:0;border-radius:9px;padding:11px 20px;font:inherit;font-weight:750;cursor:pointer}.primary-button{margin-top:18px;background:var(--hg-primary,#1857b6);color:#fff}.secondary-button{background:#eaf3fb;color:#1857b6}.primary-button:hover:not(:disabled){background:#144c9e}.primary-button:disabled,.secondary-button:disabled{opacity:.55;cursor:not-allowed}.status-message:empty{display:none}.status-visible{color:#145c38;background:#e9f8ef;border:1px solid #b8e7c9;border-radius:9px;padding:12px 14px;line-height:1.5}.receipt-card{padding-top:4px}.receipt-label{font-size:.85rem;color:#536a7e;margin-bottom:4px}.receipt-code{font-weight:700;overflow-wrap:anywhere;color:#102e56}
 .booking-aside{display:grid;gap:18px}.summary-card{padding:22px}.summary-card>p{color:#536a7e;font-size:.88rem;line-height:1.5;margin:8px 0 18px}.summary-card dl{margin:0}.summary-card dl div{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #edf2f7}.summary-card dt{color:#536a7e}.summary-card dd{margin:0;text-align:right;font-weight:700;color:#102e56}.info-card{display:flex;gap:12px;background:#eaf5fc;border:1px solid #cfe6f5;border-radius:14px;padding:20px;color:#31546f}.info-icon{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;background:#1857b6;color:white;font-weight:750}.info-card h2{margin-bottom:9px}.info-card p{font-size:.88rem;line-height:1.55;margin:0 0 10px}.info-card p:last-child{margin:0}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #e5b95e;outline-offset:3px}
 @media (min-width: 761px) {

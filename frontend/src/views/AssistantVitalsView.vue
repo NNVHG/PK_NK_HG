@@ -3,9 +3,10 @@
     <div class="clinical-topbar">
       <div class="topbar-left">
         <RouterLink to="/management/queue/today" class="back-queue-link">← Hàng đợi hôm nay</RouterLink>
-        <h1>Đo sinh hiệu &amp; Tiền khám</h1>
+        <h1>Đo sinh hiệu &amp; Hỗ trợ</h1>
         <span v-if="selected" class="sync-pill">
-          Nha sĩ khám: <strong>{{ selected.dentistName || 'Chưa phân công' }}</strong> · {{ selected.roomName || 'Chưa nhận phòng' }}
+          {{ isIndependentAssistant ? 'Bệnh nhân của:' : 'Nha sĩ khám:' }}
+          <strong>{{ selected.dentistName || 'Chưa phân công' }}</strong> · {{ selected.roomName || 'Chưa nhận phòng' }}
         </span>
       </div>
     </div>
@@ -16,11 +17,12 @@
     <!-- Khi mở trực tiếp từ thanh điều hướng chưa có query lượt khám -->
     <section v-if="!selected && !loadingVisit" class="panel empty-selection-placeholder">
       <template v-if="loadingCandidates">
-        <p role="status">Đang tìm lượt khám đang mời hoặc đang khám…</p>
+        <p role="status">{{ isIndependentAssistant ? 'Đang tìm lượt đang chờ hoặc đang chụp ảnh…' : 'Đang tìm lượt khám đang mời hoặc đang khám…' }}</p>
       </template>
       <template v-else-if="quickCandidates.length">
         <h2>Chọn bệnh nhân đang chờ đo sinh hiệu</h2>
-        <p>Danh sách lượt đang mời vào phòng hoặc đang khám hôm nay để đồng bộ trực tiếp với màn hình của nha sĩ.</p>
+        <p v-if="isIndependentAssistant">Danh sách lượt đang chờ hoặc đang chụp ảnh hôm nay để hỗ trợ đo sinh hiệu, tiền sử và ảnh hồ sơ. Muốn hỗ trợ trực tiếp ca đang mời/đang khám của một nha sĩ, hãy chọn nha sĩ đó ở thanh trên.</p>
+        <p v-else>Danh sách lượt đang mời vào phòng hoặc đang khám hôm nay để đồng bộ trực tiếp với màn hình của nha sĩ.</p>
         <div class="candidate-grid">
           <button
             v-for="item in quickCandidates"
@@ -75,9 +77,17 @@
         </div>
       </header>
 
-      <p v-if="visit" class="handoff-banner" role="note">
-        Bệnh nhân này đang gắn cùng <strong>Lần khám #{{ visit.visitId }}</strong> với <strong>{{ selected.dentistName || 'nha sĩ phụ trách' }}</strong>.
-        Chỉ số sinh hiệu và tiền sử bạn lưu tại đây sẽ hiển thị ngay trên màn hình Khám bệnh &amp; chẩn đoán lâm sàng của nha sĩ.
+      <p v-if="visit" class="handoff-banner" :class="{ 'handoff-banner--readonly': isOtherDentistActiveCase }" role="note">
+        <template v-if="isOtherDentistActiveCase">
+          Ca này đang ở trạng thái <strong>{{ selected.statusText }}</strong> cùng nha sĩ <strong>{{ selected.dentistName }}</strong>. Ở chế độ <strong>Không hỗ trợ nha sĩ</strong>, bạn chỉ xem thông tin tại đây — hãy chọn hỗ trợ <strong>{{ selected.dentistName }}</strong> trên thanh công cụ phía trên nếu cần ghi sinh hiệu hoặc cập nhật tiền sử.
+        </template>
+        <template v-else-if="isIndependentAssistant">
+          Bạn đang làm việc độc lập (<strong>Không hỗ trợ nha sĩ</strong>). Bạn chỉ hỗ trợ đo sinh hiệu, cập nhật tiền sử/dị ứng và tải ảnh hồ sơ cho lượt chưa gắn nha sĩ hoặc đang chờ/đang chụp ảnh (<strong>Lần khám #{{ visit.visitId }}</strong>).
+        </template>
+        <template v-else>
+          Bệnh nhân này đang gắn cùng <strong>Lần khám #{{ visit.visitId }}</strong> với <strong>{{ selected.dentistName || 'nha sĩ phụ trách' }}</strong>.
+          Chỉ số sinh hiệu và tiền sử bạn lưu tại đây sẽ hiển thị ngay trên màn hình Khám bệnh &amp; chẩn đoán lâm sàng của nha sĩ.
+        </template>
       </p>
 
       <SafetyAlertBanner live :patient-id="selected.patientId" :refresh-key="alertRefreshKey" />
@@ -157,7 +167,8 @@
 
           <div v-else class="read-only-diagnosis" role="status">
             <strong>Chế độ chỉ xem</strong>
-            <p class="muted-note">Lần khám hiện đã kết thúc, bị khóa hoặc bạn không có quyền ghi mới sinh hiệu trên ca này.</p>
+            <p v-if="isOtherDentistActiveCase" class="muted-note">Ca này đang được {{ selected.dentistName }} phụ trách ({{ selected.statusText }}). Chọn hỗ trợ {{ selected.dentistName }} trên thanh công cụ phía trên nếu bạn cần ghi mới sinh hiệu.</p>
+            <p v-else class="muted-note">Lần khám hiện đã kết thúc, bị khóa hoặc bạn không có quyền ghi mới sinh hiệu trên ca này.</p>
           </div>
 
           <div class="pre-exam-card">
@@ -251,6 +262,7 @@
 
           <div v-if="visit" class="side-card care-links">
             <h3>Hồ sơ &amp; X-quang của lần khám</h3>
+            <p v-if="isOtherDentistActiveCase" class="muted-note">Chế độ chỉ xem — chọn hỗ trợ {{ selected.dentistName }} trên thanh trên nếu cần tải ảnh mới vào ca này.</p>
             <div class="care-links-grid">
               <RouterLink
                 class="care-tile"
@@ -359,11 +371,16 @@ let loadVersion = 0;
 let nextHistoryRowId = 0;
 
 const busy = computed(() => loadingVisit.value || savingVitalSigns.value || savingMedicalHistory.value);
+const isIndependentAssistant = computed(() => auth.role === 'ASSISTANT' && teamDentistId.value === null);
+const isOtherDentistActiveCase = computed(() =>
+  isIndependentAssistant.value && Boolean(selected.value?.dentistId && [2, 6].includes(selected.value.status))
+);
 const canWriteVisit = computed(() =>
   ['ADMIN', 'ASSISTANT'].includes(auth.role) &&
   Boolean(visit.value) &&
   !visit.value!.isLocked &&
-  ['Created', 'InProgress'].includes(visit.value!.status)
+  ['Created', 'InProgress'].includes(visit.value!.status) &&
+  !isOtherDentistActiveCase.value
 );
 usePreExamUpdates(() => !loadingVisit.value && canWriteVisit.value ? visit.value?.patientId : undefined, refreshPreExam);
 
@@ -454,6 +471,7 @@ function parseOptionalNumber(value: string | number): number | null {
 }
 
 function validateVitalForm(): string | null {
+  if (isOtherDentistActiveCase.value) return 'Ca này đang gắn với nha sĩ khác. Hãy chọn hỗ trợ nha sĩ trên thanh công cụ để ghi sinh hiệu.';
   if (!canWriteVisit.value || !visit.value) return 'Lần khám không còn mở để ghi sinh hiệu.';
   const systolic = parseOptionalNumber(vitalForm.value.systolicBp);
   const diastolic = parseOptionalNumber(vitalForm.value.diastolicBp);
@@ -538,6 +556,7 @@ function removeMedicalHistoryItem(index: number) {
 }
 
 function validateMedicalHistoryForm(): string | null {
+  if (isOtherDentistActiveCase.value) return 'Ca này đang gắn với nha sĩ khác. Hãy chọn hỗ trợ nha sĩ trên thanh công cụ để cập nhật tiền sử.';
   if (!canWriteVisit.value || !visit.value) return 'Lần khám không còn mở để cập nhật tiền sử.';
   if (medicalHistoryForm.value.items.length > 50) return 'Mỗi bản chụp chỉ được có tối đa 50 mục.';
   if (medicalHistoryForm.value.note.length > 2000) return 'Ghi chú không được vượt quá 2000 ký tự.';
@@ -723,22 +742,35 @@ async function openInitialContext() {
 
   loadingCandidates.value = true;
   try {
-    const dentistFilter = (await getTeamDentistId()) ?? undefined;
-    const [calling, inProgress] = await Promise.all([
-      queueService.getToday(1, 6, dentistFilter),
-      queueService.getToday(1, 2, dentistFilter)
-    ]);
+    const teamId = await getTeamDentistId();
     if (ticket !== loadVersion) return;
+    teamDentistId.value = teamId;
+    if (auth.role === 'ASSISTANT' && teamId === null) {
+      // Ở chế độ Không hỗ trợ nha sĩ, chỉ gợi ý lượt đang chờ hoặc đang chụp ảnh (không tự mở ca của nha sĩ khác).
+      const [waiting, imaging] = await Promise.all([
+        queueService.getToday(1, 1),
+        queueService.getToday(1, 5)
+      ]);
+      if (ticket !== loadVersion) return;
+      quickCandidates.value = [...waiting.items, ...imaging.items].filter(x => Boolean(x.visitId));
+    } else {
+      const dentistFilter = teamId ?? undefined;
+      const [calling, inProgress] = await Promise.all([
+        queueService.getToday(1, 6, dentistFilter),
+        queueService.getToday(1, 2, dentistFilter)
+      ]);
+      if (ticket !== loadVersion) return;
 
-    const candidates = [...calling.items, ...inProgress.items].filter(x => Boolean(x.visitId));
-    quickCandidates.value = candidates;
-    if (calling.totalCount === 1 && calling.items[0]?.visitId) {
-      await loadEntryDetails(calling.items[0]);
-    } else if (calling.totalCount === 0 && inProgress.totalCount === 1 && inProgress.items[0]?.visitId) {
-      await loadEntryDetails(inProgress.items[0]);
+      const candidates = [...calling.items, ...inProgress.items].filter(x => Boolean(x.visitId));
+      quickCandidates.value = candidates;
+      if (calling.totalCount === 1 && calling.items[0]?.visitId) {
+        await loadEntryDetails(calling.items[0]);
+      } else if (calling.totalCount === 0 && inProgress.totalCount === 1 && inProgress.items[0]?.visitId) {
+        await loadEntryDetails(inProgress.items[0]);
+      }
     }
   } catch {
-    if (ticket === loadVersion) actionError.value = 'Không tải được danh sách lượt đang mời hôm nay.';
+    if (ticket === loadVersion) actionError.value = 'Không tải được danh sách lượt khám hôm nay.';
   } finally {
     if (ticket === loadVersion) loadingCandidates.value = false;
   }
@@ -869,6 +901,11 @@ onUnmounted(() => { life++; loadVersion++; });
   color: #0e4f4c;
   font-size: 0.88rem;
   line-height: 1.45;
+}
+.handoff-banner--readonly {
+  background: #fffbeb;
+  border-color: #f59e0b;
+  color: #78350f;
 }
 
 .clinical-cockpit {

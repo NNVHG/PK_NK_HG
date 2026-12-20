@@ -83,7 +83,7 @@ function clear() {
 function close() { generation++; busy.value = false; clear(); trigger.value?.focus(); }
 function alive(n: number, id: string) { return !disposed && generation === n && id === identity() && !props.blocked; }
 function date(s: string) { return formatIsoDateDdMmYyyy(s, '—', { strictDateOnly: true }); }
-function gender(s: string | null) { return s === 'Male' ? 'Nam' : s === 'Female' ? 'Nữ' : s === 'Other' ? 'Khác' : 'Chưa ghi nhận'; }
+function gender(s: string | null) { const v = s?.trim(); return v === 'Male' || v === 'Nam' ? 'Nam' : v === 'Female' || v === 'Nữ' ? 'Nữ' : v === 'Other' || v === 'Khác' ? 'Khác' : 'Chưa ghi nhận'; }
 async function prepare(toPrinter = false) {
  if (disposed || busy.value || printing.value || props.blocked || !mayRead.value || [props.visitId,props.prescriptionId,props.prescriptionVersion].some(n => !Number.isInteger(n) || n < 1 || n > 2147483647)) return;
  const n = ++generation, id = identity(); clear(); error.value = ''; busy.value = true;

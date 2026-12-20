@@ -85,7 +85,7 @@ public sealed class BookingRequestRepository(DentalDbContext db, VietnamClock cl
             if (i.PatientId.HasValue && await appointments.HasActiveAppointmentOnDateAsync(i.PatientId.Value, i.AppointmentDate, ct))
                 return Result<BookingReceipt>.Failure(Error.AppointmentPatientHasActive);
             if (!i.PatientId.HasValue && await db.Appointments.AnyAsync(x => x.Source == "Online" && (x.Status == AppointmentStatuses.Scheduled || x.Status == "Pending") && x.GuestPhone == i.Phone && x.GuestFullName == i.FullName.Trim() && x.GuestDateOfBirth == i.DateOfBirth && x.AppointmentDate == i.AppointmentDate, ct))
-                return Result<BookingReceipt>.Failure(new Error("APP_REQUEST_DUPLICATE", "Đã có lịch hẹn cùng thông tin trong ngày này. Liên hệ phòng khám để đối chiếu."));
+                return Result<BookingReceipt>.Failure(new Error("APP_REQUEST_DUPLICATE", "Bạn đã có lịch hẹn trong ngày này. Mỗi người chỉ đặt 1 lịch/ngày nên không thể đặt thêm buổi khác cùng ngày. Vui lòng chọn ngày khác hoặc liên hệ phòng khám để đổi buổi khám."));
             // Do not infer ownership or return visits by matching guest names or a shared phone number.
             var returning = i.PatientId.HasValue && await db.Visits.AnyAsync(v => v.PatientId == i.PatientId && v.Status == VisitStatuses.Completed, ct);
             var row = new Appointment

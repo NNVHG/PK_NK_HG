@@ -293,9 +293,9 @@
             </router-link>
 
             <span class="nav-caption">Nghiệp vụ Phụ tá</span>
-            <router-link to="/management/clinical/pre-exam" title="Đo sinh hiệu & Tiền khám">
+            <router-link to="/management/clinical/pre-exam" title="Đo sinh hiệu & Hỗ trợ">
               <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-              <span class="nav-label">Đo sinh hiệu &amp; Tiền khám</span>
+              <span class="nav-label">Đo sinh hiệu &amp; Hỗ trợ</span>
             </router-link>
             <router-link to="/management/inventory/medicines" title="Thuốc & Kho dược phẩm">
               <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v4h-8zm-1 4h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm5 3v6m-3-3h6"/></svg>
@@ -393,9 +393,9 @@
           </router-link>
 
           <span class="nav-caption caption-assistant">Phụ Tá Điều Trị</span>
-          <router-link to="/management/clinical/pre-exam" title="Đo sinh hiệu & Tiền khám">
+          <router-link to="/management/clinical/pre-exam" title="Đo sinh hiệu & Hỗ trợ">
             <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-            <span class="nav-label">Đo sinh hiệu &amp; Tiền khám</span>
+            <span class="nav-label">Đo sinh hiệu &amp; Hỗ trợ</span>
           </router-link>
           <router-link to="/management/inventory/receipts" title="Tồn kho & nhập kho">
             <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -607,7 +607,7 @@
           Nha sĩ <strong>{{ assistantReleaseDentistName || 'đang phụ trách' }}</strong>
           <template v-if="assistantReleaseRoomName"> (<strong>{{ assistantReleaseRoomName }}</strong>)</template>
           đã đăng xuất hoặc giải phóng phòng điều trị. Hệ thống đã chuyển bạn sang trạng thái
-          <strong>Không hỗ trợ nha sĩ</strong> và tạm ẩn mục <strong>Đo sinh hiệu &amp; Tiền khám</strong>.
+          <strong>Không hỗ trợ nha sĩ</strong>. Bạn vẫn có thể mở mục <strong>Đo sinh hiệu &amp; Hỗ trợ</strong> để đo sinh hiệu và tải ảnh hồ sơ.
         </p>
         <div class="workspace-release-progress" aria-hidden="true">
           <div class="workspace-release-bar" :style="{ width: `${Math.max(0, Math.min(100, (assistantReleaseSecondsLeft / 15) * 100))}%` }"></div>
@@ -658,7 +658,7 @@ const STAFF_FEATURE_TITLES: Record<string, string> = {
   '/management/medicine-dispensing': 'Phát thuốc',
   '/management/patients': 'Hồ Sơ Bệnh Nhân',
   '/management/clinical/diagnosis': 'Khám Bệnh & Chẩn Đoán Lâm Sàng',
-  '/management/clinical/pre-exam': 'Đo Sinh Hiệu & Tiền Khám',
+  '/management/clinical/pre-exam': 'Đo Sinh Hiệu & Hỗ Trợ',
   '/management/staff/workspace': 'Phòng Làm Việc Nha Sĩ & Phụ Tá',
   '/management/inventory/receipts': 'Tồn Kho & Phiếu Nhập Vật Tư',
   '/management/inventory/issues': 'Vật Tư Tiêu Hao Theo Ca Khám',
@@ -1031,6 +1031,25 @@ watch([workspaceDialog, showWorkspaceModal], ([dialog, open]) => {
   if (open && !dialog.open) dialog.showModal();
   if (!open && dialog.open) dialog.close();
 }, { flush: 'post' });
+
+watch(() => `${authStore.isAuthenticated}:${authStore.role ?? ''}:${route.path}`, () => {
+  if (!authStore.isAuthenticated) return;
+  if (route.path === '/' || route.path === '/login') {
+    if (isPatient.value) {
+      void router.replace('/patient/dashboard');
+    } else if (isStaff.value) {
+      void router.replace('/management/dashboard');
+    }
+    return;
+  }
+  if (route.path === '/book-appointment') {
+    if (isPatient.value) {
+      void router.replace({ name: 'patient-portal-appointments-history', query: { ...route.query, tab: 'book' } });
+    } else if (isStaff.value) {
+      void router.replace(['ADMIN', 'RECEPTIONIST'].includes(authStore.role) ? '/management/appointments' : '/management/dashboard');
+    }
+  }
+}, { immediate: true });
 
 watch(() => `${authStore.token ?? ''}:${authStore.role ?? ''}:${authStore.user?.userId ?? ''}:${isPortalRoute.value}`, () => {
   workspaceRequest++;

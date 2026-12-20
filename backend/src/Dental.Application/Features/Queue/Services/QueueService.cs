@@ -768,9 +768,6 @@ public sealed class QueueService
                 if (await _visitRepository.HasActiveVisitForDentistAsync(targetDentistId.Value, transactionCt, entry.VisitId ?? entry.Visit.VisitId))
                     return Result<QueueEntryResponse>.Failure(Error.DentistHasActiveVisit);
 
-                if (await _queueRepository.HasCallingForDentistAsync(_vietnamClock.Today, targetDentistId.Value, transactionCt, entry.QueueEntryId))
-                    return Result<QueueEntryResponse>.Failure(Error.QueueDentistAlreadyCalling);
-
                 // Các lượt tạm dừng từ phiên bản cũ có thể còn giữ vị trí đã nhả.
                 var previousRoomId = entry.Visit.RoomId;
                 entry.Visit.RoomId = null;
@@ -827,6 +824,69 @@ public sealed class QueueService
         {
             return Result<QueueEntryResponse>.Failure(Error.QueueConcurrent);
         }
+    }
+
+    public async Task<Result<QueueEntryResponse>> ReturnToWaitingAsync(
+        int queueEntryId, int actorUserId, string actorRole, QueueAbsenceRequest request,
+        string? ipAddress, CancellationToken ct = default)
+    {
+        if (actorRole is not (RoleCodes.Admin or RoleCodes.Receptionist or RoleCodes.Dentist))
+            return Result<QueueEntryResponse>.Failure(Error.QueueTransitionForbidden);
+        if (queueEntryId <= 0 || actorUserId <= 0 || !request.Confirmed || request.Reason?.Length > 500)
+            return Result<QueueEntryResponse>.Failure(Error.Validation);
+        try
+        {
+            return await _unitOfWork.ExecuteSerializableTransactionAsync(async transactionCt =>
+            {
+                var entry = await _queueRepository.GetByIdAsync(queueEntryId, transactionCt);
+                if (entry is null) return Result<QueueEntryResponse>.Failure(Error.QueueEntryNotFound);
+                if (actorRole == RoleCodes.Dentist)
+                {
+                    var actor = await _userRepository.FindByIdAsync(actorUserId, transactionCt);
+                    if (entry.DentistId != actorUserId || actor is null || !actor.IsActive || actor.Role?.RoleCode != RoleCodes.Dentist)
+                        return Result<QueueEntryResponse>.Failure(Error.QueueTransitionForbidden);
+                }
+                if (entry.QueueDate != _vietnamClock.Today || entry.Status != QueueStatus.Calling || entry.Visit is null ||
+                    entry.Visit.Status != VisitStatuses.Created || entry.Visit.IsLocked || entry.Visit.StartedAt.HasValue ||
+                    (entry.Visit.DentistId.HasValue && entry.Visit.DentistId != entry.DentistId))
+                    return Result<QueueEntryResponse>.Failure(Error.QueueInvalidStateTransition.Code,
+                        "Chỉ trả về hàng chờ được lượt đang mời chưa bắt đầu khám trong ngày.");
+                var now = _vietnamClock.UtcNow;
+                var previousDentistId = entry.DentistId;
+                entry.Status = QueueStatus.Waiting;
+                entry.DentistId = entry.Visit.DentistId;
+                entry.PublicCalledAtUtc = null;
+                entry.PublicCalledByUserId = null;
+                entry.UpdatedAt = now;
+                await _queueRepository.AddStatusHistoryAsync(new QueueStatusHistory
+                {
+                    QueueEntryId = entry.QueueEntryId,
+                    FromStatus = QueueStatus.Calling,
+                    ToStatus = QueueStatus.Waiting,
+                    ChangedByUserId = actorUserId,
+                    ChangedAt = now,
+                    Reason = string.IsNullOrWhiteSpace(request.Reason) ? "Trả lượt đang mời về hàng chờ" : request.Reason.Trim()
+                }, transactionCt);
+                await _unitOfWork.SaveChangesAsync(transactionCt);
+                await _auditLogger.LogRequiredAsync(
+                    AuditActions.QueueStatusChanged,
+                    "QueueEntry",
+                    entry.QueueEntryId,
+                    actorUserId,
+                    JsonSerializer.Serialize(new
+                    {
+                        action = "ReturnToWaiting",
+                        fromStatus = (int)QueueStatus.Calling,
+                        toStatus = (int)QueueStatus.Waiting,
+                        previousDentistId,
+                        visitId = entry.VisitId
+                    }),
+                    ipAddress,
+                    transactionCt);
+                return Result<QueueEntryResponse>.Success(await ToResponseAsync(entry, transactionCt));
+            }, ct);
+        }
+        catch (ConcurrentOperationException) { return Result<QueueEntryResponse>.Failure(Error.QueueConcurrent); }
     }
 
     // MOD_CHK / DL-126, DL-259: absence never pauses or closes a clinical Visit.
@@ -918,8 +978,6 @@ public sealed class QueueService
                 if (await _visitRepository.HasActiveVisitForDentistAsync(dentistId.Value, transactionCt, entry.VisitId ?? entry.Visit.VisitId))
                     return Result<QueueEntryResponse>.Failure(Error.DentistHasActiveVisit);
                 var now = DateTime.UtcNow;
-                if (await _queueRepository.HasCallingForDentistAsync(_vietnamClock.Today, dentistId.Value, transactionCt, entry.QueueEntryId))
-                    return Result<QueueEntryResponse>.Failure(Error.QueueDentistAlreadyCalling);
                 var allocation = await _visitChairs.AcquireAsync(entry.Visit, dentistId.Value, actorUserId, transactionCt);
                 if (allocation.IsFailure) return Result<QueueEntryResponse>.Failure(allocation.Error);
                 var previousStatus = entry.Status;
@@ -1253,10 +1311,6 @@ public sealed class QueueService
                 var sourceRoomId = visit.RoomId;
                 if (activeVisit)
                 {
-                    if (await _queueRepository.HasCallingForDentistAsync(
-                            _vietnamClock.Today, request.TargetDentistId, transactionCt, entry.QueueEntryId))
-                        return Result<QueueEntryResponse>.Failure(Error.QueueDentistAlreadyCalling);
-
                     var chairTransfer = await _visitChairs.TransferAsync(visit, request.TargetDentistId, actorUserId, transactionCt);
                     if (chairTransfer.IsFailure)
                         return Result<QueueEntryResponse>.Failure(chairTransfer.Error);
@@ -1355,20 +1409,15 @@ public sealed class QueueService
     }
 
     private async Task<Result<QueueEntryResponse>> InviteNextWaitingAsync(
-        int actorUserId, string actorRole, int targetDentistId, string? ipAddress, CancellationToken ct, int? selectedEntryId = null)
+        int actorUserId, string actorRole, int targetDentistId, string? ipAddress, CancellationToken ct, QueueEntry? selectedEntry = null)
     {
         var today = _vietnamClock.Today;
-        if (await _queueRepository.HasCallingForDentistAsync(today, targetDentistId, ct))
-            return Result<QueueEntryResponse>.Failure(Error.QueueDentistAlreadyCalling);
-        var nextEntry = await _queueRepository.GetNextWaitingEntryAsync(today, targetDentistId, ct, assignedOnly: actorRole == RoleCodes.Assistant);
+        var nextEntry = selectedEntry ?? await _queueRepository.GetNextWaitingEntryAsync(today, targetDentistId, ct, assignedOnly: actorRole == RoleCodes.Assistant);
         // Returning from imaging resumes the same Visit; only a different active Visit blocks the dentist.
         if (await _visitRepository.HasActiveVisitForDentistAsync(targetDentistId, ct, nextEntry?.VisitId ?? nextEntry?.Visit?.VisitId))
             return Result<QueueEntryResponse>.Failure(Error.DentistHasActiveVisit);
         if (nextEntry is null)
             return Result<QueueEntryResponse>.Failure(Error.QueueNoWaitingPatients);
-        if (selectedEntryId.HasValue && nextEntry.QueueEntryId != selectedEntryId)
-            return Result<QueueEntryResponse>.Failure(Error.QueueTvCallBlocked.Code,
-                "Lượt này chưa đến thứ tự gọi. Vui lòng kiểm tra Hàng đợi hôm nay.");
 
         if (nextEntry.Status != QueueStatus.Waiting || nextEntry.QueueDate != today || nextEntry.Visit is null ||
             nextEntry.Visit.IsLocked || nextEntry.Visit.Status is not (VisitStatuses.Created or VisitStatuses.InProgress) ||
@@ -1412,7 +1461,7 @@ public sealed class QueueService
                         return Result<QueueEntryResponse>.Failure(Error.QueueTransitionForbidden);
                     if (entry.QueueDate != _vietnamClock.Today)
                         return Result<QueueEntryResponse>.Failure(Error.QueueTvCallBlocked);
-                    return await InviteNextWaitingAsync(actorUserId, actorRole, actorUserId, ipAddress, transactionCt, queueEntryId);
+                    return await InviteNextWaitingAsync(actorUserId, actorRole, actorUserId, ipAddress, transactionCt, entry);
                 }
 
                 if (entry.DentistId is not { } dentistId ||

@@ -76,7 +76,7 @@
 
     <FdiJawViewer
       v-if="showThreeD" :arches="viewerArches" :selection="modelValue" :conditions="latestBySurface"
-      :selected-tooth="selectedTooth" :patient-id="patientId" :visit-id="visitId" :images-location="imagesLocation"
+      :selected-tooth="selectedTooth" :patient-id="patientId" :visit-id="visitId" :images-location="imagesLocation" :hide-xray-when-empty="hideXrayWhenEmpty"
       @compare="compareIn2d"
     />
 
@@ -111,6 +111,8 @@
                 :selected-surfaces="getSurfacesForTooth(num)"
                 :is-whole-tooth-selected="isWholeToothSelected(num)"
                 :condition-by-surface="conditionsForTooth(num)"
+                :assigned-service-count="serviceCountForTooth(num)"
+                :assigned-service-tooltip="serviceTooltipForTooth(num)"
                 :missing-tooth="isMissingTooth(num)"
                 :readonly="readonly"
                 @surface-click="(s) => onSurfaceClick(num, s)"
@@ -126,6 +128,8 @@
                 :selected-surfaces="getSurfacesForTooth(num)"
                 :is-whole-tooth-selected="isWholeToothSelected(num)"
                 :condition-by-surface="conditionsForTooth(num)"
+                :assigned-service-count="serviceCountForTooth(num)"
+                :assigned-service-tooltip="serviceTooltipForTooth(num)"
                 :missing-tooth="isMissingTooth(num)"
                 :readonly="readonly"
                 @surface-click="(s) => onSurfaceClick(num, s)"
@@ -148,6 +152,8 @@
                 :selected-surfaces="getSurfacesForTooth(num)"
                 :is-whole-tooth-selected="isWholeToothSelected(num)"
                 :condition-by-surface="conditionsForTooth(num)"
+                :assigned-service-count="serviceCountForTooth(num)"
+                :assigned-service-tooltip="serviceTooltipForTooth(num)"
                 :missing-tooth="isMissingTooth(num)"
                 :readonly="readonly"
                 @surface-click="(s) => onSurfaceClick(num, s)"
@@ -163,6 +169,8 @@
                 :selected-surfaces="getSurfacesForTooth(num)"
                 :is-whole-tooth-selected="isWholeToothSelected(num)"
                 :condition-by-surface="conditionsForTooth(num)"
+                :assigned-service-count="serviceCountForTooth(num)"
+                :assigned-service-tooltip="serviceTooltipForTooth(num)"
                 :missing-tooth="isMissingTooth(num)"
                 :readonly="readonly"
                 @surface-click="(s) => onSurfaceClick(num, s)"
@@ -195,6 +203,8 @@
                 :selected-surfaces="getSurfacesForTooth(num)"
                 :is-whole-tooth-selected="isWholeToothSelected(num)"
                 :condition-by-surface="conditionsForTooth(num)"
+                :assigned-service-count="serviceCountForTooth(num)"
+                :assigned-service-tooltip="serviceTooltipForTooth(num)"
                 :missing-tooth="isMissingTooth(num)"
                 :readonly="readonly"
                 @surface-click="(s) => onSurfaceClick(num, s)"
@@ -210,6 +220,8 @@
                 :selected-surfaces="getSurfacesForTooth(num)"
                 :is-whole-tooth-selected="isWholeToothSelected(num)"
                 :condition-by-surface="conditionsForTooth(num)"
+                :assigned-service-count="serviceCountForTooth(num)"
+                :assigned-service-tooltip="serviceTooltipForTooth(num)"
                 :missing-tooth="isMissingTooth(num)"
                 :readonly="readonly"
                 @surface-click="(s) => onSurfaceClick(num, s)"
@@ -232,6 +244,8 @@
                 :selected-surfaces="getSurfacesForTooth(num)"
                 :is-whole-tooth-selected="isWholeToothSelected(num)"
                 :condition-by-surface="conditionsForTooth(num)"
+                :assigned-service-count="serviceCountForTooth(num)"
+                :assigned-service-tooltip="serviceTooltipForTooth(num)"
                 :missing-tooth="isMissingTooth(num)"
                 :readonly="readonly"
                 @surface-click="(s) => onSurfaceClick(num, s)"
@@ -247,6 +261,8 @@
                 :selected-surfaces="getSurfacesForTooth(num)"
                 :is-whole-tooth-selected="isWholeToothSelected(num)"
                 :condition-by-surface="conditionsForTooth(num)"
+                :assigned-service-count="serviceCountForTooth(num)"
+                :assigned-service-tooltip="serviceTooltipForTooth(num)"
                 :missing-tooth="isMissingTooth(num)"
                 :readonly="readonly"
                 @surface-click="(s) => onSurfaceClick(num, s)"
@@ -277,6 +293,9 @@
         <span class="legend-color selected"><span class="swatch blue"></span> Đang chọn</span>
         <span v-for="item in TOOTH_CONDITION_LEGEND" :key="item.color" class="legend-color">
           <span class="swatch" :class="`status-${item.color}`"></span>{{ item.label }}
+        </span>
+        <span v-if="hasAnyAssignedService" class="legend-color legend-service">
+          <span class="swatch-service-badge">1</span> Đã chỉ định dịch vụ
         </span>
       </div>
 
@@ -332,9 +351,12 @@ interface Props {
   selectedTooth?: number | null;
   selectedSurface?: ToothSurface | null;
   latestConditions?: LatestToothCondition[];
+  assignedServicesByTooth?: Record<number, number>;
+  assignedServiceTitlesByTooth?: Record<number, string>;
   patientId?: number | null;
   visitId?: number | null;
   imagesLocation?: RouteLocationRaw | null;
+  hideXrayWhenEmpty?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -347,9 +369,12 @@ const props = withDefaults(defineProps<Props>(), {
   selectedTooth: null,
   selectedSurface: null,
   latestConditions: () => [],
+  assignedServicesByTooth: () => ({}),
+  assignedServiceTitlesByTooth: () => ({}),
   patientId: null,
   visitId: null,
   imagesLocation: null,
+  hideXrayWhenEmpty: false,
 });
 
 const emit = defineEmits<{
@@ -489,6 +514,15 @@ const latestBySurface = computed(() => latestConditionBySurface(props.latestCond
 function conditionsForTooth(toothNumber: number): Partial<Record<ToothSurface, string>> {
   return latestBySurface.value.get(toothNumber) ?? {};
 }
+function serviceCountForTooth(toothNumber: number): number {
+  return props.assignedServicesByTooth[toothNumber] ?? 0;
+}
+function serviceTooltipForTooth(toothNumber: number): string {
+  const count = serviceCountForTooth(toothNumber);
+  if (!count) return '';
+  return props.assignedServiceTitlesByTooth[toothNumber] || `Đã chỉ định ${count} dịch vụ cho răng ${toothNumber}`;
+}
+const hasAnyAssignedService = computed(() => Object.values(props.assignedServicesByTooth).some(count => count > 0));
 function isMissingTooth(toothNumber: number): boolean {
   const conditions = conditionsForTooth(toothNumber);
   return ALL_SURFACES.every(surface => toothConditionColor(conditions[surface]) === 'missing');
@@ -986,6 +1020,19 @@ const selectionSummaryText = computed(() => {
 .swatch.status-healthy { background: #ffffff; border-color: #cbd5e1; }
 .swatch.status-caries { background: #ef4444; border-color: #dc2626; }
 .swatch.status-restored { background: #0d9488; border-color: #0f766e; }
+.swatch-service-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 800;
+}
 .swatch.status-missing { background: #64748b; border-color: #475569; }
 .swatch.status-treatment { background: #e5b95e; border-color: #b45309; }
 .swatch.status-prosthetic { background: #8b5cf6; border-color: #6d28d9; }

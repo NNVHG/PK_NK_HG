@@ -13,9 +13,15 @@
       </div>
 
       <div class="panel-body">
-        <div v-if="errorMessage" class="alert alert-error" role="alert">
+        <div v-if="validationMessages.length || errorMessage" class="alert alert-error" role="alert">
           <span class="alert-icon">⚠️</span>
-          <span>{{ errorMessage }}</span>
+          <div v-if="validationMessages.length > 1">
+            <strong>Vui lòng nhập hoặc kiểm tra lại các thông tin còn thiếu hoặc chưa hợp lệ:</strong>
+            <ul class="alert-list">
+              <li v-for="(msg, idx) in validationMessages" :key="idx">{{ msg }}</li>
+            </ul>
+          </div>
+          <span v-else>{{ validationMessages[0] || errorMessage }}</span>
         </div>
 
         <div v-if="success" class="alert alert-success" role="status">
@@ -31,17 +37,18 @@
           </div>
         </div>
 
-        <form @submit.prevent="submit">
-          <div v-if="wards.length > 0" class="form-group">
+        <form novalidate @submit.prevent="submit">
+          <div v-if="wards.length > 0" class="form-group" :class="{ 'has-error': !!fieldErrors.patientId }">
             <label for="booking-target" class="form-label">
               <span>Đặt lịch cho bệnh nhân <b class="req">*</b></span>
             </label>
-            <select id="booking-target" v-model.number="selectedPatientId" :disabled="submitting || loadingProfiles" class="form-select">
+            <select id="booking-target" v-model.number="selectedPatientId" :disabled="submitting || loadingProfiles" class="form-select" @change="clearFieldError('patientId')">
               <option v-if="patient" :value="patient.patientId">Bản thân: {{ patient.fullName }} ({{ patient.patientCode }})</option>
               <option v-for="w in wards" :key="w.wardPatientId" :value="w.wardPatientId">
                 Trẻ: {{ w.fullName }} ({{ w.wardPatientCode }}) · {{ w.relationship }}
               </option>
             </select>
+            <span v-if="fieldErrors.patientId" class="field-error" role="alert">{{ fieldErrors.patientId }}</span>
           </div>
 
           <div v-if="currentProfile" class="profile-preview-box">
@@ -65,7 +72,7 @@
             <span>Chưa tìm thấy hồ sơ cá nhân. Liên hệ Lễ tân tại phòng khám để đối soát thông tin.</span>
           </div>
 
-          <div class="form-group">
+          <div class="form-group" :class="{ 'has-error': !!fieldErrors.appointmentDate }">
             <label for="appointment-date" class="form-label">
               <span>Ngày khám <b class="req">*</b></span>
             </label>
@@ -85,18 +92,21 @@
               :today="today"
               :disabled="submitting"
               required
+              @update:model-value="clearFieldError('appointmentDate')"
             />
+            <span v-if="fieldErrors.appointmentDate" class="field-error" role="alert">{{ fieldErrors.appointmentDate }}</span>
             <small>{{ BOOKING_DATE_LIMIT_NOTICE }}</small>
             <p v-if="isAfterHoursToday" class="after-hours-notice" role="status">
               🌙 {{ AFTER_HOURS_BOOKING_NOTICE }}
             </p>
           </div>
 
-          <div class="form-group">
+          <div id="appointment-slot-wrap" class="form-group" :class="{ 'has-error': !!fieldErrors.slotTime }">
             <label for="appointment-slot" class="form-label">
               <span>Buổi khám <b class="req">*</b></span>
             </label>
-            <BookingTimeInput input-id="appointment-slot" v-model="slotTime" :slots="slots" :selected-date="appointmentDate" hide-past-slots :disabled="submitting || scheduleLoading" />
+            <BookingTimeInput input-id="appointment-slot" v-model="slotTime" :slots="slots" :selected-date="appointmentDate" hide-past-slots :disabled="submitting || scheduleLoading" @update:model-value="clearFieldError('slotTime')" />
+            <span v-if="fieldErrors.slotTime" class="field-error" role="alert">{{ fieldErrors.slotTime }}</span>
           </div>
 
           <div v-if="scheduleError" class="schedule-error-wrap" role="alert">
@@ -106,7 +116,7 @@
             </button>
           </div>
 
-          <div class="form-group">
+          <div class="form-group" :class="{ 'has-error': !!fieldErrors.notes }">
             <label for="appointment-notes" class="form-label">
               <span>Lý do khám bệnh <small class="text-muted">(không bắt buộc)</small></span>
             </label>
@@ -118,7 +128,9 @@
               maxlength="500"
               placeholder="Ví dụ: Đau nhức răng hàm dưới, kiểm tra răng định kỳ, cạo vôi răng…"
               class="form-textarea"
+              @input="clearFieldError('notes')"
             />
+            <span v-if="fieldErrors.notes" class="field-error" role="alert">{{ fieldErrors.notes }}</span>
             <span class="char-count">{{ notes.length }}/500 ký tự</span>
           </div>
 
@@ -173,7 +185,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import axios from 'axios';
 import { appointmentsService, type AppointmentResponse } from '@/services/appointments';
@@ -181,7 +193,14 @@ import { patientsService, type PatientSummary } from '@/services/patients';
 import { patientGuardiansService, type WardSummary } from '@/services/patientGuardians';
 import { isUnderFourteen } from '@/utils/patientAge';
 import { useBookingSchedule } from '@/composables/useBookingSchedule';
-import { AFTER_HOURS_BOOKING_NOTICE, BOOKING_DATE_LIMIT_NOTICE, getVietnamNow, resolveBookingDateWindow } from '@/utils/bookingWindow';
+import {
+  AFTER_HOURS_BOOKING_NOTICE,
+  BOOKING_DATE_LIMIT_NOTICE,
+  getVietnamNow,
+  resolveBookingDateWindow,
+  validateAppointmentDateChoice,
+  validateAppointmentSlotChoice
+} from '@/utils/bookingWindow';
 import BookingTimeInput from '@/components/BookingTimeInput.vue';
 import BookingDatePicker from '@/components/BookingDatePicker.vue';
 import { formatViDateFromIso } from '@/utils/formatters';
@@ -201,6 +220,9 @@ const notes = ref('');
 const loadingProfiles = ref(true);
 const submitting = ref(false);
 const errorMessage = ref('');
+type PatientBookingField = 'patientId' | 'appointmentDate' | 'slotTime' | 'notes';
+const fieldErrors = reactive<Partial<Record<PatientBookingField, string>>>({});
+const validationMessages = computed(() => Object.values(fieldErrors).filter((msg): msg is string => Boolean(msg)));
 const success = ref<AppointmentResponse | null>(null);
 const nowTick = ref(0);
 const bookingCalendarPane = ref<HTMLElement | null>(null);
@@ -313,25 +335,55 @@ onMounted(async () => {
   }
 });
 
+function clearFieldError(field: PatientBookingField) {
+  delete fieldErrors[field];
+  if (!Object.keys(fieldErrors).length) errorMessage.value = '';
+}
+
+function clearFieldErrors() {
+  for (const key of Object.keys(fieldErrors) as PatientBookingField[]) {
+    delete fieldErrors[key];
+  }
+}
+
+function focusFirstInvalidField(field: PatientBookingField | undefined) {
+  if (typeof document === 'undefined' || !field) return;
+  const selectorMap: Record<PatientBookingField, string> = {
+    patientId: '#booking-target',
+    appointmentDate: '#appointment-date',
+    slotTime: '#appointment-slot-wrap .session-card:not(:disabled)',
+    notes: '#appointment-notes'
+  };
+  const el = document.querySelector<HTMLElement>(selectorMap[field]);
+  if (!el) return;
+  el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  el.focus?.({ preventScroll: true });
+}
+
 async function submit() {
   if (submitting.value || loadingProfiles.value || scheduleLoading.value || !scheduleRevision.value) return;
   errorMessage.value = '';
   success.value = null;
+  clearFieldErrors();
 
-  if (appointmentDate.value > bookingWindow.value.maxDate) {
-    errorMessage.value = BOOKING_DATE_LIMIT_NOTICE;
-    return;
+  const errors: Partial<Record<PatientBookingField, string>> = {};
+  if (!selectedPatientId.value) {
+    errors.patientId = 'Vui lòng chọn hồ sơ bệnh nhân đặt lịch.';
+  }
+  const dateError = validateAppointmentDateChoice(appointmentDate.value, bookingWindow.value);
+  if (dateError) errors.appointmentDate = dateError;
+  const slotError = validateAppointmentSlotChoice(slotTime.value);
+  if (slotError) errors.slotTime = slotError;
+  if (notes.value.length > 500) {
+    errors.notes = 'Lý do khám bệnh không được vượt quá 500 ký tự.';
   }
 
-  if (appointmentDate.value && appointmentDate.value < minBookingDate.value) {
-    errorMessage.value = isAfterHoursToday.value
-      ? AFTER_HOURS_BOOKING_NOTICE
-      : 'Vui lòng chọn ngày và buổi khám hợp lệ.';
-    return;
-  }
-
-  if (!selectedPatientId.value || !appointmentDate.value || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(slotTime.value) || notes.value.length > 500) {
-    errorMessage.value = 'Vui lòng chọn hồ sơ, ngày và khung giờ khám.';
+  const invalidKeys = Object.keys(errors) as PatientBookingField[];
+  if (invalidKeys.length > 0) {
+    Object.assign(fieldErrors, errors);
+    const messages = invalidKeys.map((k) => errors[k]).filter((m): m is string => Boolean(m));
+    errorMessage.value = messages.join(' ');
+    focusFirstInvalidField(invalidKeys[0]);
     return;
   }
 
@@ -639,6 +691,32 @@ onUnmounted(() => {
 .button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.form-group.has-error .form-input,
+.form-group.has-error .form-select,
+.form-group.has-error .form-textarea,
+.form-group.has-error :deep(.bdp-display-trigger) {
+  border-color: #dc2626;
+  background: #fffafa;
+}
+
+.form-group.has-error :deep(.session-card:not(.selected)) {
+  border-color: #fca5a5;
+  background: #fffafa;
+}
+
+.field-error {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: #b91c1c;
+}
+
+.alert-list {
+  margin: 0.35rem 0 0;
+  padding-left: 1.15rem;
 }
 
 .alert {

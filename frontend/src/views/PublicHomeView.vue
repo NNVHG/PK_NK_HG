@@ -314,84 +314,31 @@
               <span class="pill-badge pill-blue">Đang chọn: Răng #{{ selectedSampleTooth }}</span>
             </div>
 
-            <!-- Khung Sơ đồ Răng Giải phẫu Trực quan -->
+            <!-- Khung Sơ đồ Răng Giải phẫu Trực quan (Đồng bộ FdiTooth & bảng màu Nha sĩ) -->
             <div class="fdi-chart-box">
               <div class="fdi-arch-label">
                 <span>HÀM TRÊN ({{ sampleDentition === 'adult' ? 'Phần tư hàm 1 & 2 · 18 → 28' : 'Phần tư hàm 5 & 6 · 55 → 65' }})</span>
-                <span class="fdi-side-hint">Bên phải bệnh nhân ← | → Bên trái bệnh nhân</span>
+                <span class="fdi-side-hint">◀ Bên phải bệnh nhân | Bên trái bệnh nhân ▶</span>
               </div>
 
               <!-- Hàm trên -->
               <div class="fdi-jaw-row">
-                <div class="fdi-quadrant">
-                  <button
-                    v-for="t in currentUpperRight"
-                    :key="t"
-                    type="button"
-                    class="sample-tooth-btn"
-                    :class="[
-                      { selected: selectedSampleTooth === t },
-                      sampleStateClass(t)
-                    ]"
-                    :title="`Răng #${t} - ${getSampleToothMeta(t).name}`"
-                    @click="selectedSampleTooth = t"
-                  >
-                    <span class="t-num">{{ t }}</span>
-                    <!-- SVG Hình chiếc răng giải phẫu (Thân răng + Chân răng) -->
-                    <svg class="t-anat-svg" viewBox="0 0 40 60" aria-hidden="true">
-                      <path :d="getToothSvgPaths(t, true).root" class="svg-root" />
-                      <path d="M6,29 Q20,32 34,29" class="svg-gum" />
-                      <path :d="getToothSvgPaths(t, true).crown" class="svg-crown" />
-                      <path :d="getToothSvgPaths(t, true).groove" class="svg-groove" />
-                      <circle v-if="sampleConditions[t]?.code === 'CAR'" cx="20" cy="43" r="4.5" class="svg-caries" />
-                      <ellipse v-if="sampleConditions[t]?.code === 'FIL'" cx="20" cy="43" rx="5.5" ry="3.8" class="svg-filling" />
-                      <path v-if="sampleConditions[t]?.code === 'RCT'" d="M16,10 L18,42 M24,10 L22,42 M16,42 H24" class="svg-rct" />
-                    </svg>
-                    <!-- SVG 5 Mặt răng (B/L/M/D/O) -->
-                    <svg class="t-surf-svg" viewBox="0 0 28 28" aria-hidden="true">
-                      <polygon points="2,2 26,2 19,9 9,9" class="surf-poly" :class="surfaceClass(t, 'B')" />
-                      <polygon points="9,19 19,19 26,26 2,26" class="surf-poly" :class="surfaceClass(t, 'L')" />
-                      <polygon points="2,2 9,9 9,19 2,26" class="surf-poly" :class="surfaceClass(t, 'M')" />
-                      <polygon points="26,2 26,26 19,19 19,9" class="surf-poly" :class="surfaceClass(t, 'D')" />
-                      <rect x="9" y="9" width="10" height="10" class="surf-poly" :class="surfaceClass(t, 'O')" />
-                    </svg>
-                  </button>
-                </div>
-
-                <div class="fdi-midline-v" aria-hidden="true"></div>
-
-                <div class="fdi-quadrant">
-                  <button
-                    v-for="t in currentUpperLeft"
-                    :key="t"
-                    type="button"
-                    class="sample-tooth-btn"
-                    :class="[
-                      { selected: selectedSampleTooth === t },
-                      sampleStateClass(t)
-                    ]"
-                    :title="`Răng #${t} - ${getSampleToothMeta(t).name}`"
-                    @click="selectedSampleTooth = t"
-                  >
-                    <span class="t-num">{{ t }}</span>
-                    <svg class="t-anat-svg" viewBox="0 0 40 60" aria-hidden="true">
-                      <path :d="getToothSvgPaths(t, true).root" class="svg-root" />
-                      <path d="M6,29 Q20,32 34,29" class="svg-gum" />
-                      <path :d="getToothSvgPaths(t, true).crown" class="svg-crown" />
-                      <path :d="getToothSvgPaths(t, true).groove" class="svg-groove" />
-                      <circle v-if="sampleConditions[t]?.code === 'CAR'" cx="20" cy="43" r="4.5" class="svg-caries" />
-                      <ellipse v-if="sampleConditions[t]?.code === 'FIL'" cx="20" cy="43" rx="5.5" ry="3.8" class="svg-filling" />
-                      <path v-if="sampleConditions[t]?.code === 'RCT'" d="M16,10 L18,42 M24,10 L22,42 M16,42 H24" class="svg-rct" />
-                    </svg>
-                    <svg class="t-surf-svg" viewBox="0 0 28 28" aria-hidden="true">
-                      <polygon points="2,2 26,2 19,9 9,9" class="surf-poly" :class="surfaceClass(t, 'B')" />
-                      <polygon points="9,19 19,19 26,26 2,26" class="surf-poly" :class="surfaceClass(t, 'L')" />
-                      <polygon points="2,2 9,9 9,19 2,26" class="surf-poly" :class="surfaceClass(t, 'M')" />
-                      <polygon points="26,2 26,26 19,19 19,9" class="surf-poly" :class="surfaceClass(t, 'D')" />
-                      <rect x="9" y="9" width="10" height="10" class="surf-poly" :class="surfaceClass(t, 'O')" />
-                    </svg>
-                  </button>
-                </div>
+                <template v-for="(quadrant, qIdx) in [currentUpperRight, currentUpperLeft]" :key="`upper-${qIdx}`">
+                  <div class="fdi-quadrant">
+                    <FdiTooth
+                      v-for="t in quadrant"
+                      :key="t"
+                      :tooth-number="t"
+                      :is-whole-tooth-selected="selectedSampleTooth === t"
+                      :condition-by-surface="conditionsForSampleTooth(t)"
+                      :missing-tooth="isMissingSampleTooth(t)"
+                      :size="30"
+                      @tooth-click="selectSampleTooth(t)"
+                      @surface-click="() => selectSampleTooth(t)"
+                    />
+                  </div>
+                  <div v-if="qIdx === 0" class="fdi-midline-v" aria-hidden="true"></div>
+                </template>
               </div>
 
               <div class="fdi-occlusal-line" aria-hidden="true">
@@ -400,77 +347,22 @@
 
               <!-- Hàm dưới -->
               <div class="fdi-jaw-row">
-                <div class="fdi-quadrant">
-                  <button
-                    v-for="t in currentLowerRight"
-                    :key="t"
-                    type="button"
-                    class="sample-tooth-btn"
-                    :class="[
-                      { selected: selectedSampleTooth === t },
-                      sampleStateClass(t)
-                    ]"
-                    :title="`Răng #${t} - ${getSampleToothMeta(t).name}`"
-                    @click="selectedSampleTooth = t"
-                  >
-                    <svg class="t-surf-svg" viewBox="0 0 28 28" aria-hidden="true">
-                      <polygon points="2,2 26,2 19,9 9,9" class="surf-poly" :class="surfaceClass(t, 'L')" />
-                      <polygon points="9,19 19,19 26,26 2,26" class="surf-poly" :class="surfaceClass(t, 'B')" />
-                      <polygon points="2,2 9,9 9,19 2,26" class="surf-poly" :class="surfaceClass(t, 'M')" />
-                      <polygon points="26,2 26,26 19,19 19,9" class="surf-poly" :class="surfaceClass(t, 'D')" />
-                      <rect x="9" y="9" width="10" height="10" class="surf-poly" :class="surfaceClass(t, 'O')" />
-                    </svg>
-                    <svg class="t-anat-svg" viewBox="0 0 40 60" aria-hidden="true">
-                      <g transform="translate(0,60) scale(1,-1)">
-                        <path :d="getToothSvgPaths(t, false).root" class="svg-root" />
-                        <path d="M6,29 Q20,32 34,29" class="svg-gum" />
-                        <path :d="getToothSvgPaths(t, false).crown" class="svg-crown" />
-                        <path :d="getToothSvgPaths(t, false).groove" class="svg-groove" />
-                        <circle v-if="sampleConditions[t]?.code === 'CAR'" cx="20" cy="43" r="4.5" class="svg-caries" />
-                        <ellipse v-if="sampleConditions[t]?.code === 'FIL'" cx="20" cy="43" rx="5.5" ry="3.8" class="svg-filling" />
-                        <path v-if="sampleConditions[t]?.code === 'RCT'" d="M16,10 L18,42 M24,10 L22,42 M16,42 H24" class="svg-rct" />
-                      </g>
-                    </svg>
-                    <span class="t-num">{{ t }}</span>
-                  </button>
-                </div>
-
-                <div class="fdi-midline-v" aria-hidden="true"></div>
-
-                <div class="fdi-quadrant">
-                  <button
-                    v-for="t in currentLowerLeft"
-                    :key="t"
-                    type="button"
-                    class="sample-tooth-btn"
-                    :class="[
-                      { selected: selectedSampleTooth === t },
-                      sampleStateClass(t)
-                    ]"
-                    :title="`Răng #${t} - ${getSampleToothMeta(t).name}`"
-                    @click="selectedSampleTooth = t"
-                  >
-                    <svg class="t-surf-svg" viewBox="0 0 28 28" aria-hidden="true">
-                      <polygon points="2,2 26,2 19,9 9,9" class="surf-poly" :class="surfaceClass(t, 'L')" />
-                      <polygon points="9,19 19,19 26,26 2,26" class="surf-poly" :class="surfaceClass(t, 'B')" />
-                      <polygon points="2,2 9,9 9,19 2,26" class="surf-poly" :class="surfaceClass(t, 'M')" />
-                      <polygon points="26,2 26,26 19,19 19,9" class="surf-poly" :class="surfaceClass(t, 'D')" />
-                      <rect x="9" y="9" width="10" height="10" class="surf-poly" :class="surfaceClass(t, 'O')" />
-                    </svg>
-                    <svg class="t-anat-svg" viewBox="0 0 40 60" aria-hidden="true">
-                      <g transform="translate(0,60) scale(1,-1)">
-                        <path :d="getToothSvgPaths(t, false).root" class="svg-root" />
-                        <path d="M6,29 Q20,32 34,29" class="svg-gum" />
-                        <path :d="getToothSvgPaths(t, false).crown" class="svg-crown" />
-                        <path :d="getToothSvgPaths(t, false).groove" class="svg-groove" />
-                        <circle v-if="sampleConditions[t]?.code === 'CAR'" cx="20" cy="43" r="4.5" class="svg-caries" />
-                        <ellipse v-if="sampleConditions[t]?.code === 'FIL'" cx="20" cy="43" rx="5.5" ry="3.8" class="svg-filling" />
-                        <path v-if="sampleConditions[t]?.code === 'RCT'" d="M16,10 L18,42 M24,10 L22,42 M16,42 H24" class="svg-rct" />
-                      </g>
-                    </svg>
-                    <span class="t-num">{{ t }}</span>
-                  </button>
-                </div>
+                <template v-for="(quadrant, qIdx) in [currentLowerRight, currentLowerLeft]" :key="`lower-${qIdx}`">
+                  <div class="fdi-quadrant">
+                    <FdiTooth
+                      v-for="t in quadrant"
+                      :key="t"
+                      :tooth-number="t"
+                      :is-whole-tooth-selected="selectedSampleTooth === t"
+                      :condition-by-surface="conditionsForSampleTooth(t)"
+                      :missing-tooth="isMissingSampleTooth(t)"
+                      :size="30"
+                      @tooth-click="selectSampleTooth(t)"
+                      @surface-click="() => selectSampleTooth(t)"
+                    />
+                  </div>
+                  <div v-if="qIdx === 0" class="fdi-midline-v" aria-hidden="true"></div>
+                </template>
               </div>
 
               <div class="fdi-arch-label fdi-arch-bottom">
@@ -478,14 +370,20 @@
               </div>
             </div>
 
-            <!-- Chú giải màu bệnh lý mẫu -->
+            <!-- Chú giải mặt răng & màu bệnh lý đồng bộ với Nha sĩ -->
             <div class="fdi-legend-row" aria-label="Chú giải tình trạng răng mẫu">
-              <span class="leg-item"><i class="leg-dot dot-normal"></i> Răng khỏe mạnh</span>
-              <span class="leg-item"><i class="leg-dot dot-caries"></i> Sâu răng (Caries)</span>
-              <span class="leg-item"><i class="leg-dot dot-filling"></i> Đã trám (Filling)</span>
-              <span class="leg-item"><i class="leg-dot dot-rct"></i> Đã chữa tủy (RCT)</span>
-              <span class="leg-item"><i class="leg-dot dot-crown"></i> Mão sứ (Crown)</span>
-              <span class="leg-item"><i class="leg-dot dot-implant"></i> Cấy ghép trụ răng</span>
+              <div class="fdi-surface-guides">
+                <span class="fdi-guide-title">Mặt răng:</span>
+                <span v-for="surface in surfaceLegendList" :key="surface.key" class="fdi-surface-chip">
+                  <strong>{{ surface.code }}</strong> {{ surface.nameVi }}
+                </span>
+              </div>
+              <div class="fdi-color-guides">
+                <span class="leg-item"><i class="leg-dot dot-selected"></i> Đang chọn</span>
+                <span v-for="item in toothLegendItems" :key="item.color" class="leg-item">
+                  <i class="leg-dot" :class="`status-${item.color}`"></i> {{ item.label }}
+                </span>
+              </div>
             </div>
 
             <!-- Hộp thông tin chi tiết của chiếc răng đang chọn -->
@@ -748,7 +646,29 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
+import FdiTooth from '@/components/fdi/FdiTooth.vue';
+import { FDI_CONDITIONS, type ConditionCode } from '@/services/fdi';
 import { useAuthStore } from '@/stores/auth';
+import {
+  ADULT_LOWER_LEFT,
+  ADULT_LOWER_RIGHT,
+  ADULT_UPPER_LEFT,
+  ADULT_UPPER_RIGHT,
+  ALL_SURFACES,
+  CHILD_LOWER_LEFT,
+  CHILD_LOWER_RIGHT,
+  CHILD_UPPER_LEFT,
+  CHILD_UPPER_RIGHT,
+  SURFACE_METADATA,
+  TOOTH_CONDITION_LEGEND,
+  formatSurfaceCodes,
+  getToothNameVi,
+  latestConditionBySurface,
+  toothConditionColor,
+  type LatestToothCondition,
+  type ToothConditionColor,
+  type ToothSurface
+} from '@/types/fdi';
 
 const authStore = useAuthStore();
 const isLoggedInPatient = computed(() => authStore.isAuthenticated && authStore.role === 'PATIENT');
@@ -817,154 +737,160 @@ onBeforeUnmount(() => {
 const sampleDentition = ref<'adult' | 'child'>('adult');
 const selectedSampleTooth = ref<number>(46);
 
-const adultUpperRight = [18, 17, 16, 15, 14, 13, 12, 11];
-const adultUpperLeft = [21, 22, 23, 24, 25, 26, 27, 28];
-const adultLowerRight = [48, 47, 46, 45, 44, 43, 42, 41];
-const adultLowerLeft = [31, 32, 33, 34, 35, 36, 37, 38];
-
-const childUpperRight = [55, 54, 53, 52, 51];
-const childUpperLeft = [61, 62, 63, 64, 65];
-const childLowerRight = [85, 84, 83, 82, 81];
-const childLowerLeft = [71, 72, 73, 74, 75];
-
-const currentUpperRight = computed(() => (sampleDentition.value === 'adult' ? adultUpperRight : childUpperRight));
-const currentUpperLeft = computed(() => (sampleDentition.value === 'adult' ? adultUpperLeft : childUpperLeft));
-const currentLowerRight = computed(() => (sampleDentition.value === 'adult' ? adultLowerRight : childLowerRight));
-const currentLowerLeft = computed(() => (sampleDentition.value === 'adult' ? adultLowerLeft : childLowerLeft));
+const currentUpperRight = computed(() => (sampleDentition.value === 'adult' ? ADULT_UPPER_RIGHT : CHILD_UPPER_RIGHT));
+const currentUpperLeft = computed(() => (sampleDentition.value === 'adult' ? ADULT_UPPER_LEFT : CHILD_UPPER_LEFT));
+const currentLowerRight = computed(() => (sampleDentition.value === 'adult' ? ADULT_LOWER_RIGHT : CHILD_LOWER_RIGHT));
+const currentLowerLeft = computed(() => (sampleDentition.value === 'adult' ? ADULT_LOWER_LEFT : CHILD_LOWER_LEFT));
+const toothLegendItems = computed(() => TOOTH_CONDITION_LEGEND);
+const surfaceLegendList = computed(() => Object.values(SURFACE_METADATA));
 
 function switchSampleDentition(mode: 'adult' | 'child') {
   sampleDentition.value = mode;
   selectedSampleTooth.value = mode === 'adult' ? 46 : 84;
 }
 
-// Tình trạng mẫu trên một số răng để người xem thấy rõ cách Sơ đồ FDI hoạt động
-const sampleConditions: Record<number, { code: 'CAR' | 'FIL' | 'RCT' | 'CRN' | 'IMP'; surfaces: string[]; label: string; note: string }> = {
-  16: {
-    code: 'FIL',
-    surfaces: ['O', 'M'],
-    label: 'Đã trám Composite (Mặt O, M)',
+function selectSampleTooth(toothNumber: number) {
+  selectedSampleTooth.value = toothNumber;
+}
+
+// Tình trạng mẫu sử dụng đúng bộ mã FDI_CONDITIONS & màu của màn hình Nha sĩ
+const sampleConditionRecords: Array<LatestToothCondition & { conditionCode: ConditionCode; note: string }> = [
+  {
+    id: 1,
+    toothNumber: 16,
+    surface: 'OM',
+    conditionCode: 'RESTORED',
+    createdAt: '2026-01-10T09:00:00Z',
     note: 'Đã phục hồi xoang sâu mặt nhai và mặt gần bằng Composite đa lớp.'
   },
-  21: {
-    code: 'CRN',
-    surfaces: ['B', 'L', 'M', 'D', 'O'],
-    label: 'Mão sứ Zirconia thẩm mỹ',
+  {
+    id: 2,
+    toothNumber: 18,
+    surface: null,
+    conditionCode: 'MISSING',
+    createdAt: '2026-01-10T09:00:00Z',
+    note: 'Răng khôn mọc lệch đã được nhổ bỏ dự phòng; vùng nướu lành thương ổn định.'
+  },
+  {
+    id: 3,
+    toothNumber: 21,
+    surface: null,
+    conditionCode: 'CROWN',
+    createdAt: '2026-01-10T09:00:00Z',
     note: 'Phục hình mão toàn sứ Zirconia khít sát viền nướu vùng răng cửa.'
   },
-  26: {
-    code: 'RCT',
-    surfaces: ['O'],
-    label: 'Đã điều trị tủy (Nội nha)',
-    note: 'Đã làm sạch và trám bít 3 ống tủy dưới kiểm soát X-quang quanh chóp.'
+  {
+    id: 4,
+    toothNumber: 26,
+    surface: 'O',
+    conditionCode: 'PULPITIS',
+    createdAt: '2026-01-10T09:00:00Z',
+    note: 'Đang theo dõi và điều trị nội nha (làm sạch, tạo hình ống tủy) dưới kiểm soát X-quang.'
   },
-  36: {
-    code: 'IMP',
-    surfaces: ['O'],
-    label: 'Cấy ghép trụ răng Titanium',
+  {
+    id: 5,
+    toothNumber: 36,
+    surface: null,
+    conditionCode: 'IMPLANT',
+    createdAt: '2026-01-10T09:00:00Z',
     note: 'Phục hồi răng cối lớn đã mất bằng trụ Titanium tích hợp xương độc lập.'
   },
-  46: {
-    code: 'CAR',
-    surfaces: ['O', 'D'],
-    label: 'Sâu ngà răng (Mặt O, D) — Cần điều trị',
+  {
+    id: 6,
+    toothNumber: 46,
+    surface: 'OD',
+    conditionCode: 'CARIES',
+    createdAt: '2026-01-10T09:00:00Z',
     note: 'Ghi nhận tổn thương sâu mặt nhai và mặt xa, chỉ định trám phục hồi bảo tồn tủy.'
   },
-  54: {
-    code: 'FIL',
-    surfaces: ['O'],
-    label: 'Trám bít hố rãnh dự phòng',
+  {
+    id: 7,
+    toothNumber: 51,
+    surface: null,
+    conditionCode: 'MISSING',
+    createdAt: '2026-01-10T09:00:00Z',
+    note: 'Răng cửa sữa đã rụng sinh lý, đang theo dõi mọc răng cửa vĩnh viễn #11.'
+  },
+  {
+    id: 8,
+    toothNumber: 54,
+    surface: 'O',
+    conditionCode: 'RESTORED',
+    createdAt: '2026-01-10T09:00:00Z',
     note: 'Đã trám bít hố rãnh mặt nhai răng hàm sữa bảo vệ men răng cho bé.'
   },
-  84: {
-    code: 'CAR',
-    surfaces: ['O', 'M'],
-    label: 'Sâu răng sữa (Mặt O, M)',
+  {
+    id: 9,
+    toothNumber: 84,
+    surface: 'OM',
+    conditionCode: 'CARIES',
+    createdAt: '2026-01-10T09:00:00Z',
     note: 'Cần trám phục hồi sớm để giữ khoảng mọc cho mầm răng vĩnh viễn bên dưới.'
   }
+];
+
+const sampleConditionByTooth = computed(() => {
+  const map = new Map<number, (typeof sampleConditionRecords)[number]>();
+  for (const row of sampleConditionRecords) map.set(row.toothNumber, row);
+  return map;
+});
+
+const latestBySampleSurface = computed(() => latestConditionBySurface(sampleConditionRecords));
+
+function conditionsForSampleTooth(toothNumber: number): Partial<Record<ToothSurface, string>> {
+  return latestBySampleSurface.value.get(toothNumber) ?? {};
+}
+
+function isMissingSampleTooth(toothNumber: number): boolean {
+  const conditions = conditionsForSampleTooth(toothNumber);
+  return ALL_SURFACES.every((surface) => toothConditionColor(conditions[surface]) === 'missing');
+}
+
+const CONDITION_BADGE_CLASSES: Record<ToothConditionColor, string> = {
+  healthy: 'pill-green',
+  caries: 'pill-red',
+  restored: 'pill-teal',
+  missing: 'pill-slate',
+  treatment: 'pill-gold',
+  prosthetic: 'pill-purple'
 };
-
-function sampleStateClass(t: number): string {
-  const c = sampleConditions[t]?.code;
-  if (!c) return 'st-normal';
-  return `st-${c.toLowerCase()}`;
-}
-
-function surfaceClass(t: number, surf: string): string {
-  const cond = sampleConditions[t];
-  if (!cond || !cond.surfaces.includes(surf)) return '';
-  return `surf-${cond.code.toLowerCase()}`;
-}
-
-function getToothSvgPaths(num: number, isUpper: boolean) {
-  const pos = num % 10;
-  const isChild = num >= 51;
-  const isMolar = isChild ? pos >= 4 : pos >= 6;
-  const isPremolar = !isChild && (pos === 4 || pos === 5);
-  const isCanine = pos === 3;
-
-  if (isMolar) {
-    return {
-      root: isUpper
-        ? 'M8,30 C6,16 8,5 12,4 C14,4 15,15 16,21 C18,12 19,3 20,3 C21,3 22,12 24,21 C25,15 26,4 28,4 C32,5 34,16 32,30 Z'
-        : 'M8,30 C6,16 9,4 14,4 C17,5 18,15 20,21 C22,15 23,5 26,4 C31,4 34,16 32,30 Z',
-      crown: 'M5,29 C3,35 3,47 7,53 C9,56 13,56 16,53 C18,56 22,56 24,53 C27,56 31,56 33,53 C37,47 37,35 35,29 C28,27 12,27 5,29 Z',
-      groove: 'M10,43 Q20,46 30,43 M16,36 L16,51 M24,36 L24,51'
-    };
-  }
-  if (isPremolar) {
-    return {
-      root: 'M12,30 C11,17 13,5 16,4 C18,4 19,12 20,19 C21,12 22,4 24,4 C27,5 29,17 28,30 Z',
-      crown: 'M8,29 C5,34 5,47 9,53 C12,56 17,55 20,52 C23,55 28,56 31,53 C35,47 35,34 32,29 C26,27 14,27 8,29 Z',
-      groove: 'M12,43 Q20,46 28,43 M20,37 L20,50'
-    };
-  }
-  if (isCanine) {
-    return {
-      root: 'M14,30 C13,12 16,2 20,2 C24,2 27,12 26,30 Z',
-      crown: 'M9,29 C7,34 8,45 11,51 L20,58 L29,51 C32,45 33,34 31,29 C26,27 14,27 9,29 Z',
-      groove: 'M20,37 L20,53'
-    };
-  }
-  return {
-    root: 'M14,30 C13,14 16,3 20,3 C24,3 27,14 26,30 Z',
-    crown: 'M9,29 C7,34 7,46 9,53 C13,55 27,55 31,53 C33,46 33,34 31,29 C26,27 14,27 9,29 Z',
-    groove: 'M13,50 H27'
-  };
-}
 
 function getSampleToothMeta(num: number) {
   const q = Math.floor(num / 10);
   const pos = num % 10;
-  const arch = q === 1 || q === 2 || q === 5 || q === 6 ? 'hàm trên' : 'hàm dưới';
-  const side = q === 1 || q === 4 || q === 5 || q === 8 ? 'bên phải' : 'bên trái';
 
-  let typeName = 'Răng cửa';
   let anatomy = '1 chân răng thuôn, rìa cắn phẳng giữ vai trò thẩm mỹ và phát âm';
   if (pos === 3) {
-    typeName = 'Răng nanh';
     anatomy = '1 chân răng dài vững chắc, đỉnh múi nhọn hướng dẫn khớp cắn';
   } else if (q <= 4 && (pos === 4 || pos === 5)) {
-    typeName = `Răng tiền hàm thứ ${pos - 3}`;
     anatomy = 'Mặt nhai 2 múi (ngoài B & trong L), chuyển tiếp lực nhai';
   } else if (pos >= 4) {
-    typeName = q >= 5 ? `Răng hàm sữa thứ ${pos - 3}` : pos === 8 ? 'Răng khôn (Răng số 8)' : `Răng cối lớn thứ ${pos - 5}`;
     anatomy = 'Bản nhai rộng nhiều múi, 2–3 chân răng chịu lực ăn nhai chính';
-  } else {
-    typeName = pos === 1 ? 'Răng cửa giữa' : 'Răng cửa bên';
   }
 
-  const cond = sampleConditions[num];
+  const cond = sampleConditionByTooth.value.get(num);
+  const legendLabelByColor = Object.fromEntries(
+    TOOTH_CONDITION_LEGEND.map((item) => [item.color, item.label])
+  ) as Record<ToothConditionColor, string>;
+
+  let statusLabel = `${legendLabelByColor.healthy} (5 mặt B·L·M·D·O nguyên vẹn)`;
+  let badgeClass = CONDITION_BADGE_CLASSES.healthy;
+  if (cond) {
+    const colorKey = toothConditionColor(cond.conditionCode) ?? 'healthy';
+    const conditionName = FDI_CONDITIONS[cond.conditionCode];
+    const legendLabel = legendLabelByColor[colorKey];
+    const surfaceText = formatSurfaceCodes(cond.surface);
+    statusLabel = legendLabel === conditionName
+      ? `${legendLabel} · ${surfaceText}`
+      : `${legendLabel} · ${conditionName} (${surfaceText})`;
+    badgeClass = CONDITION_BADGE_CLASSES[colorKey];
+  }
+
   return {
-    name: `${typeName} ${arch} ${side}`,
+    name: getToothNameVi(num),
     anatomy,
-    statusLabel: cond ? cond.label : 'Răng khỏe mạnh (5 mặt B·L·M·D·O nguyên vẹn)',
-    badgeClass: cond
-      ? cond.code === 'CAR'
-        ? 'pill-red'
-        : cond.code === 'CRN'
-          ? 'pill-gold'
-          : 'pill-blue'
-      : 'pill-green',
+    statusLabel,
+    badgeClass,
     clinicalNote: cond
       ? cond.note
       : 'Mô men và ngà răng lành mạnh; khuyến nghị khám định kỳ và lấy cao răng siêu âm 6 tháng/lần.'
@@ -1223,7 +1149,10 @@ function toggleFaq(idx: number) {
 .pill-green { background: #dcfce7; color: #15803d; }
 .pill-blue { background: #d8ecfa; color: #124794; }
 .pill-red { background: #fee2e2; color: #b91c1c; }
-.pill-gold { background: #fbf1dc; color: #8a6414; }
+.pill-teal { background: #ccfbf1; color: #0f766e; }
+.pill-slate { background: #e2e8f0; color: #475569; }
+.pill-gold { background: #fef3c7; color: #b45309; }
+.pill-purple { background: #f3e8ff; color: #6d28d9; }
 
 /* 2. Editorial Hero */
 .hero {
@@ -1566,72 +1495,73 @@ h1 span { color: #397bcc; }
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 8px;
-  min-width: 660px;
+  gap: 6px;
+  min-width: 682px;
 }
-.fdi-quadrant { display: flex; gap: 3px; }
-.fdi-midline-v { width: 2px; height: 86px; background: #cbd5e1; border-radius: 2px; margin: 0 2px; }
+.fdi-quadrant { display: flex; gap: 2px; }
+.fdi-midline-v { width: 2px; height: 96px; background: #cbd5e1; border-radius: 2px; margin: 0 2px; }
 .fdi-occlusal-line {
   display: flex;
   align-items: center;
   gap: 10px;
   margin: 8px 0;
-  min-width: 660px;
+  min-width: 682px;
 }
 .fdi-occlusal-line span { flex: 1; border-top: 1px dashed #cbd5e1; }
 .fdi-occlusal-line em { font-style: normal; font-size: .7rem; color: #64748b; font-weight: 700; }
 
-.sample-tooth-btn {
-  width: 38px;
-  padding: 4px 2px;
-  border: 1.5px solid #dce7f3;
-  border-radius: 10px;
-  background: #ffffff;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  cursor: pointer;
-  transition: transform .14s ease, border-color .14s ease, background-color .14s ease;
+.fdi-chart-box :deep(.fdi-tooth) {
+  width: 40px;
+  padding: 4px 1px;
+  gap: 2.5px;
 }
-.sample-tooth-btn:hover { border-color: #397bcc; transform: translateY(-2px); background: #f4faff; }
-.sample-tooth-btn.selected {
-  border-color: #1857b6;
-  background: #e8f4fd;
-  box-shadow: 0 0 0 2px rgba(24, 87, 182, 0.18);
+.fdi-chart-box :deep(.t-anat-svg) {
+  width: 30px;
+  height: 43px;
 }
-.t-num { font-size: .68rem; font-weight: 800; color: #102e56; line-height: 1; }
-.t-anat-svg { width: 30px; height: 44px; display: block; }
-.t-surf-svg { width: 22px; height: 22px; display: block; }
-
-/* Màu giải phẫu SVG của chiếc răng */
-.svg-root { fill: #f6e7cb; stroke: #948368; stroke-width: 1.3; stroke-linejoin: round; }
-.svg-gum { fill: none; stroke: #f4a5ae; stroke-width: 2.2; stroke-linecap: round; opacity: .75; }
-.svg-crown { fill: #ffffff; stroke: #64748b; stroke-width: 1.4; stroke-linejoin: round; }
-.svg-groove { fill: none; stroke: #cbd5e1; stroke-width: 1.1; stroke-linecap: round; }
-.svg-caries { fill: #ef4444; stroke: #991b1b; stroke-width: 1; }
-.svg-filling { fill: #3b82f6; stroke: #1d4ed8; stroke-width: 1; }
-.svg-rct { fill: none; stroke: #8b5cf6; stroke-width: 2; stroke-linecap: round; }
-
-.st-crn .svg-crown { fill: #f7d98c; stroke: #b7831e; }
-.st-imp .svg-root { fill: #bae6fd; stroke: #0284c7; }
-
-.surf-poly { fill: #ffffff; stroke: #94a3b8; stroke-width: 1.1; }
-.surf-car { fill: #ef4444; }
-.surf-fil { fill: #3b82f6; }
-.surf-rct { fill: #8b5cf6; }
-.surf-crn { fill: #e5b95e; }
-.surf-imp { fill: #0ea5e9; }
+.fdi-chart-box :deep(.tooth-number-btn) {
+  min-width: 30px;
+  min-height: 20px;
+  line-height: 18px;
+  font-size: 11.5px;
+}
+.fdi-chart-box :deep(.tooth-surface-target-wrap) {
+  min-width: 32px;
+  min-height: 32px;
+}
 
 .fdi-legend-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
+  gap: 10px;
   font-size: .78rem;
   color: #334d65;
   padding: 10px 4px 4px;
   border-top: 1px dashed #e2edf7;
   margin-top: 12px;
+}
+.fdi-surface-guides,
+.fdi-color-guides {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.fdi-guide-title {
+  font-weight: 750;
+  color: #0f172a;
+}
+.fdi-surface-chip {
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: .74rem;
+  color: #475569;
+}
+.fdi-surface-chip strong {
+  color: #0284c7;
+  margin-right: 2px;
 }
 .leg-item {
   display: inline-flex;
@@ -1651,20 +1581,14 @@ h1 span { color: #397bcc; }
   transform: translateY(-1px);
   box-shadow: 0 4px 8px rgba(24, 87, 182, 0.08);
 }
-.leg-dot { width: 11px; height: 11px; border-radius: 3px; display: inline-block; border: 1px solid rgba(0,0,0,.12); }
-.dot-normal { background: #ffffff; }
-.dot-caries { background: #ef4444; }
-.dot-filling { background: #3b82f6; }
-.dot-rct { background: #8b5cf6; }
-.dot-crown { background: #e5b95e; }
-.dot-implant { background: #0ea5e9; }
-
-.sample-tooth-btn {
-  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s, border-color 0.18s;
-}
-.sample-tooth-btn:hover {
-  transform: translateY(-2px);
-}
+.leg-dot { width: 12px; height: 12px; border-radius: 3px; display: inline-block; border: 1px solid #94a3b8; }
+.dot-selected { background: #1857b6; border-color: #102e56; box-shadow: 0 0 0 2px #bfdbfe; }
+.leg-dot.status-healthy { background: #ffffff; border-color: #cbd5e1; }
+.leg-dot.status-caries { background: #ef4444; border-color: #dc2626; }
+.leg-dot.status-restored { background: #0d9488; border-color: #0f766e; }
+.leg-dot.status-missing { background: #64748b; border-color: #475569; }
+.leg-dot.status-treatment { background: #e5b95e; border-color: #b45309; }
+.leg-dot.status-prosthetic { background: #8b5cf6; border-color: #6d28d9; }
 
 .selected-tooth-inspector {
   background: #eff8ff;

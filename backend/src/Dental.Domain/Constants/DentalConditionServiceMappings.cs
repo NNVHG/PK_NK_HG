@@ -8,12 +8,12 @@ public static class DentalConditionServiceMappings
     private static readonly IReadOnlyDictionary<string, DentalConditionServiceSuggestion[]> Mapping =
         new Dictionary<string, DentalConditionServiceSuggestion[]>(StringComparer.Ordinal)
         {
-            ["CARIES"] = [new("SERVICE_FILL_COMPOSITE", "Trám răng Composite")],
-            ["PULPITIS"] = [new("SERVICE_ROOT_CANAL", "Điều trị nội nha")],
-            ["CALCULUS"] = [new("SERVICE_SCALING", "Cạo vôi răng và đánh bóng")],
-            ["GINGIVITIS"] = [new("SERVICE_SCALING", "Cạo vôi răng và đánh bóng")],
-            ["PERIODONTITIS"] = [new("SERVICE_PERIODONTAL", "Nạo túi nha chu")],
-            ["IMPACTED"] = [new("SERVICE_EXTRACT_SURGICAL", "Nhổ răng tiểu phẫu")]
+            ["CARIES"] = [new("DV003", "Trám răng thẩm mỹ Composite")],
+            ["PULPITIS"] = [new("DV005", "Điều trị tủy răng hàm nhiều chân")],
+            ["CALCULUS"] = [new("DV002", "Cạo vôi răng và đánh bóng (2 hàm)")],
+            ["GINGIVITIS"] = [new("DV013", "Điều trị viêm nướu và bôi thuốc tại chỗ")],
+            ["PERIODONTITIS"] = [new("DV012", "Nạo túi nha chu / Điều trị nha chu")],
+            ["IMPACTED"] = [new("DV004", "Nhổ răng khôn mọc lệch (tiểu phẫu)")]
         };
 
     public static bool TryGet(string conditionCode, out IReadOnlyList<DentalConditionServiceSuggestion> suggestions)

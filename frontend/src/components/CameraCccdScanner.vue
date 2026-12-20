@@ -47,8 +47,10 @@
             @click="handleViewportFocus"
           >
             <video
+              :key="videoInstanceKey"
               ref="videoRef"
               class="scanner-video"
+              :class="{ 'scanner-video--hidden': !isStreaming || isLoading }"
               :style="zoomMode === 'digital' && zoomLevel > 1 ? { transform: `scale(${zoomLevel})`, transformOrigin: '50% 50%' } : undefined"
               playsinline
               muted
@@ -120,7 +122,7 @@
             <!-- Loading overlay when camera is initializing -->
             <div v-if="isLoading" class="scanner-loading-overlay">
               <span class="spin-icon">⏳</span>
-              <span>Đang khởi động camera…</span>
+              <span>{{ cameraWaitingFreshFrame ? 'Đang làm mới hình ảnh camera…' : 'Đang khởi động camera…' }}</span>
             </div>
 
             <!-- Fallback or Error message inside viewport -->
@@ -131,6 +133,15 @@
                 Thử lại camera
               </button>
             </div>
+          </div>
+
+          <div v-if="duplicateSuppressed && !scanSuccess" class="duplicate-guard-bar" role="status" aria-live="polite">
+            <span class="duplicate-guard-text">
+              Mã QR trùng với lần quét trước — đưa mã mới vào khung hoặc bấm quét lại nếu dùng đúng thẻ cũ.
+            </span>
+            <button type="button" class="app-btn app-btn--secondary app-btn--sm" @click="allowRescanSameQr">
+              Quét lại mã này
+            </button>
           </div>
 
           <!-- Controls Toolbar for Camera -->
@@ -333,6 +344,9 @@ const usbCode = ref('');
 
 const isLoading = ref(false);
 const isStreaming = ref(false);
+const cameraWaitingFreshFrame = ref(false);
+const duplicateSuppressed = ref(false);
+const videoInstanceKey = ref(0);
 const cameraError = ref('');
 const parseError = ref('');
 const scanSuccess = ref(false);
@@ -350,6 +364,13 @@ const AUTO_ZOOM_COOLDOWN_MS = 1000;
 const AUTO_ZOOM_RESET_MS = 4500;
 const AUTO_FOCUS_BOX_COOLDOWN_MS = 2000;
 const AUTO_FOCUS_BLUR_COOLDOWN_MS = 3500;
+const FRESH_FRAME_COUNT = 2;
+const FRESH_FRAME_TIMEOUT_MS = 450;
+const STALE_FRAME_WAIT_MAX_MS = 1400;
+const CAMERA_RELEASE_COOLDOWN_MS = 320;
+const LUMA_GRID_W = 8;
+const LUMA_GRID_H = 6;
+const FRAME_CHANGE_MAE_THRESHOLD = 1.8;
 
 const hasZoom = ref(false);
 const zoomMode = ref<'none' | 'hardware' | 'digital'>('none');
@@ -367,6 +388,7 @@ const detectedBox = ref<{ left: number; top: number; width: number; height: numb
 
 let mediaStream: MediaStream | null = null;
 let scanTimer: ReturnType<typeof setTimeout> | null = null;
+let closeTimer: ReturnType<typeof setTimeout> | null = null;
 let focusTimer: ReturnType<typeof setTimeout> | null = null;
 let focusUiTimer: ReturnType<typeof setTimeout> | null = null;
 let scanTargetTimer: ReturnType<typeof setTimeout> | null = null;
@@ -379,6 +401,11 @@ let scannerStartedAt = 0;
 let lastQrSeenAt = 0;
 let lastAutoZoomAt = 0;
 let lastAutoFocusAt = 0;
+let lastCameraScanDigest = '';
+let lastDuplicateHintAt = 0;
+let lastStreamStoppedAt = 0;
+let lastStoppedFrameGrid: Uint8Array | null = null;
+let reopenDuplicateDigest = '';
 let focusAttemptId = 0;
 let focusSeq = 0;
 let currentTicket = 0;
@@ -790,6 +817,197 @@ async function acquireCameraStream(preferredDevice: string, explicitSelection = 
   throw lastError;
 }
 
+function fingerprintQr(value: string): string {
+  // Fast non-reversible dual-hash fingerprint for in-memory stale-frame suppression (never stores raw CCCD).
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < value.length; i++) {
+    const ch = value.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch + ((i + 1) << 1);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${value.length}:${(h1 >>> 0).toString(16)}:${(h2 >>> 0).toString(16)}`;
+}
+
+type VideoWithFrameCallback = HTMLVideoElement & {
+  requestVideoFrameCallback?: (cb: () => void) => number;
+  cancelVideoFrameCallback?: (handle: number) => void;
+};
+
+function computeLumaGrid(video: HTMLVideoElement): Uint8Array | null {
+  if (typeof document === 'undefined' || !video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+    return null;
+  }
+  try {
+    const sampleCanvas = document.createElement('canvas');
+    sampleCanvas.width = LUMA_GRID_W;
+    sampleCanvas.height = LUMA_GRID_H;
+    const ctx = sampleCanvas.getContext?.('2d', { willReadFrequently: true });
+    if (!ctx || typeof ctx.drawImage !== 'function' || typeof ctx.getImageData !== 'function') return null;
+    ctx.drawImage(video, 0, 0, LUMA_GRID_W, LUMA_GRID_H);
+    const data = ctx.getImageData(0, 0, LUMA_GRID_W, LUMA_GRID_H).data;
+    const grid = new Uint8Array(LUMA_GRID_W * LUMA_GRID_H);
+    for (let i = 0; i < grid.length; i++) {
+      const o = i * 4;
+      grid[i] = (data[o] * 77 + data[o + 1] * 150 + data[o + 2] * 29) >> 8;
+    }
+    return grid;
+  } catch {
+    return null;
+  }
+}
+
+function lumaGridDifference(a: Uint8Array, b: Uint8Array): number {
+  if (a.length !== b.length || a.length === 0) return Infinity;
+  let total = 0;
+  for (let i = 0; i < a.length; i++) {
+    total += Math.abs(a[i] - b[i]);
+  }
+  return total / a.length;
+}
+
+function allowRescanSameQr() {
+  lastCameraScanDigest = '';
+  reopenDuplicateDigest = '';
+  duplicateSuppressed.value = false;
+  if (focusStatus.value.startsWith('Đã quét mã này')) {
+    focusStatus.value = '';
+  }
+}
+
+/**
+ * Wait briefly for fresh live frames (and pixel change when reopening after a previous session)
+ * so virtual/USB cameras flush cached frames from the previous session.
+ */
+function waitForFreshFrames(
+  video: HTMLVideoElement,
+  ticket: number,
+  previousGrid: Uint8Array | null = null,
+  minFrames = FRESH_FRAME_COUNT,
+  timeoutMs = FRESH_FRAME_TIMEOUT_MS
+): Promise<void> {
+  const frameVideo = video as VideoWithFrameCallback;
+  const hasRvfc = typeof frameVideo.requestVideoFrameCallback === 'function';
+  const hasEvents = typeof video.addEventListener === 'function' && typeof video.currentTime === 'number';
+  if (!hasRvfc && !hasEvents && !previousGrid) return Promise.resolve();
+
+  const maxWaitMs = previousGrid ? Math.max(timeoutMs, STALE_FRAME_WAIT_MAX_MS) : timeoutMs;
+
+  return new Promise(resolve => {
+    let settled = false;
+    let rvfcId: number | null = null;
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const initialTime = hasEvents ? video.currentTime : 0;
+
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (pollTimer) {
+        clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+      if (rvfcId !== null && typeof frameVideo.cancelVideoFrameCallback === 'function') {
+        try { frameVideo.cancelVideoFrameCallback(rvfcId); } catch {}
+      }
+      if (hasEvents && typeof video.removeEventListener === 'function') {
+        video.removeEventListener('playing', onVideoEvent);
+        video.removeEventListener('loadeddata', onVideoEvent);
+      }
+      resolve();
+    };
+
+    const hasFrameChanged = (): boolean => {
+      if (!previousGrid) return true;
+      const current = computeLumaGrid(video);
+      if (!current) return true;
+      return lumaGridDifference(previousGrid, current) >= FRAME_CHANGE_MAE_THRESHOLD;
+    };
+
+    const onVideoEvent = () => {
+      if (ticket !== currentTicket) {
+        finish();
+        return;
+      }
+      if (video.readyState >= 2 && video.currentTime > initialTime && hasFrameChanged()) {
+        finish();
+      }
+    };
+
+    timer = setTimeout(finish, maxWaitMs);
+
+    if (hasRvfc) {
+      let seen = 0;
+      const step = () => {
+        if (settled || ticket !== currentTicket) {
+          finish();
+          return;
+        }
+        seen++;
+        if (seen >= minFrames && hasFrameChanged()) {
+          finish();
+          return;
+        }
+        rvfcId = frameVideo.requestVideoFrameCallback!(step);
+      };
+      rvfcId = frameVideo.requestVideoFrameCallback!(step);
+    } else if (hasEvents) {
+      video.addEventListener('playing', onVideoEvent);
+      video.addEventListener('loadeddata', onVideoEvent);
+      if (previousGrid) {
+        const check = () => {
+          if (settled || ticket !== currentTicket) {
+            finish();
+            return;
+          }
+          if (video.readyState >= 2 && hasFrameChanged()) {
+            finish();
+            return;
+          }
+          pollTimer = setTimeout(check, 60);
+        };
+        pollTimer = setTimeout(check, 60);
+      }
+    } else {
+      finish();
+    }
+  });
+}
+
+function clearCanvasBuffer(canvas: HTMLCanvasElement | null) {
+  if (!canvas) return;
+  try {
+    const ctx = canvas.getContext?.('2d');
+    if (ctx && typeof ctx.clearRect === 'function' && canvas.width > 0 && canvas.height > 0) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  } catch {
+    // Ignore canvas cleanup errors on mocked or detached elements.
+  }
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+function clearVideoBuffer(video: HTMLVideoElement | null) {
+  if (!video) return;
+  if (typeof video.pause === 'function') {
+    try { video.pause(); } catch {}
+  }
+  video.srcObject = null;
+  if (typeof video.removeAttribute === 'function') {
+    try { video.removeAttribute('src'); } catch {}
+  }
+  if (typeof video.load === 'function') {
+    try { video.load(); } catch {}
+  }
+}
+
 /**
  * Start camera feed and setup processing loop
  */
@@ -801,7 +1019,11 @@ async function startScanner(explicitSelection = false, targetDeviceId?: string) 
   if (isExplicitSwitch && requestedDevice) {
     selectedDeviceId.value = requestedDevice;
   }
+  const previousFrameGrid = lastStoppedFrameGrid;
+  reopenDuplicateDigest = lastCameraScanDigest;
+  duplicateSuppressed.value = false;
   isLoading.value = true;
+  cameraWaitingFreshFrame.value = false;
   cameraError.value = '';
   parseError.value = '';
   scanSuccess.value = false;
@@ -817,9 +1039,16 @@ async function startScanner(explicitSelection = false, targetDeviceId?: string) 
   }
 
   try {
-    // Allow USB/mobile camera drivers a short moment to release the previous stream when switching lenses.
-    if (isExplicitSwitch && hadLiveStream) {
-      await new Promise(resolve => setTimeout(resolve, 180));
+    // Allow USB/virtual camera drivers (e.g. DroidCam) enough time to release & flush the previous session buffer.
+    const elapsedSinceStop = lastStreamStoppedAt > 0 ? Date.now() - lastStreamStoppedAt : CAMERA_RELEASE_COOLDOWN_MS;
+    const releaseWaitMs = Math.max(
+      isExplicitSwitch && hadLiveStream ? 180 : 0,
+      lastStreamStoppedAt > 0 && elapsedSinceStop < CAMERA_RELEASE_COOLDOWN_MS
+        ? CAMERA_RELEASE_COOLDOWN_MS - elapsedSinceStop
+        : 0
+    );
+    if (releaseWaitMs > 0) {
+      await new Promise(resolve => setTimeout(resolve, releaseWaitMs));
       if (ticket !== currentTicket) return;
     }
     const stream = await acquireCameraStream(requestedDevice, isExplicitSwitch);
@@ -829,6 +1058,8 @@ async function startScanner(explicitSelection = false, targetDeviceId?: string) 
     }
 
     mediaStream = stream;
+    // Force a fresh <video> element so Chromium discards any previous compositor texture on restart/switch.
+    videoInstanceKey.value++;
     await nextTick();
     if (ticket !== currentTicket) return;
     if (!videoRef.value) {
@@ -909,6 +1140,11 @@ async function startScanner(explicitSelection = false, targetDeviceId?: string) 
       void enumerateCameras(ticket, settings.deviceId, isExplicitSwitch ? requestedDevice : selectedDeviceId.value);
     }
 
+    cameraWaitingFreshFrame.value = !!previousFrameGrid;
+    await waitForFreshFrames(videoRef.value, ticket, previousFrameGrid);
+    if (ticket !== currentTicket) return;
+
+    cameraWaitingFreshFrame.value = false;
     scannerStartedAt = Date.now();
     isStreaming.value = true;
     isLoading.value = false;
@@ -927,6 +1163,7 @@ async function startScanner(explicitSelection = false, targetDeviceId?: string) 
  */
 function startDecodingLoop(ticket: number) {
   let softwareFrame = 0;
+  let clearFramesSinceLastQr = 0;
   const canvas = canvasRef.value;
   const context = canvas?.getContext('2d', { willReadFrequently: true });
 
@@ -992,6 +1229,8 @@ function startDecodingLoop(ticket: number) {
         if (canvas.width !== drawW || canvas.height !== drawH) {
           canvas.width = drawW;
           canvas.height = drawH;
+        } else if (typeof context.clearRect === 'function') {
+          context.clearRect(0, 0, drawW, drawH);
         }
         if ('imageSmoothingEnabled' in context) {
           context.imageSmoothingEnabled = true;
@@ -1077,7 +1316,38 @@ function startDecodingLoop(ticket: number) {
         }
       }
 
-      if (qrData) await handleDetectedCode(qrData, qrRect);
+      if (qrData) {
+        const digest = fingerprintQr(qrData);
+        const matchesPreviousScan = !!reopenDuplicateDigest && digest === reopenDuplicateDigest;
+        if (matchesPreviousScan) {
+          clearFramesSinceLastQr = 0;
+          duplicateSuppressed.value = true;
+          if (!focusIndicator.value && !scanSuccess.value && now - lastDuplicateHintAt > 900) {
+            lastDuplicateHintAt = now;
+            focusStatus.value = 'Đã quét mã này — đưa mã mới vào khung';
+            if (focusUiTimer) clearTimeout(focusUiTimer);
+            focusUiTimer = setTimeout(() => {
+              if (!focusIndicator.value) focusStatus.value = '';
+              focusUiTimer = null;
+            }, 1100);
+          }
+        } else {
+          reopenDuplicateDigest = '';
+          lastCameraScanDigest = '';
+          duplicateSuppressed.value = false;
+          await handleDetectedCode(qrData, qrRect, true);
+        }
+      } else if (reopenDuplicateDigest) {
+        clearFramesSinceLastQr++;
+        if (clearFramesSinceLastQr >= 3) {
+          reopenDuplicateDigest = '';
+          lastCameraScanDigest = '';
+          duplicateSuppressed.value = false;
+          if (focusStatus.value.startsWith('Đã quét mã này')) {
+            focusStatus.value = '';
+          }
+        }
+      }
     } catch {
       // Keep scanning after an unreadable frame.
     }
@@ -1093,7 +1363,7 @@ function startDecodingLoop(ticket: number) {
 /**
  * Handle and parse raw QR string
  */
-async function handleDetectedCode(rawString: string, frameRect?: FrameRect | null) {
+async function handleDetectedCode(rawString: string, frameRect?: FrameRect | null, fromCamera = false) {
   if (scanSuccess.value || !props.isOpen) return;
   const ticket = currentTicket;
   parseError.value = '';
@@ -1102,6 +1372,9 @@ async function handleDetectedCode(rawString: string, frameRect?: FrameRect | nul
     if (props.parseCode && !code) throw Error('Invalid QR');
     const identity = props.parseCode ? null : await decodeCitizenQr(rawString);
     if (ticket !== currentTicket || !props.isOpen || scanSuccess.value) return;
+    if (fromCamera) {
+      lastCameraScanDigest = fingerprintQr(rawString);
+    }
     const viewportEl = viewportRef.value;
     const videoEl = videoRef.value;
     if (frameRect && viewportEl && videoEl && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
@@ -1123,7 +1396,9 @@ async function handleDetectedCode(rawString: string, frameRect?: FrameRect | nul
     playSuccessBeep();
 
     // Small delay so user sees visual green confirmation before closing
-    setTimeout(() => {
+    if (closeTimer) clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => {
+      closeTimer = null;
       if (ticket !== currentTicket || !props.isOpen) return;
       stopScanner();
       if (identity) emit('success', { raw: rawString, identity });
@@ -1461,6 +1736,10 @@ function stopScanner() {
     clearTimeout(scanTimer);
     scanTimer = null;
   }
+  if (closeTimer) {
+    clearTimeout(closeTimer);
+    closeTimer = null;
+  }
   if (focusTimer) {
     clearTimeout(focusTimer);
     focusTimer = null;
@@ -1474,14 +1753,18 @@ function stopScanner() {
     scanTargetTimer = null;
   }
   if (mediaStream) {
+    const outgoingGrid = videoRef.value ? computeLumaGrid(videoRef.value) : null;
+    if (outgoingGrid) lastStoppedFrameGrid = outgoingGrid;
+    lastStreamStoppedAt = Date.now();
     mediaStream.getTracks().forEach(t => t.stop());
     mediaStream = null;
   }
-  if (videoRef.value) {
-    videoRef.value.srcObject = null;
-  }
+  clearVideoBuffer(videoRef.value);
+  clearCanvasBuffer(canvasRef.value);
   isStreaming.value = false;
   isLoading.value = false;
+  cameraWaitingFreshFrame.value = false;
+  duplicateSuppressed.value = false;
   torchOn.value = false;
   hasTorch.value = false;
   canRefocus.value = false;
@@ -1529,6 +1812,8 @@ watch(
     }
     if (open) {
       usbCode.value = '';
+      scanSuccess.value = false;
+      parseError.value = '';
       if (activeMode.value === 'camera') {
         startScanner();
       } else {
@@ -1538,6 +1823,8 @@ watch(
       }
     } else {
       stopScanner();
+      scanSuccess.value = false;
+      parseError.value = '';
     }
   },
   { immediate: true }
@@ -1545,6 +1832,10 @@ watch(
 
 onBeforeUnmount(() => {
   stopScanner();
+  lastCameraScanDigest = '';
+  reopenDuplicateDigest = '';
+  lastStoppedFrameGrid = null;
+  lastStreamStoppedAt = 0;
   if (typeof document !== 'undefined') {
     document.body.style.overflow = '';
   }
@@ -1694,6 +1985,30 @@ onBeforeUnmount(() => {
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+.scanner-video--hidden {
+  opacity: 0;
+}
+
+.duplicate-guard-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 0.9rem;
+  border-radius: var(--radius-md, 10px);
+  border: 1px solid #f59e0b;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: var(--font-size-xs, 0.8rem);
+  font-weight: 600;
+}
+
+.duplicate-guard-text {
+  flex: 1 1 220px;
+  line-height: 1.4;
 }
 
 .scanner-canvas-hidden {

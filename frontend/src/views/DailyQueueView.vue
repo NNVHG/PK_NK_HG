@@ -76,7 +76,7 @@
             aria-describedby="queue-call-hint"
             @click="handleCallNext"
           >
-            {{ callingNext ? 'Đang gọi…' : (authStore.role === 'DENTIST' ? 'Gọi số & vào khám ngay' : authStore.role === 'ASSISTANT' ? 'Gọi số & đo sinh hiệu' : 'Gọi số tiếp theo') }}
+            {{ callingNext ? 'Đang gọi…' : (authStore.role === 'ASSISTANT' ? 'Gọi số & đo sinh hiệu' : 'Gọi số tiếp theo') }}
           </button>
         </div>
       </div>
@@ -87,13 +87,23 @@
         </template>
         <template v-else>
           <template v-if="authStore.role === 'ASSISTANT'">Chỉ gọi lượt đã phân cho nhóm. </template>
-          Bấm <strong>Bắt đầu khám</strong> sau khi bệnh nhân vào phòng.
+          Gọi số chỉ mời bệnh nhân lên TV (chưa bắt đầu khám); có thể quay lại gọi lại hoặc mời bệnh nhân khác trước khi bấm <strong>Bắt đầu khám</strong>.
         </template>
       </p>
     </section>
 
     <p v-if="loading" class="notice notice-loading" role="status">Đang tải hàng đợi…</p>
-    <p v-if="actionMsg" class="notice notice-success" role="status">{{ actionMsg }}</p>
+    <p v-if="actionMsg" class="notice notice-success" role="status">
+      <span>{{ actionMsg }}</span>
+      <button
+        v-if="showSkippedQueueHint"
+        type="button"
+        class="notice-inline-action"
+        @click="viewAllTodayAfterAbsence"
+      >
+        Xem tất cả lượt hôm nay
+      </button>
+    </p>
     <p v-if="error" class="notice notice-error" role="alert">{{ error }}</p>
     <p v-if="dentistError" class="notice notice-error" role="alert">{{ dentistError }}</p>
     <p v-if="needsReview" class="notice notice-warning" role="alert">Hãy tải lại hàng đợi để đối chiếu trạng thái trước khi thao tác tiếp.</p>
@@ -169,14 +179,19 @@
           <template v-if="canOpenAssistantVitals(row)">
             <RouterLink
               :to="assistantVitalsLocation(row)"
-              :class="[2, 6].includes(row.status) ? 'btn-open-clinical' : 'btn-open-clinical-secondary'"
-            >Đo sinh hiệu →</RouterLink>
-            <RouterLink :to="patientLocation(row, 'images')">Ảnh hồ sơ</RouterLink>
+              :class="!isAssistantReadOnlyCase(row) && [2, 6].includes(row.status) ? 'btn-open-clinical' : 'btn-open-clinical-secondary'"
+            >{{ isAssistantReadOnlyCase(row) ? 'Xem tiền khám' : 'Đo sinh hiệu →' }}</RouterLink>
+            <RouterLink v-if="!isAssistantReadOnlyCase(row)" :to="patientLocation(row, 'images')">Ảnh hồ sơ</RouterLink>
           </template>
           <button v-if="canCancelWaiting && row.status === 1 && row.canCancelConsultation !== true" :disabled="loading || writing || imagingRow !== null || absenceRow !== null || transferRow !== null || needsReview" @click="openCancellation(row)">Hủy lượt chờ</button>
           <button v-if="canCancelClinical(row)" class="action-danger" :disabled="loading || writing || imagingRow !== null || absenceRow !== null || transferRow !== null || needsReview" @click="openCancellation(row, true)">Hủy ca đang khám</button>
           <button v-if="canRouteImaging(row)" :disabled="loading || writing || cancelRow !== null || absenceRow !== null || transferRow !== null || needsReview" @click="openImaging(row)">{{ row.status === 2 ? 'Chỉ định chụp ảnh' : 'Hoàn tất chụp → chờ nha sĩ' }}</button>
-          <button v-if="canChangeAbsence(row)" :disabled="loading || writing || cancelRow !== null || imagingRow !== null || absenceRow !== null || pauseRow !== null || resumeRow !== null || transferRow !== null || needsReview" @click="openAbsence(row)">{{ row.status === 7 ? 'Gọi lại → hàng chờ' : 'Vắng mặt' }}</button>
+          <button
+            v-if="canChangeAbsence(row)"
+            :class="row.status === 7 ? 'btn-absence-recall' : 'btn-absence-skip'"
+            :disabled="loading || writing || cancelRow !== null || imagingRow !== null || absenceRow !== null || pauseRow !== null || resumeRow !== null || transferRow !== null || needsReview"
+            @click="openAbsence(row)"
+          >{{ row.status === 7 ? 'Gọi lại → hàng chờ' : 'Vắng mặt' }}</button>
           <button v-if="canPause(row)" :disabled="visitActionBlocked" @click="openPause(row)">Tạm dừng ca</button>
           <button v-if="canResume(row)" :disabled="visitActionBlocked" @click="openResume(row)">Tiếp tục ca</button>
           <button v-if="canTransfer(row)" :disabled="loading || writing || cancelRow !== null || imagingRow !== null || absenceRow !== null || pauseRow !== null || resumeRow !== null || transferRow !== null || needsReview" @click="openTransfer(row)">Chuyển nha sĩ</button>
@@ -246,20 +261,118 @@
       </form>
     </dialog>
 
-    <section v-if="absenceRow" class="absence-panel" aria-labelledby="absence-title">
-      <h2 id="absence-title">{{ absenceRow.status === 7 ? 'Phục hồi lượt vắng mặt' : 'Xác nhận bệnh nhân vắng mặt' }}</h2>
-      <p>{{ numberLabel(absenceRow.queueNumber) }} · {{ absenceRow.patientName }} · {{ absenceRow.patientCode }}</p>
-      <p>{{ absenceRow.status === 7 ? 'Đưa về đầu hàng chờ, sau lượt trở lại từ chụp ảnh. Giữ nha sĩ và số thứ tự; cần gọi số riêng.' : 'Chỉ áp dụng ca chưa bắt đầu khám. Giữ lượt để Lễ tân/Admin có thể gọi lại khi bệnh nhân trở về.' }}</p>
-      <form @submit.prevent="handleAbsence">
-        <label for="absence-reason">Ghi chú (không bắt buộc, tối đa 500 ký tự)</label>
-        <textarea id="absence-reason" v-model="absenceReason" maxlength="500" :disabled="changingAbsence" />
-        <label><input v-model="absenceConfirmed" type="checkbox" :disabled="changingAbsence || transferRow !== null || needsReview" /> Tôi đã đối chiếu đúng bệnh nhân và xác nhận thao tác.</label>
-        <div class="panel-actions">
-          <button type="submit" class="btn-call-next" :disabled="writing || loading || transferRow !== null || needsReview || !absenceConfirmed">{{ changingAbsence ? 'Đang xử lý…' : 'Xác nhận' }}</button>
-          <button type="button" :disabled="changingAbsence" @click="closeAbsence">Quay lại</button>
+    <dialog
+      v-if="absenceRow"
+      :ref="mountAbsenceDialog"
+      class="transfer-panel visit-action-dialog absence-dialog"
+      :class="{ 'absence-dialog--recall': absenceRow.status === 7 }"
+      aria-labelledby="absence-title"
+      @cancel.prevent="closeAbsence"
+    >
+      <header class="absence-head">
+        <div class="absence-head-main">
+          <span class="absence-head-icon" :class="{ 'absence-head-icon--recall': absenceRow.status === 7 }" aria-hidden="true">
+            {{ absenceRow.status === 7 ? '↩' : '⏱' }}
+          </span>
+          <div>
+            <h2 id="absence-title">{{ absenceRow.status === 7 ? 'Phục hồi lượt vắng mặt' : 'Xác nhận bệnh nhân vắng mặt' }}</h2>
+            <div class="absence-transition" aria-label="Thay đổi trạng thái">
+              <span class="absence-state-chip">{{ absenceRow.status === 7 ? 'Vắng mặt' : 'Đang mời' }}</span>
+              <span class="absence-arrow" aria-hidden="true">→</span>
+              <span class="absence-state-chip absence-state-chip--target" :class="{ 'is-recall': absenceRow.status === 7 }">
+                {{ absenceRow.status === 7 ? 'Đang chờ' : 'Vắng mặt' }}
+              </span>
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          class="absence-close-btn"
+          :disabled="changingAbsence"
+          aria-label="Đóng hộp thoại"
+          @click="closeAbsence"
+        >✕</button>
+      </header>
+
+      <div class="absence-patient-card">
+        <div class="absence-queue-badge">{{ numberLabel(absenceRow.queueNumber) }}</div>
+        <div class="absence-patient-info">
+          <strong>{{ absenceRow.patientName }}</strong>
+          <span>{{ absenceRow.patientCode }} · {{ absenceRow.dentistName || 'Chưa phân công' }} · {{ locationLabel(absenceRow) }}</span>
+        </div>
+      </div>
+
+      <div class="absence-guarantee" :class="{ 'absence-guarantee--recall': absenceRow.status === 7 }">
+        <strong>{{ absenceRow.status === 7 ? 'Sau khi phục hồi:' : 'Bệnh nhân vẫn được giữ trong Hàng đợi hôm nay:' }}</strong>
+        <ul v-if="absenceRow.status === 7">
+          <li>Đưa về đầu hàng chờ (ngay sau lượt trở lại từ chụp ảnh).</li>
+          <li>Giữ nguyên số thứ tự và nha sĩ phụ trách; cần gọi số trên TV để mời vào phòng.</li>
+        </ul>
+        <ul v-else>
+          <li>Vẫn hiển thị trong danh sách <strong>Hàng đợi hôm nay</strong> (trạng thái <strong>Vắng mặt</strong>).</li>
+          <li>Giữ nguyên số thứ tự, nha sĩ và hồ sơ khám (chưa bắt đầu khám).</li>
+          <li>Khi bệnh nhân quay lại, Lễ tân/Admin vẫn có thể bấm <strong>Gọi lại → hàng chờ</strong>.</li>
+        </ul>
+      </div>
+
+      <form class="absence-form" @submit.prevent="handleAbsence">
+        <div v-if="absenceRow.status !== 7" class="absence-quick-notes" role="group" aria-label="Ghi chú nhanh">
+          <button
+            v-for="preset in ABSENCE_QUICK_NOTES"
+            :key="preset"
+            type="button"
+            class="absence-chip-btn"
+            :class="{ 'is-active': absenceReason === preset }"
+            :disabled="changingAbsence"
+            @click="absenceReason = preset"
+          >{{ preset }}</button>
+        </div>
+
+        <div class="absence-note-field">
+          <div class="absence-note-label-row">
+            <label for="absence-reason">Ghi chú (không bắt buộc)</label>
+            <span class="absence-char-count">{{ absenceReason.length }}/500</span>
+          </div>
+          <textarea
+            id="absence-reason"
+            v-model="absenceReason"
+            maxlength="500"
+            placeholder="Ví dụ: Đã gọi 2 lần chưa thấy bệnh nhân có mặt..."
+            :disabled="changingAbsence"
+          />
+        </div>
+
+        <label class="absence-confirm-box">
+          <input
+            v-model="absenceConfirmed"
+            type="checkbox"
+            :disabled="changingAbsence || transferRow !== null || needsReview"
+          />
+          <span>Tôi đã đối chiếu đúng bệnh nhân và xác nhận thao tác.</span>
+        </label>
+
+        <p v-if="error" class="notice notice-error transfer-notice" role="alert">{{ error }}</p>
+        <p v-if="needsReview" class="notice notice-warning transfer-notice" role="status">Quay lại và tải lại hàng đợi trước khi thử lại.</p>
+
+        <div class="panel-actions absence-actions">
+          <button type="button" class="button-secondary" :disabled="changingAbsence" @click="closeAbsence">Quay lại</button>
+          <button
+            type="submit"
+            class="absence-submit-btn"
+            :class="{ 'absence-submit-btn--recall': absenceRow.status === 7 }"
+            :disabled="writing || loading || transferRow !== null || needsReview || !absenceConfirmed"
+          >
+            {{
+              changingAbsence
+                ? 'Đang xử lý…'
+                : absenceRow.status === 7
+                  ? 'Phục hồi về hàng chờ'
+                  : 'Xác nhận vắng mặt'
+            }}
+          </button>
         </div>
       </form>
-    </section>
+    </dialog>
 
     <dialog v-if="pauseRow" :ref="mountVisitDialog" class="transfer-panel visit-action-dialog" aria-labelledby="pause-title"
       @cancel.prevent="closePause">
@@ -379,6 +492,8 @@ const cancelClinical = ref(false);
 const cancelRow = ref<QueueEntryResponse | null>(null), cancelReason = ref(''), cancelConfirmed = ref(false), cancelling = ref(false);
 const imagingRow = ref<QueueEntryResponse | null>(null), imagingReason = ref(''), imagingConfirmed = ref(false), routingImaging = ref(false);
 const absenceRow = ref<QueueEntryResponse | null>(null), absenceReason = ref(''), absenceConfirmed = ref(false), changingAbsence = ref(false);
+const ABSENCE_QUICK_NOTES = ['Đã gọi chưa thấy phản hồi', 'Bệnh nhân ra ngoài tạm thời', 'Đang nghe điện thoại'];
+const showSkippedQueueHint = ref(false);
 type VisitQueueAction = Pick<QueueEntryResponse, 'queueEntryId' | 'visitId' | 'queueDate' | 'queueNumber' | 'status' | 'dentistId' | 'patientName'>;
 const pauseRow = ref<VisitQueueAction | null>(null), pauseReason = ref(''), pausing = ref(false);
 const resumeRow = ref<VisitQueueAction | null>(null), resumeDentistId = ref(0), resumeReason = ref(''), resuming = ref(false);
@@ -417,6 +532,9 @@ function assistantVitalsLocation(row: QueueEntryResponse) {
 }
 function canOpenAssistantVitals(row: QueueEntryResponse): boolean {
   return authStore.role === 'ASSISTANT' && Boolean(row.visitId) && [1, 2, 5, 6].includes(row.status);
+}
+function isAssistantReadOnlyCase(row: QueueEntryResponse): boolean {
+  return authStore.role === 'ASSISTANT' && teamDentistId.value === null && Boolean(row.dentistId) && [2, 6].includes(row.status);
 }
 async function openAssistantVitals(row: QueueEntryResponse) {
   if (authStore.role !== 'ASSISTANT' || !row.queueEntryId || !row.visitId) return false;
@@ -806,23 +924,39 @@ async function handleTransfer() {
     transferConfirmed.value = false; needsReview.value = true;
   } finally { if (ticket === life) transferring.value = false; }
 }
-function clearAbsence() { absenceRow.value = null; absenceReason.value = ''; absenceConfirmed.value = false; }
+let absenceDialog: HTMLDialogElement | null = null;
+function mountAbsenceDialog(element: Element | ComponentPublicInstance | null) {
+  absenceDialog = element instanceof HTMLDialogElement ? element : null;
+  if (absenceDialog && !absenceDialog.open) absenceDialog.showModal();
+}
+function clearAbsence() {
+  absenceDialog?.close();
+  absenceRow.value = null; absenceReason.value = ''; absenceConfirmed.value = false;
+}
+function viewAllTodayAfterAbsence() {
+  showSkippedQueueHint.value = false;
+  status.value = 0;
+  void load(1);
+}
 function closeAbsence() { if (!changingAbsence.value) clearAbsence(); }
 function openAbsence(row: QueueEntryResponse) {
   if (transferRow.value !== null || !canChangeAbsence(row) || writing.value || loading.value || needsReview.value || cancelRow.value !== null || imagingRow.value !== null ||
       !Number.isInteger(row.queueEntryId) || row.queueEntryId <= 0 || !rows.value.some(r => r.queueEntryId === row.queueEntryId && r.status === row.status && (row.status === 7 || r.canMarkAbsent))) return;
-  clearAbsence(); absenceRow.value = { ...row }; error.value = ''; actionMsg.value = '';
+  clearAbsence(); showSkippedQueueHint.value = false; absenceRow.value = { ...row }; error.value = ''; actionMsg.value = '';
 }
 async function handleAbsence() {
   const selected = absenceRow.value;
   if (!selected || !canChangeAbsence(selected) || writing.value || loading.value || needsReview.value || !absenceConfirmed.value || cancelRow.value !== null || imagingRow.value !== null) return;
   if (absenceReason.value.length > 500) { error.value = 'Ghi chú tối đa 500 ký tự.'; return; }
-  const ticket = life, recall = selected.status === 7; changingAbsence.value = true; error.value = ''; actionMsg.value = '';
+  const ticket = life, recall = selected.status === 7; changingAbsence.value = true; error.value = ''; actionMsg.value = ''; showSkippedQueueHint.value = false;
   try {
     const result = await queueService.changeAbsence(selected.queueEntryId, recall, absenceReason.value.trim() || null);
     if (ticket !== life) return;
     if (result.queueEntryId !== selected.queueEntryId || result.status !== (recall ? 1 : 7) || result.dentistId !== selected.dentistId) throw new Error('Invalid absence result');
-    actionMsg.value = recall ? 'Đã phục hồi lượt vào hàng chờ; cần gọi số để mời vào phòng.' : 'Đã ghi nhận vắng mặt; có thể gọi bệnh nhân tiếp theo.';
+    actionMsg.value = recall
+      ? 'Đã phục hồi lượt vào hàng chờ; cần gọi số để mời vào phòng.'
+      : 'Đã ghi nhận vắng mặt. Bệnh nhân vẫn nằm trong Hàng đợi hôm nay để có thể gọi lại khi quay lại.';
+    showSkippedQueueHint.value = !recall && status.value !== 0 && status.value !== 7;
     clearAbsence(); needsReview.value = true; changingAbsence.value = false; await load(page.value);
   } catch (err: unknown) {
     if (ticket !== life) return;
@@ -1511,6 +1645,304 @@ input:focus-visible {
 .absence-panel {
   border-color: #ecd9a6;
   background: #fffdf7;
+}
+
+.notice-inline-action {
+  margin-left: 0.65rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 6px;
+  border: 1px solid #047857;
+  background: #ffffff;
+  color: #065f46;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-absence-skip {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.btn-absence-skip:hover:not(:disabled) {
+  background: #fef3c7;
+}
+
+.btn-absence-recall {
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.btn-absence-recall:hover:not(:disabled) {
+  background: #dbeafe;
+}
+
+.absence-dialog {
+  width: min(35rem, calc(100% - 2rem));
+  padding: 1.35rem;
+  border: 1px solid #f2dfb3;
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgb(15 23 42 / 24%);
+  background: #ffffff;
+}
+
+.absence-dialog--recall {
+  border-color: #bfdbfe;
+}
+
+.absence-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.absence-head-main {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-width: 0;
+}
+
+.absence-head-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #fef3c7;
+  color: #b45309;
+  font-size: 1.35rem;
+  flex-shrink: 0;
+}
+
+.absence-head-icon--recall {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.absence-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  color: #0f2d59;
+}
+
+.absence-transition {
+  margin-top: 0.3rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.absence-state-chip {
+  padding: 0.14rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.absence-state-chip--target {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.absence-state-chip--target.is-recall {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.absence-arrow {
+  color: #64748b;
+  font-weight: 700;
+}
+
+.absence-close-btn {
+  border: 0;
+  background: transparent;
+  color: #64748b;
+  font-size: 1.15rem;
+  padding: 0.3rem 0.45rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.absence-close-btn:hover:not(:disabled) {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.absence-patient-card {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.8rem 0.95rem;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.absence-queue-badge {
+  min-width: 58px;
+  height: 44px;
+  padding: 0 0.6rem;
+  border-radius: 10px;
+  background: #0f2d59;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 1.05rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.absence-patient-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
+}
+
+.absence-patient-info strong {
+  font-size: 1rem;
+  color: #0f172a;
+}
+
+.absence-patient-info span {
+  font-size: 0.82rem;
+  color: #475569;
+  overflow-wrap: anywhere;
+}
+
+.absence-guarantee {
+  padding: 0.75rem 0.95rem;
+  border-radius: 12px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #78350f;
+  font-size: 0.84rem;
+}
+
+.absence-guarantee--recall {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1e3a8a;
+}
+
+.absence-guarantee ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 0.22rem;
+}
+
+.absence-form {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.absence-quick-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.absence-chip-btn {
+  padding: 0.32rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.absence-chip-btn:hover:not(:disabled) {
+  border-color: #d97706;
+  background: #fffbeb;
+}
+
+.absence-chip-btn.is-active {
+  border-color: #b45309;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.absence-note-field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.absence-note-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.84rem;
+  font-weight: 650;
+  color: #334155;
+}
+
+.absence-char-count {
+  font-size: 0.76rem;
+  color: #64748b;
+}
+
+.absence-confirm-box {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid #dbe5ed;
+  background: #f8fafc;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #1e293b;
+  cursor: pointer;
+}
+
+.absence-actions {
+  margin-top: 0.15rem;
+}
+
+.absence-submit-btn {
+  min-height: 2.55rem;
+  padding: 0.6rem 1.15rem;
+  border: 0;
+  border-radius: 10px;
+  background: #d97706;
+  color: #ffffff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgb(217 119 6 / 26%);
+}
+
+.absence-submit-btn:hover:not(:disabled) {
+  background: #b45309;
+}
+
+.absence-submit-btn--recall {
+  background: #2563eb;
+  box-shadow: 0 3px 10px rgb(37 99 235 / 26%);
+}
+
+.absence-submit-btn--recall:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.absence-submit-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+  box-shadow: none;
 }
 
 .transfer-panel {

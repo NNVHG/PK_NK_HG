@@ -46,11 +46,14 @@
       </button>
     </div>
 
-    <p v-if="slots.length && hidePastSlots && isTodaySelected && !availableMorningSlots.length && !availableAfternoonSlots.length" class="past-slots-hint">
+    <p v-if="slots.length && (hidePastSlots || hideEndedSessions) && isTodaySelected && !availableMorningSlots.length && !availableAfternoonSlots.length" class="past-slots-hint">
       {{ AFTER_HOURS_BOOKING_NOTICE }}
     </p>
     <p v-else-if="slots.length && hidePastSlots && isTodaySelected && !availableMorningSlots.length" class="past-slots-hint">
       Buổi sáng hôm nay đã hết giờ nhận lịch trực tuyến; bạn có thể chọn Buổi chiều hoặc ngày khác.
+    </p>
+    <p v-else-if="slots.length && hideEndedSessions && isTodaySelected && !availableMorningSlots.length" class="past-slots-hint">
+      Buổi sáng hôm nay đã kết thúc; vui lòng chọn Buổi chiều hoặc ngày khác.
     </p>
   </div>
 </template>
@@ -66,24 +69,59 @@ const props = defineProps<{
   disabled?: boolean;
   selectedDate?: string;
   hidePastSlots?: boolean;
+  hideEndedSessions?: boolean;
+  slotDurationMinutes?: number;
 }>();
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
+
+function addMinutesToTime(hhmm: string, minutes: number): string {
+  const [h, m] = hhmm.slice(0, 5).split(':').map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return hhmm;
+  const total = Math.min(24 * 60, h * 60 + m + Math.max(0, minutes));
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
 
 const isTodaySelected = computed(() => Boolean(props.selectedDate) && props.selectedDate === getVietnamNow().date);
 
 const allMorningSlots = computed(() => props.slots.filter(slot => slot < '12:00'));
 const allAfternoonSlots = computed(() => props.slots.filter(slot => slot >= '12:00'));
 
+const effectiveDuration = computed(() =>
+  props.slotDurationMinutes && props.slotDurationMinutes > 0 ? props.slotDurationMinutes : 30
+);
+
+const morningEndTime = computed(() => {
+  const last = allMorningSlots.value[allMorningSlots.value.length - 1];
+  return last ? addMinutesToTime(last, effectiveDuration.value) : '12:00';
+});
+
+const afternoonEndTime = computed(() => {
+  const last = allAfternoonSlots.value[allAfternoonSlots.value.length - 1];
+  return last ? addMinutesToTime(last, effectiveDuration.value) : '20:00';
+});
+
 const availableMorningSlots = computed(() => {
-  if (!props.hidePastSlots || !isTodaySelected.value) return allMorningSlots.value;
+  if (!isTodaySelected.value) return allMorningSlots.value;
   const nowTime = getVietnamNow().time;
-  return allMorningSlots.value.filter(slot => slot > nowTime);
+  if (props.hidePastSlots) {
+    return allMorningSlots.value.filter(slot => slot > nowTime);
+  }
+  if (props.hideEndedSessions) {
+    return nowTime >= morningEndTime.value ? [] : allMorningSlots.value;
+  }
+  return allMorningSlots.value;
 });
 
 const availableAfternoonSlots = computed(() => {
-  if (!props.hidePastSlots || !isTodaySelected.value) return allAfternoonSlots.value;
+  if (!isTodaySelected.value) return allAfternoonSlots.value;
   const nowTime = getVietnamNow().time;
-  return allAfternoonSlots.value.filter(slot => slot > nowTime);
+  if (props.hidePastSlots) {
+    return allAfternoonSlots.value.filter(slot => slot > nowTime);
+  }
+  if (props.hideEndedSessions) {
+    return nowTime >= afternoonEndTime.value ? [] : allAfternoonSlots.value;
+  }
+  return allAfternoonSlots.value;
 });
 
 const selectedSession = computed<'morning' | 'afternoon' | ''>(() => {
@@ -93,12 +131,12 @@ const selectedSession = computed<'morning' | 'afternoon' | ''>(() => {
 
 const morningRangeLabel = computed(() => {
   const first = allMorningSlots.value[0];
-  return first ? `Từ ${first} – 12:00` : '08:00 – 12:00';
+  return first ? `Từ ${first} – ${morningEndTime.value}` : '08:00 – 12:00';
 });
 
 const afternoonRangeLabel = computed(() => {
   const first = allAfternoonSlots.value[0];
-  return first ? `Từ ${first} – 20:00` : '13:30 – 20:00';
+  return first ? `Từ ${first} – ${afternoonEndTime.value}` : '13:30 – 20:00';
 });
 
 function selectSession(session: 'morning' | 'afternoon') {
@@ -109,17 +147,17 @@ function selectSession(session: 'morning' | 'afternoon') {
 }
 
 watch(
-  [() => props.selectedDate, () => props.slots, () => props.hidePastSlots],
+  [() => props.selectedDate, () => props.slots, () => props.hidePastSlots, () => props.hideEndedSessions],
   () => {
     if (!props.modelValue || !props.slots.length) return;
-    if (!props.hidePastSlots || !isTodaySelected.value) return;
+    if (!isTodaySelected.value || (!props.hidePastSlots && !props.hideEndedSessions)) return;
     const nowTime = getVietnamNow().time;
     const list = selectedSession.value === 'morning' ? availableMorningSlots.value : availableAfternoonSlots.value;
     if (!list.length) {
       emit('update:modelValue', '');
       return;
     }
-    if (props.modelValue <= nowTime) {
+    if (props.hidePastSlots && props.modelValue <= nowTime) {
       emit('update:modelValue', list[0]);
     }
   }

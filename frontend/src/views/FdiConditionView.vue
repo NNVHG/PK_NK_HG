@@ -33,21 +33,24 @@
       <SafetyAlertBanner v-if="isStaff" :patient-id="visit.patientId" />
 
       <p v-if="!canEdit && isStaff" class="readonly-notice">Chỉ Admin hoặc nha sĩ phụ trách được ghi tình trạng răng và chỉ định dịch vụ khi lần khám đang diễn ra và chưa khóa.</p>
-      <p v-if="auth.role === 'PATIENT'" class="guide-text">Chọn Xem 3D để xoay mô hình hàm và bật So sánh ảnh X-quang ngay cạnh 3D để đối chiếu trực quan.</p>
+      <p v-if="auth.role === 'PATIENT'" class="guide-text">Chọn Xem 3D để xoay mô hình hàm, đối chiếu tình trạng răng và xem ảnh X-quang (nếu hồ sơ đã có phim).</p>
       <p v-else class="guide-text">
         {{ activeTab === 'services'
           ? 'Chọn một hoặc nhiều răng trên sơ đồ để chỉ định dịch vụ, hoặc bật "Dịch vụ toàn hàm / tổng quát". Màu tình trạng răng vẫn hiển thị để đối chiếu.'
           : 'Chọn răng hoặc nhiều mặt trên cùng một chiếc răng để ghi nhận tình trạng và tra cứu lịch sử qua các lần khám.' }}
       </p>
-      <div class="chart-section-card">
+      <div ref="chartCardRef" class="chart-section-card">
         <FdiDentalChart
           v-model="selection"
           v-model:dentition-type="dentition"
           :locked-dentition="patientDentition"
           :latest-conditions="latestConditions"
+          :assigned-services-by-tooth="assignedServicesByTooth"
+          :assigned-service-titles-by-tooth="assignedServiceTitlesByTooth"
           :patient-id="canReadDentalImages ? visit.patientId : null"
           :visit-id="visitId"
           :images-location="visitImagesLocation"
+          :hide-xray-when-empty="auth.role === 'PATIENT'"
           :multiple="activeTab === 'services'"
           :multi-surface="activeTab === 'conditions'"
           :readonly="busy || serviceBusy || (activeTab === 'services' && general)"
@@ -167,7 +170,25 @@
             </label>
           </div>
           <p v-if="general" class="selected-target-badge">Áp dụng toàn hàm / tổng quát (không chọn răng riêng)</p>
-          <p v-else-if="selectedTeeth.length" class="selected-target-badge">Răng được chỉ định: {{ selectedTeeth.join(', ') }} (mỗi răng 1 dòng)</p>
+          <div v-else-if="selectedTeeth.length" class="selected-teeth-box">
+            <span class="selected-teeth-label">Răng được chỉ định ({{ selectedTeeth.length }} răng · mỗi răng 1 dòng):</span>
+            <div class="selected-teeth-chips">
+              <span v-for="tooth in selectedTeeth" :key="tooth" class="selected-tooth-chip">
+                <strong>Răng {{ tooth }}</strong>
+                <button
+                  type="button"
+                  class="chip-remove-btn"
+                  :aria-label="`Bỏ chọn răng ${tooth}`"
+                  :disabled="busy || serviceBusy"
+                  @click="removeSelectedTooth(tooth)"
+                >×</button>
+              </span>
+              <button type="button" class="chip-clear-btn" :disabled="busy || serviceBusy" @click="selection = []">Bỏ chọn hết</button>
+            </div>
+            <p v-if="selectedTeethConditionHints.length" class="selected-condition-hint">
+              Tình trạng trên sơ đồ: {{ selectedTeethConditionHints.join(' · ') }}
+            </p>
+          </div>
           <p v-else class="empty-target-hint">Nhấp chọn một hoặc nhiều răng trên sơ đồ phía trên, hoặc bật "Dịch vụ toàn hàm / tổng quát".</p>
 
           <form aria-label="Tìm dịch vụ để chỉ định" class="service-search-form" @submit.prevent="searchCatalog">
@@ -184,19 +205,45 @@
           <form class="clinical-form" @submit.prevent="assignService">
             <div class="form-field">
               <label for="service-select">Dịch vụ</label>
-              <select id="service-select" v-model="serviceId" :disabled="busy || serviceBusy || Boolean(catalogError)" required>
+              <select id="service-select" v-model="serviceId" :disabled="busy || serviceBusy || Boolean(catalogError)" required @change="onServiceSelectChange">
                 <option :value="null" disabled>Chọn dịch vụ</option>
-                <option v-for="service in catalog" :key="service.dentalServiceId" :value="service.dentalServiceId" :disabled="service.currentPrice === null">
-                  {{ service.code }} · {{ service.name }} · {{ service.currentPrice === null ? 'Chưa có giá hiệu lực' : money(service.currentPrice) }}
-                </option>
+                <template v-if="suggestedSelectOptions.length && !appliedKeyword">
+                  <optgroup label="★ Gợi ý từ tình trạng đã ghi trong lần khám">
+                    <option
+                      v-for="item in suggestedSelectOptions"
+                      :key="`sug-${item.service.dentalServiceId}`"
+                      :value="item.service.dentalServiceId"
+                      :disabled="item.service.currentPrice === null"
+                    >
+                      {{ item.optionLabel }}
+                    </option>
+                  </optgroup>
+                  <optgroup v-if="remainingCatalogOptions.length" label="Danh mục dịch vụ">
+                    <option
+                      v-for="service in remainingCatalogOptions"
+                      :key="service.dentalServiceId"
+                      :value="service.dentalServiceId"
+                      :disabled="service.currentPrice === null"
+                    >
+                      {{ service.code }} · {{ service.name }} · {{ service.currentPrice === null ? 'Chưa có giá hiệu lực' : money(service.currentPrice) }}
+                    </option>
+                  </optgroup>
+                </template>
+                <template v-else>
+                  <option
+                    v-for="service in catalog"
+                    :key="service.dentalServiceId"
+                    :value="service.dentalServiceId"
+                    :disabled="service.currentPrice === null"
+                  >
+                    {{ service.code }} · {{ service.name }} · {{ service.currentPrice === null ? 'Chưa có giá hiệu lực' : money(service.currentPrice) }}
+                  </option>
+                </template>
               </select>
-            </div>
-
-            <div class="catalog-pagination">
-              <button type="button" :disabled="busy || serviceBusy || catalogPage <= 1" @click="loadCatalog(catalogPage - 1)">Trang trước</button>
-              <span class="page-indicator">{{ catalogPage }}/{{ Math.max(catalogPages, 1) }}</span>
-              <button type="button" :disabled="busy || serviceBusy || catalogPage >= catalogPages" @click="loadCatalog(catalogPage + 1)">Trang sau</button>
-              <button type="button" :disabled="busy || serviceBusy" @click="loadCatalog(catalogPage)">Tải lại danh mục</button>
+              <small v-if="loadingAutoSuggestions" class="select-suggest-hint">Đang đối chiếu gợi ý từ tình trạng răng trong lần khám…</small>
+              <small v-else-if="suggestedSelectOptions.length && !appliedKeyword" class="select-suggest-hint">
+                Đã đưa {{ suggestedSelectOptions.length }} dịch vụ gợi ý lên đầu danh sách theo tình trạng đã ghi trong lần khám. Chọn mục ★ để tự điền răng tương ứng.
+              </small>
             </div>
 
             <p v-if="catalogError" class="error" role="alert">{{ catalogError }}</p>
@@ -238,19 +285,22 @@
               <p class="service-calc">{{ row.quantity }} × {{ money(row.unitPrice) }} = {{ money(row.totalAmount) }} (giá đã chốt)</p>
               <small class="row-time">{{ new Date(row.createdAt).toLocaleString('vi-VN') }}</small>
 
-              <div v-if="canEdit" class="row-actions">
-                <button v-if="deleteServiceId !== row.id" type="button" class="btn-danger-text" :disabled="busy || serviceBusy" @click="beginDeleteService(row.id)">Xóa chỉ định</button>
-                <form v-else class="service-delete-form" @submit.prevent="confirmDeleteService">
-                  <p class="service-delete-warning">Xác nhận xóa dòng chỉ định này. Hóa đơn chưa thu sẽ giảm tương ứng; thao tác được lưu nhật ký.</p>
-                  <label class="search-field-label">
-                    Lý do xóa (bắt buộc, không nhập thông tin cá nhân bệnh nhân)
-                    <textarea v-model="deleteServiceReason" required maxlength="500" rows="2" :disabled="busy || serviceBusy" />
-                  </label>
-                  <div class="form-actions">
-                    <button type="submit" class="btn-danger" :disabled="busy || serviceBusy || !deleteServiceReason.trim()">Xác nhận xóa</button>
-                    <button type="button" class="btn-cancel" :disabled="busy || serviceBusy" @click="deleteServiceId = null">Hủy</button>
-                  </div>
-                </form>
+              <div class="row-actions">
+                <button v-if="row.toothNumber !== null" type="button" :disabled="busy || serviceBusy" @click="locateService(row)">Xem trên sơ đồ</button>
+                <template v-if="canEdit">
+                  <button v-if="deleteServiceId !== row.id" type="button" class="btn-danger-text" :disabled="busy || serviceBusy" @click="beginDeleteService(row.id)">Xóa chỉ định</button>
+                  <form v-else class="service-delete-form" @submit.prevent="confirmDeleteService">
+                    <p class="service-delete-warning">Xác nhận xóa dòng chỉ định này. Hóa đơn chưa thu sẽ giảm tương ứng; thao tác được lưu nhật ký.</p>
+                    <label class="search-field-label">
+                      Lý do xóa (bắt buộc, không nhập thông tin cá nhân bệnh nhân)
+                      <textarea v-model="deleteServiceReason" required maxlength="500" rows="2" :disabled="busy || serviceBusy" />
+                    </label>
+                    <div class="form-actions">
+                      <button type="submit" class="btn-danger" :disabled="busy || serviceBusy || !deleteServiceReason.trim()">Xác nhận xóa</button>
+                      <button type="button" class="btn-cancel" :disabled="busy || serviceBusy" @click="deleteServiceId = null">Hủy</button>
+                    </div>
+                  </form>
+                </template>
               </div>
             </li>
           </ul>
@@ -365,6 +415,7 @@ const busy = ref(false);
 const error = ref('');
 const success = ref('');
 const history = ref<InstanceType<typeof ToothHistoryDrawer> | null>(null);
+const chartCardRef = ref<HTMLElement | null>(null);
 const suggestedService = ref<(CatalogOption & { label: string }) | null>(null);
 const suggestionMessage = ref('');
 
@@ -385,7 +436,119 @@ const searchError = ref('');
 const deleteServiceId = ref<number | null>(null);
 const deleteServiceReason = ref('');
 
+interface SuggestedSelectOption {
+  service: CatalogOption;
+  toothNumber: number;
+  surface: string | null;
+  optionLabel: string;
+}
+
+const SKIP_AUTO_SUGGEST_CONDITIONS = new Set<ConditionCode>(['NORMAL', 'RESTORED', 'IMPLANT']);
+const CONDITION_EXTRA_SERVICE_CODES: Partial<Record<ConditionCode, string[]>> = {
+  CARIES: ['DV033', 'DV032', 'DV034', 'DV031', 'DV035', 'DV037', 'DV038', 'DV014', 'DV011'],
+  PULPITIS: ['DV015', 'DV016', 'DV014'],
+  CALCULUS: ['DV027'],
+  GINGIVITIS: ['DV002', 'DV027'],
+  PERIODONTITIS: ['DV013'],
+  IMPACTED: ['DV018', 'DV019'],
+  MISSING: ['DV024', 'DV025'],
+  CROWN: ['DV008', 'DV022', 'DV021', 'DV023']
+};
+const loadingAutoSuggestions = ref(false);
+const suggestionByCondition = ref<Record<string, string | null>>({});
+const activeServiceByCode = ref<Record<string, CatalogOption | null>>({});
+let autoSuggestVersion = 0;
+let lastAutoSelectedTooth: number | null = null;
+
 const selectedTeeth = computed(() => [...new Set(selection.value.map(x => x.toothNumber))].sort((a, b) => a - b));
+
+const actionableVisitConditions = computed(() => {
+  const latestByTarget = new Map<string, ToothCondition>();
+  for (const row of rows.value) {
+    const key = `${row.toothNumber}::${row.surface ?? ''}`;
+    const current = latestByTarget.get(key);
+    if (!current || row.createdAt > current.createdAt || (row.createdAt === current.createdAt && row.id > current.id)) {
+      latestByTarget.set(key, row);
+    }
+  }
+  return [...latestByTarget.values()]
+    .filter(item => !SKIP_AUTO_SUGGEST_CONDITIONS.has(item.conditionCode))
+    .sort((a, b) => a.toothNumber - b.toothNumber || (a.surface ?? '').localeCompare(b.surface ?? ''));
+});
+
+const suggestedSelectOptions = computed<SuggestedSelectOption[]>(() => {
+  if (!actionableVisitConditions.value.length) return [];
+  const selectedSet = new Set(selectedTeeth.value);
+  const prioritized = [...actionableVisitConditions.value].sort((a, b) => {
+    const aSelected = selectedSet.has(a.toothNumber) ? 0 : 1;
+    const bSelected = selectedSet.has(b.toothNumber) ? 0 : 1;
+    return aSelected - bSelected || a.toothNumber - b.toothNumber;
+  });
+
+  const seenIds = new Set<number>();
+  const result: SuggestedSelectOption[] = [];
+  for (const item of prioritized) {
+    const primaryCode = suggestionByCondition.value[item.conditionCode];
+    const codes = [
+      ...(primaryCode ? [primaryCode] : []),
+      ...(CONDITION_EXTRA_SERVICE_CODES[item.conditionCode] ?? [])
+    ];
+    for (const svcCode of codes) {
+      const service = activeServiceByCode.value[svcCode];
+      if (!service || service.currentPrice === null || seenIds.has(service.dentalServiceId)) continue;
+      seenIds.add(service.dentalServiceId);
+      const conditionLabel = FDI_CONDITIONS[item.conditionCode] || item.conditionCode;
+      result.push({
+        service,
+        toothNumber: item.toothNumber,
+        surface: item.surface,
+        optionLabel: `★ Răng ${item.toothNumber} (${conditionLabel}) · ${service.code} · ${service.name} · ${money(service.currentPrice)}`
+      });
+    }
+  }
+  return result;
+});
+
+const remainingCatalogOptions = computed(() => {
+  const suggestedIds = new Set(suggestedSelectOptions.value.map(item => item.service.dentalServiceId));
+  return catalog.value.filter(service => !suggestedIds.has(service.dentalServiceId));
+});
+const assignedServicesByTooth = computed<Record<number, number>>(() => {
+  const counts: Record<number, number> = {};
+  for (const row of serviceRows.value) {
+    if (row.toothNumber === null) continue;
+    counts[row.toothNumber] = (counts[row.toothNumber] ?? 0) + 1;
+  }
+  return counts;
+});
+const assignedServiceTitlesByTooth = computed<Record<number, string>>(() => {
+  const grouped = new Map<number, string[]>();
+  for (const row of serviceRows.value) {
+    if (row.toothNumber === null) continue;
+    const list = grouped.get(row.toothNumber) ?? [];
+    list.push(`${row.serviceCode} · ${row.serviceName}${row.surface ? ` (${row.surface})` : ''}`);
+    grouped.set(row.toothNumber, list);
+  }
+  const titles: Record<number, string> = {};
+  for (const [tooth, list] of grouped.entries()) {
+    titles[tooth] = `Răng ${tooth}: ${list.join('; ')}`;
+  }
+  return titles;
+});
+const selectedTeethConditionHints = computed<string[]>(() => {
+  if (!selectedTeeth.value.length) return [];
+  const toothSet = new Set(selectedTeeth.value);
+  const byTooth = new Map<number, Set<string>>();
+  for (const item of latestConditions.value) {
+    if (!toothSet.has(item.toothNumber) || item.conditionCode === 'NORMAL') continue;
+    const set = byTooth.get(item.toothNumber) ?? new Set<string>();
+    set.add(FDI_CONDITIONS[item.conditionCode as ConditionCode] || item.conditionCode);
+    byTooth.set(item.toothNumber, set);
+  }
+  return selectedTeeth.value
+    .filter(tooth => byTooth.has(tooth))
+    .map(tooth => `Răng ${tooth}: ${[...byTooth.get(tooth)!].join(', ')}`);
+});
 const totalAssignedAmount = computed(() => serviceRows.value.reduce((sum, item) => sum + (item.totalAmount || 0), 0));
 const money = formatVnd;
 
@@ -406,6 +569,7 @@ function isValidFdiTooth(toothNumber: number): boolean {
 
 function openHistory(selected: { toothNumber: number }) { if (!busy.value && !serviceBusy.value) void history.value?.open(selected.toothNumber); }
 function handleChartSelect(selected: { toothNumber: number }) {
+  lastAutoSelectedTooth = null;
   if (activeTab.value === 'conditions') openHistory(selected);
 }
 function clearSuggestion() { suggestedService.value = null; suggestionMessage.value = ''; }
@@ -443,6 +607,43 @@ function onGeneralChange() {
   }
 }
 
+function removeSelectedTooth(toothNumber: number) {
+  lastAutoSelectedTooth = null;
+  selection.value = selection.value.filter(item => item.toothNumber !== toothNumber);
+}
+
+function onServiceSelectChange() {
+  if (general.value || appliedKeyword.value || serviceId.value === null) return;
+  const matched = suggestedSelectOptions.value.find(item => item.service.dentalServiceId === serviceId.value);
+  if (!matched) return;
+  const canAutoFillTooth = selection.value.length === 0 ||
+    (lastAutoSelectedTooth !== null && selection.value.every(item => item.toothNumber === lastAutoSelectedTooth));
+  if (!canAutoFillTooth) return;
+
+  selection.value = [{ toothNumber: matched.toothNumber }];
+  lastAutoSelectedTooth = matched.toothNumber;
+  const singleSurface = matched.surface && Object.values(SURFACE_METADATA).some(meta => meta.code === matched.surface)
+    ? matched.surface
+    : null;
+  serviceSurface.value = singleSurface;
+}
+
+function locateService(row: AssignedService) {
+  if (row.toothNumber === null) return;
+  activeTab.value = 'services';
+  general.value = false;
+  if (!patientDentition.value) {
+    dentition.value = row.toothNumber >= 51 ? 'child' : 'adult';
+  }
+  const matchedSurfaces = row.surface
+    ? ALL_SURFACES.filter(surface => row.surface!.includes(SURFACE_METADATA[surface].code))
+    : [];
+  selection.value = matchedSurfaces.length
+    ? matchedSurfaces.map(surface => ({ toothNumber: row.toothNumber!, surface }))
+    : [{ toothNumber: row.toothNumber }];
+  chartCardRef.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+}
+
 function switchTab(tab: 'conditions' | 'services') {
   if (activeTab.value === tab) return;
   activeTab.value = tab;
@@ -453,12 +654,19 @@ function switchTab(tab: 'conditions' | 'services') {
     pendingDeleteId.value = null;
     clearSuggestion();
     if (!general.value && selection.value.length) {
+      const priorSurface = selectedSurfaceCode.value;
+      if (priorSurface && Object.values(SURFACE_METADATA).some(item => item.code === priorSurface)) {
+        serviceSurface.value = priorSurface;
+      }
       const uniqueTeeth = [...new Set(selection.value.map(item => item.toothNumber))];
       selection.value = uniqueTeeth.map(toothNumber => ({ toothNumber }));
     }
     const api = getServicesApi();
     if (canEdit.value && !catalog.value.length && !catalogError.value && typeof api?.catalog === 'function') {
       void loadCatalog(1);
+    }
+    if (canEdit.value) {
+      void refreshAutoSuggestions(loadVersion);
     }
   } else {
     general.value = false;
@@ -566,10 +774,61 @@ async function clearServiceSearch() {
   serviceKeyword.value = '';
   await searchCatalog();
 }
+async function refreshAutoSuggestions(version = loadVersion) {
+  if (!canEdit.value) return;
+  const suggestFn = typeof fdiService?.serviceSuggestions === 'function' ? fdiService.serviceSuggestions : null;
+  const findCodeFn = typeof getServicesApi()?.findActiveByCode === 'function' ? getServicesApi()!.findActiveByCode : null;
+  if (!suggestFn || !findCodeFn) return;
+
+  const conditionCodes = [...new Set(actionableVisitConditions.value.map(item => item.conditionCode))];
+  const missingCodes = conditionCodes.filter(codeKey => !(codeKey in suggestionByCondition.value));
+  const neededExtraCodes = conditionCodes.flatMap(codeKey => CONDITION_EXTRA_SERVICE_CODES[codeKey] ?? []);
+  if (!missingCodes.length && [...conditionCodes.map(c => suggestionByCondition.value[c]).filter(Boolean), ...neededExtraCodes].every(
+    svcCode => svcCode! in activeServiceByCode.value
+  )) return;
+
+  const ticket = ++autoSuggestVersion;
+  loadingAutoSuggestions.value = true;
+  try {
+    await Promise.all(missingCodes.map(async conditionCode => {
+      try {
+        const list = await suggestFn(conditionCode);
+        if (version !== loadVersion || ticket !== autoSuggestVersion) return;
+        const firstCode = list[0]?.serviceCode ?? null;
+        suggestionByCondition.value = { ...suggestionByCondition.value, [conditionCode]: firstCode };
+      } catch {
+        if (version === loadVersion && ticket === autoSuggestVersion) {
+          suggestionByCondition.value = { ...suggestionByCondition.value, [conditionCode]: null };
+        }
+      }
+    }));
+
+    const neededServiceCodes = [...new Set(
+      [
+        ...conditionCodes.map(conditionCode => suggestionByCondition.value[conditionCode]),
+        ...neededExtraCodes
+      ].filter((svcCode): svcCode is string => Boolean(svcCode && !(svcCode in activeServiceByCode.value)))
+    )];
+    await Promise.all(neededServiceCodes.map(async svcCode => {
+      try {
+        const option = await findCodeFn(svcCode);
+        if (version !== loadVersion || ticket !== autoSuggestVersion) return;
+        activeServiceByCode.value = { ...activeServiceByCode.value, [svcCode]: option };
+      } catch {
+        if (version === loadVersion && ticket === autoSuggestVersion) {
+          activeServiceByCode.value = { ...activeServiceByCode.value, [svcCode]: null };
+        }
+      }
+    }));
+  } finally {
+    if (version === loadVersion && ticket === autoSuggestVersion) loadingAutoSuggestions.value = false;
+  }
+}
 async function assignService() {
   const api = getServicesApi();
   if (!canEdit.value || busy.value || serviceBusy.value || catalogError.value || typeof api?.assign !== 'function') return;
-  const option = catalog.value.find(x => x.dentalServiceId === serviceId.value);
+  const option = catalog.value.find(x => x.dentalServiceId === serviceId.value)
+    ?? suggestedSelectOptions.value.find(x => x.service.dentalServiceId === serviceId.value)?.service;
   const teeth = general.value ? null : selectedTeeth.value;
   if (!option || option.currentPrice === null || !Number.isInteger(serviceQuantity.value) || serviceQuantity.value < 1 || serviceQuantity.value > 100 ||
       teeth && (!teeth.length || teeth.length > 52 || teeth.some(x => !isValidFdiTooth(x))) ||
@@ -587,8 +846,9 @@ async function assignService() {
     });
     if (version !== loadVersion) return;
     serviceRows.value = [...saved, ...serviceRows.value];
-    selection.value = []; serviceId.value = null;
-    success.value = `Đã lưu ${saved.length} dòng dịch vụ và chốt đơn giá vào hóa đơn nháp.`;
+    const assignedTarget = teeth ? `răng ${teeth.join(', ')}` : 'toàn hàm / tổng quát';
+    selection.value = []; lastAutoSelectedTooth = null; serviceId.value = null;
+    success.value = `Đã lưu ${saved.length} dòng dịch vụ (${assignedTarget}), cập nhật sơ đồ răng và chốt đơn giá vào hóa đơn nháp.`;
   } catch (cause) {
     if (version === loadVersion) error.value = message(cause, 'Không thể lưu chỉ định dịch vụ. Vui lòng thử lại.');
   } finally {
@@ -639,9 +899,11 @@ async function load() {
   const version = ++loadVersion;
   busy.value = true; error.value = ''; success.value = ''; visit.value = null; fdiStore.reset(); selection.value = [];
   note.value = ''; editingId.value = null; pendingDeleteId.value = null; latestConditions.value = [];
-  serviceRows.value = []; serviceId.value = null; general.value = false; serviceSurface.value = null; serviceQuantity.value = 1;
+  serviceRows.value = []; serviceId.value = null; lastAutoSelectedTooth = null; general.value = false; serviceSurface.value = null; serviceQuantity.value = 1;
   deleteServiceId.value = null; deleteServiceReason.value = '';
   catalog.value = []; catalogError.value = ''; serviceKeyword.value = ''; appliedKeyword.value = ''; searchError.value = '';
+  autoSuggestVersion++; loadingAutoSuggestions.value = false;
+  suggestionByCondition.value = {}; activeServiceByCode.value = {};
   if (route.query?.tab === 'services') activeTab.value = 'services';
   if (!Number.isInteger(visitId.value) || visitId.value <= 0) {
     error.value = 'Mã lần khám không hợp lệ.'; busy.value = false; return;
@@ -666,7 +928,8 @@ async function load() {
     visit.value = details; fdiStore.replace(conditions); serviceRows.value = assigned;
     const latestPromise = refreshLatestConditions(details.patientId, version, visitId.value);
     const catalogPromise = canEdit.value && typeof api?.catalog === 'function' ? fetchCatalog(1, version) : Promise.resolve();
-    const [latestLoaded] = await Promise.all([latestPromise, catalogPromise]);
+    const autoSuggestPromise = canEdit.value ? refreshAutoSuggestions(version) : Promise.resolve();
+    const [latestLoaded] = await Promise.all([latestPromise, catalogPromise, autoSuggestPromise]);
     if (!latestLoaded && version === loadVersion)
       error.value = 'Không tải được trạng thái răng mới nhất để tô màu sơ đồ.';
   } catch (cause) { if (version === loadVersion) error.value = message(cause); }
@@ -710,6 +973,7 @@ async function save() {
     const patientId = visit.value?.patientId;
     const latestLoaded = patientId ? await refreshLatestConditions(patientId, version, id, true) : false;
     if (id !== visitId.value || version !== loadVersion) return;
+    if (canEdit.value) void refreshAutoSuggestions(version);
     success.value = latestLoaded
       ? 'Đã lưu tình trạng răng và cập nhật màu trạng thái mới nhất trên sơ đồ.'
       : 'Đã lưu tình trạng răng nhưng không tải lại được màu mới nhất; hãy tải lại hồ sơ.';
@@ -741,7 +1005,9 @@ watch(() => route.query?.tab, (tab) => {
 });
 watch(visitId, load, { immediate: true });
 onUnmounted(() => {
-  loadVersion++; fdiStore.reset(); latestConditions.value = [];
+  loadVersion++; autoSuggestVersion++; loadingAutoSuggestions.value = false;
+  suggestionByCondition.value = {}; activeServiceByCode.value = {};
+  fdiStore.reset(); latestConditions.value = [];
   serviceRows.value = []; catalog.value = []; serviceId.value = null;
   serviceKeyword.value = ''; appliedKeyword.value = ''; searchError.value = '';
   catalogError.value = ''; deleteServiceId.value = null; deleteServiceReason.value = '';
@@ -1407,6 +1673,75 @@ button, select, input, textarea {
   margin: 0;
   font-size: 0.82rem;
   color: #991b1b;
+  font-weight: 600;
+}
+
+.selected-teeth-box {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 9px;
+  background: #f0f9f8;
+  border: 1px solid #bfe3de;
+  margin-bottom: 0.75rem;
+}
+
+.selected-teeth-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #0f524f;
+}
+
+.selected-teeth-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.selected-tooth-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.18rem 0.45rem;
+  border-radius: 999px;
+  background: #1857b6;
+  color: #ffffff;
+  font-size: 0.8rem;
+}
+
+.chip-remove-btn {
+  border: 0;
+  background: transparent;
+  color: #e0f2fe;
+  font-weight: 800;
+  cursor: pointer;
+  padding: 0 0.12rem;
+  line-height: 1;
+}
+
+.chip-remove-btn:hover:not(:disabled) { color: #ffffff; }
+
+.chip-clear-btn {
+  border: 1px solid #99c9c4;
+  background: #ffffff;
+  color: #0f524f;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.16rem 0.55rem;
+  cursor: pointer;
+}
+
+.selected-condition-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #334155;
+}
+
+.select-suggest-hint {
+  color: #0f766e;
+  font-size: 0.8rem;
   font-weight: 600;
 }
 </style>

@@ -323,6 +323,29 @@ router.beforeEach((to, _from, next) => {
 
   // 3. Phân lập khu vực giao diện theo vai trò thực tế
   if (authStore.isAuthenticated) {
+    // Đang đăng nhập mà truy cập "/" ("Về trang chủ") → chuyển về trang chính theo vai trò
+    if (to.path === '/') {
+      if (isPatient) {
+        return next({ path: '/patient/dashboard', replace: true });
+      }
+      if (isStaff) {
+        return next({ path: '/management/dashboard', replace: true });
+      }
+    }
+
+    // Đang đăng nhập mà truy cập trang đặt lịch công khai "/book-appointment" → chuyển về đúng cổng đặt lịch
+    if (to.path === '/book-appointment') {
+      if (isPatient) {
+        return next({ name: 'patient-portal-appointments-history', query: { ...to.query, tab: 'book' }, replace: true });
+      }
+      if (isStaff) {
+        return next({
+          path: ['ADMIN', 'RECEPTIONIST'].includes(userRole) ? '/management/appointments' : '/management/dashboard',
+          replace: true
+        });
+      }
+    }
+
     // Bệnh nhân không được truy cập khu vực quản lý /management/*
     if (isPatient && to.path.startsWith('/management/')) {
       return next({ path: '/patient/dashboard' });
