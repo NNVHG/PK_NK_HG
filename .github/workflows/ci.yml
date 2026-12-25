@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore backend solution
+        run: dotnet restore backend/DentalClinic.sln
+      - name: Build backend (Release)
+        run: dotnet build backend/DentalClinic.sln -c Release --no-restore
+      - name: Check NuGet vulnerabilities
+        run: |
+          output="$(dotnet list backend/DentalClinic.sln package --vulnerable --include-transitive)"
+          echo "$output"
+          if echo "$output" | grep -qE "^\s*>\s+"; then
+            echo "::error::Vulnerable NuGet package detected."
+            exit 1
+          fi
+      - name: Run backend tests (when present)
+        run: |
+          if [ -f backend/tests/Dental.Tests/Dental.Tests.csproj ]; then
+            dotnet test backend/tests/Dental.Tests/Dental.Tests.csproj -c Release
+          else
+            echo "No backend/tests directory in repository; skipping test run."
+          fi
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Audit runtime dependencies
+        run: npm audit --omit=dev --audit-level=low
+      - name: Run frontend tests (when present)
+        run: |
+          if [ -d tests ]; then
+            npm test
+          else
+            echo "No frontend/tests directory in repository; skipping test run."
+          fi
+      - name: Type-check and build
+        run: npm run build

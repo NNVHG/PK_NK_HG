@@ -3,6 +3,7 @@ using Dental.Application.Features.MOD_RPT.DTOs;
 using Dental.Application.Features.MOD_RPT.Services;
 using Dental.Application.Interfaces;
 using Dental.Domain.Constants;
+using Dental.Domain.Entities;
 using Dental.Domain.Enums;
 using Dental.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -11,11 +12,17 @@ namespace Dental.Infrastructure.Repositories;
 
 public sealed class RevenueReportRepository(DentalDbContext db) : IRevenueReportRepository
 {
+    public const string SimulationSource = "Simulation";
+
+    public static IQueryable<PaymentTransaction> ExcludeSimulation(IQueryable<PaymentTransaction> query)
+        => query.Where(p => p.Source == null || p.Source != SimulationSource);
+
     public async Task<RevenueReportData> ReadAsync(RevenueReportFilter filter, CancellationToken ct = default)
     {
         // One PostgreSQL snapshot across all aggregates, even if another cashier commits during this read.
         await using var snapshot = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
-        var payments = db.PaymentTransactions.AsNoTracking().Where(p => p.Invoice.Status != InvoiceStatus.Draft &&
+        var realTransactions = ExcludeSimulation(db.PaymentTransactions.AsNoTracking());
+        var payments = realTransactions.Where(p => p.Invoice.Status != InvoiceStatus.Draft &&
             p.PaidAt >= filter.FromUtc && p.PaidAt < filter.UntilUtc && (!filter.CashierId.HasValue || p.CashierId == filter.CashierId));
         var days = await payments.GroupBy(p => DateOnly.FromDateTime(p.PaidAt.AddHours(7)))
             .Select(g => new RevenueDay(g.Key, g.Sum(p => p.Amount), g.Count(), g.Sum(p => p.Amount > 0 ? p.Amount : 0), -g.Sum(p => p.Amount < 0 ? p.Amount : 0))).ToListAsync(ct);
@@ -41,14 +48,16 @@ public sealed class RevenueReportRepository(DentalDbContext db) : IRevenueReport
         var temporary = await payments.Where(p => p.Amount > 0 && (p.Invoice.Status == InvoiceStatus.PartiallyPaid || p.Invoice.Status == InvoiceStatus.PartiallyRefunded && p.Invoice.TotalAmount - p.Invoice.DiscountAmount > p.Invoice.PaidAmount)).SumAsync(p => p.Amount, ct);
         // The model has no CancelledAt; explicitly report creation-period invoices currently cancelled before any collection.
         var cancelled = await db.Invoices.CountAsync(i => i.CreatedAt >= filter.FromUtc && i.CreatedAt < filter.UntilUtc && i.Status == InvoiceStatus.Cancelled &&
-            i.PaidAmount == 0 && !db.PaymentTransactions.Any(p => p.InvoiceId == i.Id && p.Amount > 0), ct);
+            i.PaidAmount == 0 && !realTransactions.Any(p => p.InvoiceId == i.Id && p.Amount > 0), ct);
         var candidates = await issued.Where(i => i.Status == InvoiceStatus.Paid && i.Visit.Status == VisitStatuses.Completed &&
-            payments.Any(p => p.InvoiceId == i.Id && p.Amount > 0) && !db.PaymentTransactions.Any(p => p.InvoiceId == i.Id && p.Amount < 0))
+            payments.Any(p => p.InvoiceId == i.Id && p.Amount > 0) &&
+            !realTransactions.Any(p => p.InvoiceId == i.Id && p.Amount < 0) &&
+            !db.PaymentTransactions.Any(p => p.InvoiceId == i.Id && p.Source == SimulationSource))
             .Select(i => new { i.Id, i.TotalAmount, i.DiscountAmount, i.DiscountType }).ToListAsync(ct);
         var ids = candidates.Select(i => i.Id).ToArray();
         var items = await db.InvoiceItems.AsNoTracking().Where(i => ids.Contains(i.InvoiceId))
             .Select(i => new { i.InvoiceId, Line = new RevenueLine(i.ItemType, i.Code, i.Name, i.Quantity, i.TotalAmount) }).ToListAsync(ct);
-        var receipts = await db.PaymentTransactions.AsNoTracking().Where(p => ids.Contains(p.InvoiceId) && p.Amount > 0)
+        var receipts = await realTransactions.Where(p => ids.Contains(p.InvoiceId) && p.Amount > 0)
             .Select(p => new { p.InvoiceId, Receipt = new RevenueReceipt(p.Id, p.PaidAt, p.Amount, p.CashierId) }).ToListAsync(ct);
         var services = new List<RevenueService>();
         var itemLookup = items.ToLookup(x => x.InvoiceId, x => x.Line);

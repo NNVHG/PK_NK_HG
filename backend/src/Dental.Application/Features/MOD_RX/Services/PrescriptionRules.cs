@@ -75,11 +75,31 @@ public static class PrescriptionRules
     }
     public static IEnumerable<string> Ingredients(string? text) => (text ?? "").Split(['/', '+', ',', ';'], StringSplitOptions.RemoveEmptyEntries)
         .Select(DiagnosisSearch.Normalize).Where(x => x.Length > 0).Distinct(StringComparer.Ordinal);
+    private static readonly (string[] AllergyTriggers, string[] DrugTerms)[] CrossAllergyFamilies =
+    [
+        (["penicillin", "penicilin"], ["penicillin", "penicilin", "amoxicillin", "amoxicilin", "ampicillin", "ampicilin", "augmentin", "piperacillin", "oxacillin", "cloxacillin"]),
+        (["beta lactam", "betalactam"], ["penicillin", "penicilin", "amoxicillin", "amoxicilin", "ampicillin", "ampicilin", "augmentin", "piperacillin", "oxacillin", "cloxacillin", "cefalexin", "cephalexin", "cefuroxime", "cefuroxim", "cefixime", "cefixim"]),
+        (["cephalosporin", "cefalosporin"], ["cefalexin", "cephalexin", "cefuroxime", "cefuroxim", "cefixime", "cefixim"]),
+        (["macrolid", "erythromycin"], ["azithromycin", "clarithromycin", "spiramycin", "erythromycin"]),
+        (["nsaid", "khang viem khong steroid", "aspirin"], ["ibuprofen", "naproxen", "diclofenac", "meloxicam", "celecoxib", "ketorolac", "aspirin"]),
+        (["paracetamol", "acetaminophen"], ["paracetamol", "acetaminophen"]),
+        (["thuoc te"], ["lidocaine", "lidocain", "articaine", "articain", "mepivacaine", "mepivacain", "benzocaine", "benzocain"]),
+    ];
+
     public static IEnumerable<MedicalHistoryItem> MatchingAllergies(string name, string? ingredient, IEnumerable<MedicalHistoryItem> history)
     {
         var keys = Ingredients(ingredient).Append(DiagnosisSearch.Normalize(name)).Where(x => x.Length > 0).ToArray();
         return history.Where(a => a.Type == MedicalHistoryTypes.Allergy && !string.IsNullOrWhiteSpace(a.Name))
-            .Where(a => { var term = DiagnosisSearch.Normalize(a.Name); return term.Length > 0 && keys.Any(k => k.Contains(term, StringComparison.Ordinal) || term.Contains(k, StringComparison.Ordinal)); });
+            .Where(a =>
+            {
+                var term = DiagnosisSearch.Normalize(a.Name);
+                if (term.Length == 0) return false;
+                if (keys.Any(k => k.Contains(term, StringComparison.Ordinal) || term.Contains(k, StringComparison.Ordinal)))
+                    return true;
+                return CrossAllergyFamilies.Any(family =>
+                    family.AllergyTriggers.Any(trigger => term.Contains(trigger, StringComparison.Ordinal)) &&
+                    keys.Any(k => family.DrugTerms.Any(drugTerm => k.Contains(drugTerm, StringComparison.Ordinal))));
+            });
     }
     private static string SnapshotToken(PrescriptionSnapshot s, PrescriptionWriteRequest r)
     {

@@ -55,7 +55,7 @@
             <span>Trạng thái</span>
             <select id="history-status" v-model="status" class="app-select" :disabled="busy || disabled">
               <option value="">Tất cả</option>
-              <option v-for="(name, index) in statuses" :key="index" :value="String(index)">{{ name }}</option>
+              <option v-for="option in filterStatuses" :key="option.value" :value="option.value">{{ option.label }}</option>
             </select>
           </label>
           <div class="filter-dates">
@@ -218,7 +218,12 @@ async function resetFilters() {
   patientCode.value = keyword.value = invoiceCode.value = status.value = fromDate.value = toDate.value = '';
   await search();
 }
-const statuses = ['Nháp', 'Chờ thanh toán', 'Thanh toán một phần', 'Đã thanh toán', 'Đã hủy'];
+const filterStatuses = [
+  { value: '0', label: 'Nháp' },
+  { value: '1', label: 'Chờ thanh toán' },
+  { value: '3', label: 'Đã thanh toán' },
+  { value: '4', label: 'Đã hủy' },
+] as const;
 const statusLabels = ['Nháp', 'Chờ thanh toán', 'Thanh toán một phần', 'Đã thanh toán', 'Đã hủy', 'Đã hoàn một phần', 'Đã hoàn toàn bộ'];
 function statusBadgeClass(value: number) {
   if (value === 3) return 'app-badge--success';
@@ -255,7 +260,7 @@ async function search() {
   const normalizedInvoiceCode = exactCode.toUpperCase();
   const term = keyword.value.trim();
   const code = patientCode.value.trim().toUpperCase();
-  if (!validCode(code) || !['', '0', '1', '2', '3', '4'].includes(status.value)) {
+  if (!validCode(code) || !['', '0', '1', '3', '4'].includes(status.value)) {
     error.value = 'Nhập đúng mã bệnh nhân đầy đủ và trạng thái hợp lệ.'; return;
   }
   if (!validDate(fromDate.value) || !validDate(toDate.value) ||

@@ -4,7 +4,7 @@
       <div>
         <p class="eyebrow">Tài chính & Thanh toán</p>
         <h1>Hóa đơn của tôi</h1>
-        <p class="subtitle">Theo dõi chi phí dịch vụ, công nợ điều trị và lịch sử các đợt thanh toán</p>
+        <p class="subtitle">Theo dõi chi phí dịch vụ, trạng thái hóa đơn và lịch sử thanh toán</p>
       </div>
       <div class="header-actions">
         <button type="button" class="button button-secondary" :disabled="profilesBusy" @click="loadProfiles">
@@ -61,7 +61,7 @@
             <label for="filter-status" class="form-label">Trạng thái thanh toán</label>
             <select id="filter-status" v-model="status" :disabled="invoicesBusy || !validProfile" class="form-select">
               <option value="">Tất cả trạng thái</option>
-              <option v-for="(name, index) in statuses" :key="index" :value="String(index)">{{ name }}</option>
+              <option v-for="option in filterStatuses" :key="option.value" :value="option.value">{{ option.label }}</option>
             </select>
           </div>
 
@@ -333,7 +333,13 @@ const selected = ref<InvoiceLookupResponse | null>(null), payments = ref<PortalP
 const paymentPage = ref(1), paymentPages = ref(0), paymentTotal = ref(0), paymentsBusy = ref(false), paymentsLoaded = ref(false), paymentError = ref('');
 const items = ref<PortalInvoiceItem[]>([]), itemPage = ref(1), itemPages = ref(0), itemTotal = ref(0);
 const itemsBusy = ref(false), itemsLoaded = ref(false), itemError = ref('');
-const statuses = ['Nháp', 'Chờ thanh toán', 'Thanh toán một phần', 'Đã thanh toán', 'Đã hủy'];
+const statuses = ['Nháp', 'Chờ thanh toán', 'Thanh toán một phần', 'Đã thanh toán', 'Đã hủy', 'Đã hoàn một phần', 'Đã hoàn toàn bộ'];
+const filterStatuses = [
+  { value: '0', label: 'Nháp' },
+  { value: '1', label: 'Chờ thanh toán' },
+  { value: '3', label: 'Đã thanh toán' },
+  { value: '4', label: 'Đã hủy' },
+] as const;
 const itemGroups = computed(() => groupInvoiceItems(items.value).filter(group => group.items.length));
 const money = formatVnd;
 const birth = (value: string) => value.split('-').reverse().join('/');
@@ -352,7 +358,7 @@ function validDate(value: string) {
 async function searchInvoices() {
   if (!validProfile.value || profilesBusy.value || invoicesBusy.value) return;
   clearInvoices();
-  if (!['', '0', '1', '2', '3', '4'].includes(status.value)) { invoiceError.value = 'Chọn trạng thái hóa đơn hợp lệ.'; return; }
+  if (!['', '0', '1', '3', '4'].includes(status.value)) { invoiceError.value = 'Chọn trạng thái hóa đơn hợp lệ.'; return; }
   if (!validDate(fromDate.value) || !validDate(toDate.value) ||
       (fromDate.value && fromDate.value < '0001-01-02') || (toDate.value && toDate.value > '9999-12-30') ||
       (fromDate.value && toDate.value && fromDate.value > toDate.value)) {

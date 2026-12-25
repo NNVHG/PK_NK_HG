@@ -53,6 +53,17 @@ export default defineConfig(({ mode }) => {
     optimizeDeps: {
       include: ['three', 'three/examples/jsm/controls/OrbitControls.js']
     },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/three/') || id.includes('node_modules\\three\\')) {
+              return 'three-vendor';
+            }
+          }
+        }
+      }
+    },
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url))

@@ -60,6 +60,10 @@ public static class Policies
 
     public static void AddApplicationPolicies(this AuthorizationOptions opts)
     {
+        opts.FallbackPolicy = new AuthorizationPolicyBuilder()
+            .RequireAuthenticatedUser()
+            .Build();
+
         opts.AddPolicy(StockIssueWrite, p => p.RequireRole(RoleCodes.Admin, RoleCodes.Assistant));
         opts.AddPolicy(StockView, p => p.RequireRole(RoleCodes.Admin, RoleCodes.Assistant, RoleCodes.Dentist));
         opts.AddPolicy(StockReceiptWrite, p => p.RequireRole(RoleCodes.Admin, RoleCodes.Assistant));

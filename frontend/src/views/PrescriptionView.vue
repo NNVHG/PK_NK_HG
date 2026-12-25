@@ -208,6 +208,9 @@
         <strong class="choice-name">{{ m.name }} {{ m.strength || '' }}</strong>
         <span class="choice-meta">{{ m.code }} · {{ m.activeIngredient || 'Chưa ghi hoạt chất' }} · {{ money(m.unitPrice) }}/{{ m.unit }}</span>
         <span class="medicine-stock">Tồn thuốc: {{ stockLabel(stockById(m.id), stockLoading) }}</span>
+        <span v-if="matchedAllergies(m.name, m.activeIngredient).length" class="allergy-choice-warning">
+         ⚠️ Cảnh báo dị ứng: {{ matchedAllergies(m.name, m.activeIngredient).join(', ') }}
+        </span>
        </div>
        <button class="btn btn-outline-primary btn-sm" :disabled="busy || needsReview || draft.length >= 10 || draft.some(d => d.medicineId === m.id)" @click="add(m)">
         + Chọn thuốc
@@ -247,6 +250,9 @@
          <div class="medicine-stock">Tồn thuốc: {{ stockLabel(stockById(line.medicineId), stockLoading) }}</div>
          <p v-if="draftStockWarning(line, stockById(line.medicineId))" class="warning-text stock-line-warning">
           {{ draftStockWarning(line, stockById(line.medicineId)) }}
+         </p>
+         <p v-if="matchedAllergies(line.name, line.activeIngredient).length" class="warning-text allergy-line-warning">
+          ⚠️ Trùng tiền sử dị ứng ({{ matchedAllergies(line.name, line.activeIngredient).join(', ') }}) — cần xác nhận lý do chuyên môn khi xem trước.
          </p>
         </div>
         <button type="button" class="btn btn-outline-danger btn-sm" :disabled="busy || needsReview" @click="remove(index)">
@@ -558,6 +564,34 @@ function visitStatusClass(status: string | null | undefined) {
 }
 function lineTotal(line: DraftLine) { return /^[0-9]+$/.test(String(line.quantity)) ? money(String(BigInt(line.unitPrice) * BigInt(line.quantity))) : '—'; }
 function drugName(id: number) { return draft.value.find(d => d.medicineId === id)?.name ?? `#${id}`; }
+const CROSS_ALLERGY_FAMILIES: Array<{ triggers: string[]; drugs: string[] }> = [
+ { triggers: ['penicillin', 'penicilin'], drugs: ['penicillin', 'penicilin', 'amoxicillin', 'amoxicilin', 'ampicillin', 'ampicilin', 'augmentin', 'piperacillin', 'oxacillin', 'cloxacillin'] },
+ { triggers: ['beta lactam', 'betalactam'], drugs: ['penicillin', 'penicilin', 'amoxicillin', 'amoxicilin', 'ampicillin', 'ampicilin', 'augmentin', 'piperacillin', 'oxacillin', 'cloxacillin', 'cefalexin', 'cephalexin', 'cefuroxime', 'cefuroxim', 'cefixime', 'cefixim'] },
+ { triggers: ['cephalosporin', 'cefalosporin'], drugs: ['cefalexin', 'cephalexin', 'cefuroxime', 'cefuroxim', 'cefixime', 'cefixim'] },
+ { triggers: ['macrolid', 'erythromycin'], drugs: ['azithromycin', 'clarithromycin', 'spiramycin', 'erythromycin'] },
+ { triggers: ['nsaid', 'khang viem khong steroid', 'aspirin'], drugs: ['ibuprofen', 'naproxen', 'diclofenac', 'meloxicam', 'celecoxib', 'ketorolac', 'aspirin'] },
+ { triggers: ['paracetamol', 'acetaminophen'], drugs: ['paracetamol', 'acetaminophen'] },
+ { triggers: ['thuoc te'], drugs: ['lidocaine', 'lidocain', 'articaine', 'articain', 'mepivacaine', 'mepivacain', 'benzocaine', 'benzocain'] },
+];
+function normalizeAllergyText(text: string): string {
+ return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+function matchedAllergies(name: string, activeIngredient: string | null): string[] {
+ const allergies = context.value?.allergies ?? [];
+ if (!allergies.length) return [];
+ const keys = [...(activeIngredient ?? '').split(/[\/+,;]/).map(normalizeAllergyText), normalizeAllergyText(name)].filter(Boolean);
+ const matched: string[] = [];
+ for (const allergy of allergies) {
+  const term = normalizeAllergyText(allergy.name ?? '');
+  if (!term) continue;
+  const direct = keys.some(k => k.includes(term) || term.includes(k));
+  const cross = CROSS_ALLERGY_FAMILIES.some(family =>
+   family.triggers.some(trigger => term.includes(trigger)) &&
+   keys.some(k => family.drugs.some(drug => k.includes(drug))));
+  if ((direct || cross) && !matched.includes(allergy.name)) matched.push(allergy.name);
+ }
+ return matched;
+}
 watch(identity, () => { generation++; searchVersion++; busy.value = false; error.value = ''; message.value = ''; needsReview.value = true; clear(); if (!disposed) void load(); });
 watch(previewPanel, panel => panel?.focus(), { flush: 'post' });
 onMounted(() => load()); onUnmounted(() => { disposed = true; generation++; searchVersion++; clear(); error.value = ''; message.value = ''; });
@@ -1355,6 +1389,23 @@ textarea:focus-visible {
   color: #166534;
   background: #f0fdf4;
   border: 1px solid #bbf7d0;
+}
+
+.allergy-choice-warning {
+  display: inline-block;
+  margin-top: 0.2rem;
+  padding: 0.12rem 0.45rem;
+  border-radius: 6px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.allergy-line-warning {
+  color: #b91c1c;
+  font-weight: 600;
 }
 
 .alert-warning {

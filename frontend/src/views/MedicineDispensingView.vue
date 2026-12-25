@@ -36,7 +36,6 @@
             <div class="entry-info">
               <div class="entry-summary">
                 <strong>{{ row.patientName }}</strong>
-                <p v-if="index === 1" class="entry-due">Còn phải thu <strong>{{ money(row.remainingAmount) }}</strong></p>
               </div>
               <p class="entry-meta">
                 <span>{{ row.invoiceCode }}</span><span>{{ row.prescriptionCode }}</span>
@@ -163,7 +162,7 @@ const busy = ref(false);
 const error = ref('');
 let version = 0;
 let listVersion = 0;
-const groups = reactive(['Đã thanh toán đủ', 'Thanh toán một phần'].map(title => ({
+const groups = reactive(['Đã thanh toán đủ'].map(title => ({
   title, rows: [] as DispensingInvoiceRow[], busy: false, error: '', page: 1, totalPages: 0
 })));
 const money = formatVnd;
@@ -177,7 +176,7 @@ async function loadGroup(index: number, page: number) {
   group.busy = true;
   group.error = '';
   try {
-    const data = await invoiceLookupApi.listForDispensing(index === 1, page, invoiceDate.value);
+    const data = await invoiceLookupApi.listForDispensing(false, page, invoiceDate.value);
     if (ticket !== listVersion) return;
     group.rows = data.items;
     group.totalPages = data.totalPages;
@@ -316,13 +315,12 @@ onUnmounted(() => { version++; listVersion++; });
 
 .invoice-columns {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
   align-items: stretch;
 }
 
 .invoice-columns > section { align-content: start; border-top: 4px solid #23816a; }
-.invoice-columns > section + section { border-top-color: #c58a29; }
 .dispensing-list { list-style: none; display: grid; padding: 0; margin: 0; }
 
 .dispensing-entry {

@@ -200,7 +200,7 @@
             </div>
             <div v-if="canCollect" class="payment-methods" role="group" aria-label="Phương thức thanh toán">
               <button
-                v-for="method in paymentMethods"
+                v-for="method in visiblePaymentMethods"
                 :key="method.id"
                 type="button"
                 class="payment-method-button"
@@ -222,9 +222,9 @@
                 @paid="onPaid"
               />
             </div>
-            <div id="installment-payment-details" v-show="canCollect && paymentMethod === 'installment'">
+            <div id="installment-payment-details" v-show="canCollect && installmentAvailable && paymentMethod === 'installment'">
               <VnpayInstallmentCheckout
-                v-if="canCollect && paymentMethod === 'installment'"
+                v-if="canCollect && installmentAvailable && paymentMethod === 'installment'"
                 ref="installmentPanel"
                 :key="invoice.invoiceId"
                 :invoice-id="invoice.invoiceId"
@@ -266,6 +266,13 @@ const paymentMethods = [
   { id: 'installment', label: 'Trả góp qua thẻ' },
 ] as const;
 type PaymentMethod = typeof paymentMethods[number]['id'];
+const installmentAvailable = ref(false);
+let active = true;
+let installmentChecked = false;
+let installmentCheckPromise: Promise<void> | null = null;
+const visiblePaymentMethods = computed(() =>
+  paymentMethods.filter(method => method.id !== 'installment' || installmentAvailable.value)
+);
 const paymentMethod = ref<Exclude<PaymentMethod, 'vnpay'> | null>(null);
 const reviewRequired = ref(false);
 const busy = ref(false);
@@ -333,14 +340,35 @@ async function lookup(source: 'manual' | 'history' = 'manual') {
       ? 'Không tìm thấy đúng mã hóa đơn này.' : 'Không thể tra cứu hóa đơn. Thử lại để đối chiếu.';
   } finally { if (ticket === version) busy.value = false; }
 }
+async function ensureInstallmentAvailability() {
+  if (!active || !allowed.value || installmentChecked) return;
+  if (installmentCheckPromise) return installmentCheckPromise;
+  installmentCheckPromise = (async () => {
+    try {
+      const [prod, sandbox] = await Promise.all([
+        typeof vnpay.installmentEnabled === 'function' ? vnpay.installmentEnabled().catch(() => false) : Promise.resolve(false),
+        typeof vnpay.installmentSandboxEnabled === 'function' ? vnpay.installmentSandboxEnabled().catch(() => false) : Promise.resolve(false),
+      ]);
+      if (active && allowed.value) {
+        installmentAvailable.value = Boolean(prod || sandbox);
+        installmentChecked = true;
+      }
+    } finally {
+      installmentCheckPromise = null;
+    }
+  })();
+  return installmentCheckPromise;
+}
 function openPayment() {
   if (!eligible.value || !confirmed.value || busy.value) return;
   paymentMethod.value = null;
   paymentOpen.value = true;
+  void ensureInstallmentAvailability();
   void nextTick(() => paymentHeading.value?.focus());
 }
 async function choosePaymentMethod(method: PaymentMethod) {
   if (!allowed.value || !paymentOpen.value || !canCollect.value || !canChangeMethod.value || !invoice.value) return;
+  if (method === 'installment' && !installmentAvailable.value) return;
   error.value = '';
   if (method !== 'vnpay') {
     paymentMethod.value = method;
@@ -432,6 +460,10 @@ async function refresh() {
   finally { if (ticket === version) busy.value = false; }
 }
 onUnmounted(() => {
+  active = false;
+  installmentAvailable.value = false;
+  installmentChecked = false;
+  installmentCheckPromise = null;
   version++;
   detailDialogEl?.close();
   detailDialogEl = null;

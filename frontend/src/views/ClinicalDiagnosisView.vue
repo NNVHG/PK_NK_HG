@@ -181,23 +181,30 @@
             <div class="pre-exam-card">
               <h3>Sinh hiệu tiền khám</h3>
               <p v-if="vitalSignsError" class="muted-note" role="status">{{ vitalSignsError }}</p>
-              <div v-else-if="vitals" class="vitals-grid">
-                <div class="vital-tile">
-                  <span class="vital-label">Huyết áp</span>
-                  <strong>{{ vitals.systolicBp ?? '—' }}/{{ vitals.diastolicBp ?? '—' }}</strong>
-                  <span class="vital-unit">mmHg</span>
+              <template v-else-if="vitals">
+                <div class="vitals-grid">
+                  <div class="vital-tile" :class="{ 'vital-tile--warning': bpAlertLevel === 'warning', 'vital-tile--critical': bpAlertLevel === 'critical' }">
+                    <span class="vital-label">Huyết áp</span>
+                    <strong>{{ vitals.systolicBp ?? '—' }}/{{ vitals.diastolicBp ?? '—' }}</strong>
+                    <span class="vital-unit">mmHg</span>
+                  </div>
+                  <div class="vital-tile" :class="{ 'vital-tile--warning': pulseAlert }">
+                    <span class="vital-label">Mạch</span>
+                    <strong>{{ vitals.pulseBpm ?? '—' }}</strong>
+                    <span class="vital-unit">lần/phút</span>
+                  </div>
+                  <div class="vital-tile" :class="{ 'vital-tile--warning': tempAlert }">
+                    <span class="vital-label">Nhiệt độ</span>
+                    <strong>{{ vitals.temperatureC ?? '—' }}</strong>
+                    <span class="vital-unit">°C</span>
+                  </div>
                 </div>
-                <div class="vital-tile">
-                  <span class="vital-label">Mạch</span>
-                  <strong>{{ vitals.pulseBpm ?? '—' }}</strong>
-                  <span class="vital-unit">lần/phút</span>
-                </div>
-                <div class="vital-tile">
-                  <span class="vital-label">Nhiệt độ</span>
-                  <strong>{{ vitals.temperatureC ?? '—' }}</strong>
-                  <span class="vital-unit">°C</span>
-                </div>
-              </div>
+                <ul v-if="vitalAlerts.length" class="vital-alerts-list" role="alert" aria-label="Cảnh báo chỉ số sinh hiệu">
+                  <li v-for="(item, idx) in vitalAlerts" :key="idx" :class="'vital-alert-item--' + item.level">
+                    ⚠️ {{ item.text }}
+                  </li>
+                </ul>
+              </template>
               <p v-else class="muted-note">Chưa có số đo sinh hiệu ở lần khám này.</p>
 
               <div v-if="auth.role === 'ADMIN' && !visit.isLocked" class="admin-assign-box">
@@ -260,23 +267,30 @@
               <div class="side-card vitals-card">
                 <h3>Sinh hiệu lần khám</h3>
                 <p v-if="vitalSignsError" class="muted-note" role="status">{{ vitalSignsError }}</p>
-                <div v-else-if="vitals" class="vitals-grid compact">
-                  <div class="vital-tile">
-                    <span class="vital-label">Huyết áp</span>
-                    <strong>{{ vitals.systolicBp ?? '—' }}/{{ vitals.diastolicBp ?? '—' }}</strong>
-                    <span class="vital-unit">mmHg</span>
+                <template v-else-if="vitals">
+                  <div class="vitals-grid compact">
+                    <div class="vital-tile" :class="{ 'vital-tile--warning': bpAlertLevel === 'warning', 'vital-tile--critical': bpAlertLevel === 'critical' }">
+                      <span class="vital-label">Huyết áp</span>
+                      <strong>{{ vitals.systolicBp ?? '—' }}/{{ vitals.diastolicBp ?? '—' }}</strong>
+                      <span class="vital-unit">mmHg</span>
+                    </div>
+                    <div class="vital-tile" :class="{ 'vital-tile--warning': pulseAlert }">
+                      <span class="vital-label">Mạch</span>
+                      <strong>{{ vitals.pulseBpm ?? '—' }}</strong>
+                      <span class="vital-unit">l/ph</span>
+                    </div>
+                    <div class="vital-tile" :class="{ 'vital-tile--warning': tempAlert }">
+                      <span class="vital-label">Nhiệt độ</span>
+                      <strong>{{ vitals.temperatureC ?? '—' }}</strong>
+                      <span class="vital-unit">°C</span>
+                    </div>
                   </div>
-                  <div class="vital-tile">
-                    <span class="vital-label">Mạch</span>
-                    <strong>{{ vitals.pulseBpm ?? '—' }}</strong>
-                    <span class="vital-unit">l/ph</span>
-                  </div>
-                  <div class="vital-tile">
-                    <span class="vital-label">Nhiệt độ</span>
-                    <strong>{{ vitals.temperatureC ?? '—' }}</strong>
-                    <span class="vital-unit">°C</span>
-                  </div>
-                </div>
+                  <ul v-if="vitalAlerts.length" class="vital-alerts-list" role="alert" aria-label="Cảnh báo chỉ số sinh hiệu">
+                    <li v-for="(item, idx) in vitalAlerts" :key="idx" :class="'vital-alert-item--' + item.level">
+                      ⚠️ {{ item.text }}
+                    </li>
+                  </ul>
+                </template>
                 <p v-else class="muted-note">Chưa có số đo sinh hiệu ở lần khám này.</p>
               </div>
 
@@ -426,6 +440,49 @@ const canCancelConsultation = computed(() => !needsReview.value && !visit.value?
   && (auth.role === 'ADMIN' || visit.value?.dentistId === auth.user?.userId));
 const dirty = computed(() => canEdit.value && Boolean(visit.value)
   && (diagnosis.value !== (visit.value?.diagnosis ?? '') || clinicalNotes.value !== (visit.value?.clinicalNotes ?? '')));
+const bpAlertLevel = computed<'critical' | 'warning' | null>(() => {
+  const v = vitals.value;
+  if (!v) return null;
+  const s = v.systolicBp, d = v.diastolicBp;
+  if ((s != null && s >= 180) || (d != null && d >= 110)) return 'critical';
+  if ((s != null && (s >= 140 || s < 90)) || (d != null && (d >= 90 || d < 60))) return 'warning';
+  return null;
+});
+const pulseAlert = computed(() => {
+  const p = vitals.value?.pulseBpm;
+  return p != null && (p > 100 || p < 60);
+});
+const tempAlert = computed(() => {
+  const t = vitals.value?.temperatureC;
+  return t != null && (t >= 37.5 || t < 35.5);
+});
+const vitalAlerts = computed<Array<{ level: 'critical' | 'warning'; text: string }>>(() => {
+  const v = vitals.value;
+  if (!v) return [];
+  const list: Array<{ level: 'critical' | 'warning'; text: string }> = [];
+  const s = v.systolicBp, d = v.diastolicBp, p = v.pulseBpm, t = v.temperatureC;
+  if (s != null || d != null) {
+    const bpText = `${s ?? '—'}/${d ?? '—'}`;
+    if ((s != null && s >= 180) || (d != null && d >= 110)) {
+      list.push({ level: 'critical', text: `Huyết áp rất cao (${bpText} mmHg) — cân nhắc hoãn tiêm tê co mạch hoặc thủ thuật xâm lấn.` });
+    } else if ((s != null && s >= 140) || (d != null && d >= 90)) {
+      list.push({ level: 'warning', text: `Huyết áp cao (${bpText} mmHg ≥ 140/90) — lưu ý kiểm soát trước khi tiêm tê hoặc làm thủ thuật.` });
+    } else if ((s != null && s < 90) || (d != null && d < 60)) {
+      list.push({ level: 'warning', text: `Huyết áp thấp (${bpText} mmHg) — theo dõi sát tư thế ghế và toàn trạng.` });
+    }
+  }
+  if (p != null && p > 100) {
+    list.push({ level: 'warning', text: `Mạch nhanh (${p} lần/phút > 100) — đánh giá lo âu, đau hoặc bệnh lý tim mạch.` });
+  } else if (p != null && p < 60) {
+    list.push({ level: 'warning', text: `Mạch chậm (${p} lần/phút < 60) — lưu ý theo dõi tuần hoàn.` });
+  }
+  if (t != null && t >= 37.5) {
+    list.push({ level: 'warning', text: `Thân nhiệt tăng (${t} °C ≥ 37.5 °C) — lưu ý dấu hiệu nhiễm trùng toàn thân.` });
+  } else if (t != null && t < 35.5) {
+    list.push({ level: 'warning', text: `Thân nhiệt thấp (${t} °C < 35.5 °C) — kiểm tra lại phép đo.` });
+  }
+  return list;
+});
 const visitStatusLabel = computed(() => formatClinicalVisitStatus(visit.value?.status));
 usePreExamUpdates(() => !loadingVisit.value && visit.value && !visit.value.isLocked &&
   ['Created', 'InProgress'].includes(visit.value.status) ? visit.value.patientId : undefined, refreshPreExam);
@@ -932,6 +989,14 @@ onUnmounted(() => { life++; queueVersion++; visitVersion++; dentistVersion++; pr
 .record-val { white-space: pre-wrap; overflow-wrap: anywhere; }
 .alert-box { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; border-radius: 8px; padding: 0.65rem 0.8rem; }
 .alert-error { color: #8d2624; background: #fff0ed; }
+.vital-tile--warning { border-color: #f59e0b; background: #fffbeb; color: #92400e; }
+.vital-tile--critical { border-color: #ef4444; background: #fef2f2; color: #991b1b; }
+.vital-alerts-list {
+  display: grid; gap: 0.35rem; margin: 0.55rem 0 0; padding: 0; list-style: none; font-size: 0.84rem; line-height: 1.4;
+}
+.vital-alerts-list li { padding: 0.45rem 0.65rem; border-radius: 8px; font-weight: 600; }
+.vital-alert-item--warning { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; }
+.vital-alert-item--critical { background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; }
 .alert-warning { color: #71401a; background: #fff3db; }
 .alert-success { margin-block: 0.25rem; color: #215732; background: #e8f6ed; }
 .link-inline { color: #1e5273; font-weight: 650; }
