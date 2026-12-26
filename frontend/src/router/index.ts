@@ -308,6 +308,11 @@ router.beforeEach((to, _from, next) => {
   const isStaff = staffRoles.includes(userRole);
   const isPatient = userRole === 'PATIENT';
 
+  // 0. Lối tắt công khai mở màn hình TV gọi số (/?tv=1) — hoạt động ngay cả khi đang đăng nhập hoặc trên hosting tĩnh
+  if (to.path === '/' && to.query.tv === '1') {
+    return next({ path: '/queue/display', replace: true });
+  }
+
   // 1. Tuyến yêu cầu đăng nhập nhưng chưa xác thực
   if (to.meta.requiresAuth && !authStore.isAuthenticated) {
     return next({ name: 'login', query: { redirect: to.fullPath } });

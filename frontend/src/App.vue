@@ -320,6 +320,12 @@
               <span class="nav-label">Hồ sơ bệnh nhân</span>
             </router-link>
           </template>
+
+          <span v-if="isAdmin" class="nav-caption caption-admin">Màn Hình Phòng Chờ</span>
+          <a href="/?tv=1" target="_blank" rel="noopener" title="Mở màn hình TV gọi số phòng chờ ở tab mới">
+            <svg class="nav-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            <span class="nav-label">TV gọi số phòng chờ ↗</span>
+          </a>
         </nav>
       </div>
     </header>
@@ -1032,7 +1038,12 @@ watch([workspaceDialog, showWorkspaceModal], ([dialog, open]) => {
   if (!open && dialog.open) dialog.close();
 }, { flush: 'post' });
 
-watch(() => `${authStore.isAuthenticated}:${authStore.role ?? ''}:${route.path}`, () => {
+watch(() => `${authStore.isAuthenticated}:${authStore.role ?? ''}:${route.path}:${route.matched.length}:${route.query.tv ?? ''}`, () => {
+  if (route.matched.length === 0) return;
+  if (route.path === '/' && route.query.tv === '1') {
+    void router.replace('/queue/display');
+    return;
+  }
   if (!authStore.isAuthenticated) return;
   if (route.path === '/' || route.path === '/login') {
     if (isPatient.value) {

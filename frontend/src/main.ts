@@ -30,7 +30,7 @@ const PUBLIC_DISPLAY_PATHS = new Set(['/queue/display', '/queue/public-monitor']
 function syncRouteOnSessionSwitch(event: Event) {
   const detail = (event as CustomEvent<{ userChanged?: boolean; roleCode?: string }>).detail;
   const currentRoute = router.currentRoute.value;
-  if (PUBLIC_DISPLAY_PATHS.has(currentRoute.path)) return;
+  if (PUBLIC_DISPLAY_PATHS.has(currentRoute.path) || currentRoute.query?.tv === '1') return;
   const targetPath = detail?.roleCode === 'PATIENT' ? '/patient/dashboard' : '/management/dashboard';
   if (currentRoute.meta?.guestOnly || detail?.userChanged) {
     void router.replace(targetPath);
@@ -45,4 +45,10 @@ router.afterEach(installVietnameseFormValidation(document));
 app.use(pinia);
 app.use(router);
 
-app.mount('#app');
+if (typeof router.isReady === 'function') {
+  void router.isReady().finally(() => {
+    app.mount('#app');
+  });
+} else {
+  app.mount('#app');
+}

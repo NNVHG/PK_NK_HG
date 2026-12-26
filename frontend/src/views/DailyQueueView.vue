@@ -17,7 +17,7 @@
         <RouterLink v-if="canViewBookingRequests" to="/management/queue/check-in">
           Lịch Hẹn Chờ Đến
         </RouterLink>
-        <RouterLink to="/queue/display" target="_blank" rel="noopener">
+        <RouterLink :to="{ path: '/', query: { tv: '1' } }" target="_blank" rel="noopener">
           TV phòng chờ <span aria-hidden="true">↗</span>
         </RouterLink>
       </nav>
