@@ -14,6 +14,10 @@ services:
         value: "true"
       - key: Seed__DemoUsers
         value: "true"
+      - key: DevelopmentOtp__Enabled
+        value: "true"
+      - key: DevelopmentOtp__AllowRemoteDemo
+        value: "true"
       - key: ConnectionStrings__Default
         sync: false
       - key: Jwt__Secret

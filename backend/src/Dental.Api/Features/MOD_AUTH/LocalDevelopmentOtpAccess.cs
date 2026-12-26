@@ -12,9 +12,14 @@ public sealed class LocalDevelopmentOtpAccess(
         get
         {
             var context = contextAccessor.HttpContext;
-            return context is not null && environment.IsDevelopment()
-                && configuration.GetValue<bool>("DevelopmentOtp:Enabled")
-                && !configuration.GetValue<bool>("ReverseProxy:TrustForwardedHeaders")
+            if (context is null || !environment.IsDevelopment()
+                || !configuration.GetValue<bool>("DevelopmentOtp:Enabled"))
+                return false;
+
+            if (configuration.GetValue<bool>("DevelopmentOtp:AllowRemoteDemo"))
+                return true;
+
+            return !configuration.GetValue<bool>("ReverseProxy:TrustForwardedHeaders")
                 && context.Request.Host.Host is "localhost" or "127.0.0.1" or "[::1]"
                 && IsLoopback(context.Connection.RemoteIpAddress)
                 && IsLoopback(context.Connection.LocalIpAddress)
