@@ -2,6 +2,7 @@ using Dental.Application.Common;
 using Dental.Application.Interfaces;
 using Dental.Domain.Constants;
 using Dental.Domain.Entities;
+using Dental.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -15,7 +16,11 @@ public static partial class ClinicalDemoDataSeeder
     public static async Task SeedAsync(DentalDbContext db, ILogger logger, IKeyedIdentityHasher identityHasher,
         CancellationToken ct = default)
     {
-        if (await db.Patients.AnyAsync(ct)) return;
+        if (await db.Patients.AnyAsync(ct))
+        {
+            await EnsurePrimaryDemoPatientIdentityAsync(db, logger, identityHasher, ct);
+            return;
+        }
 
         var users = await db.Users.ToDictionaryAsync(u => u.Phone, u => u, ct);
         if (!users.TryGetValue("0900000002", out var receptionist1) ||
@@ -51,5 +56,65 @@ public static partial class ClinicalDemoDataSeeder
         await SeedClinicalAndInventoryAsync(db, p1, p2, p4, v1, v2, v3, v4, dentist1, dentist2, receptionist1, assistant1, adminId, today, now, ct);
 
         logger.LogInformation("ClinicalDemoDataSeeder: Hoàn tất seed dữ liệu lâm sàng và vận hành demo.");
+    }
+
+    private static async Task EnsurePrimaryDemoPatientIdentityAsync(
+        DentalDbContext db, ILogger logger, IKeyedIdentityHasher identityHasher, CancellationToken ct)
+    {
+        const string demoPhone = "0900000005";
+        const string demoCccd = "074088001234";
+        var demoUser = await db.Users.Include(u => u.Role)
+            .FirstOrDefaultAsync(u => u.Phone == demoPhone, ct);
+        if (demoUser is null || demoUser.Role.RoleCode != RoleCodes.Patient) return;
+
+        var expectedHash = identityHasher.Hash(demoCccd);
+        var expectedMasked = identityHasher.Mask(demoCccd);
+        var patient = await db.Patients
+            .FirstOrDefaultAsync(p => p.UserId == demoUser.UserId || p.CitizenIdHash == expectedHash, ct);
+
+        if (patient is null)
+        {
+            db.Patients.Add(new Patient
+            {
+                FullName = "Nguyễn Văn An",
+                DateOfBirth = new DateOnly(1988, 5, 12),
+                Gender = "Nam",
+                Phone = demoPhone,
+                Email = "nguyenvanan@demo.vn",
+                Address = "45 Lê Lợi, TP. Thủ Dầu Một, Bình Dương",
+                CitizenIdHash = expectedHash,
+                CitizenIdMasked = expectedMasked,
+                DocumentType = IdentityDocumentType.CitizenId,
+                HashScheme = IdentityHashScheme.HmacCanonical,
+                IdentityKeyVersion = identityHasher.CurrentVersion,
+                CitizenIdVersion = 1,
+                UserId = demoUser.UserId,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow,
+            });
+            if (!demoUser.IsActive) demoUser.IsActive = true;
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("ClinicalDemoDataSeeder: Đã bổ sung hồ sơ bệnh nhân demo {Phone}.", demoPhone);
+            return;
+        }
+
+        var changed = false;
+        if (patient.UserId != demoUser.UserId) { patient.UserId = demoUser.UserId; changed = true; }
+        if (!patient.IsActive) { patient.IsActive = true; changed = true; }
+        if (patient.Phone != demoPhone) { patient.Phone = demoPhone; changed = true; }
+        if (patient.DateOfBirth == default) { patient.DateOfBirth = new DateOnly(1988, 5, 12); changed = true; }
+        if (patient.CitizenIdHash != expectedHash) { patient.CitizenIdHash = expectedHash; changed = true; }
+        if (patient.CitizenIdMasked != expectedMasked) { patient.CitizenIdMasked = expectedMasked; changed = true; }
+        if (patient.DocumentType != IdentityDocumentType.CitizenId) { patient.DocumentType = IdentityDocumentType.CitizenId; changed = true; }
+        if (patient.HashScheme != IdentityHashScheme.HmacCanonical) { patient.HashScheme = IdentityHashScheme.HmacCanonical; changed = true; }
+        if (patient.IdentityKeyVersion != identityHasher.CurrentVersion) { patient.IdentityKeyVersion = identityHasher.CurrentVersion; changed = true; }
+        if (!demoUser.IsActive) { demoUser.IsActive = true; changed = true; }
+
+        if (changed)
+        {
+            patient.UpdatedAt = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("ClinicalDemoDataSeeder: Đã đồng bộ định danh bệnh nhân demo {Phone}.", demoPhone);
+        }
     }
 }
