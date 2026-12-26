@@ -36,6 +36,8 @@ public interface IPasswordRecoveryDelivery
 {
     bool IsConfigured { get; }
     bool ShowDevelopmentCode => false;
+    bool CanFallbackToDevelopmentCode => false;
+    Task<bool> TrySendDirectAsync(string phone, RecoveryCode code, CancellationToken ct) => Task.FromResult(false);
     bool Enqueue(string phone, RecoveryCode code);
 }
 
@@ -113,8 +115,18 @@ public sealed class PasswordRecoveryService(IPasswordRecoveryRepository reposito
         // Unknown/inactive accounts receive an indistinguishable challenge but never an SMS or reset grant.
         // Enqueue without awaiting external delivery: provider latency must not identify registered accounts.
         var showDevelopmentCode = sms.ShowDevelopmentCode;
-        if (account is not null && !showDevelopmentCode && !sms.Enqueue(account.Phone, code))
-            codes.Revoke(request.Phone, code.ChallengeId);
+        if (account is not null && !showDevelopmentCode)
+        {
+            if (sms.CanFallbackToDevelopmentCode)
+            {
+                if (!await sms.TrySendDirectAsync(account.Phone, code, ct))
+                    showDevelopmentCode = true;
+            }
+            else if (!sms.Enqueue(account.Phone, code))
+            {
+                codes.Revoke(request.Phone, code.ChallengeId);
+            }
+        }
         return Result<RecoveryResponse>.Success(new(code.ChallengeId, DevelopmentCode: showDevelopmentCode && account is not null ? code.Code : null));
     }
 

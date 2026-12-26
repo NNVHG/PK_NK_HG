@@ -37,6 +37,8 @@ public interface IPatientActivationDelivery
 {
     bool IsConfigured { get; }
     bool ShowDevelopmentCode => false;
+    bool CanFallbackToDevelopmentCode => false;
+    Task<bool> TrySendDirectAsync(ActivationDispatch dispatch, CancellationToken ct) => Task.FromResult(false);
     bool Enqueue(ActivationDispatch dispatch);
 }
 public interface IPatientActivationSms
@@ -112,7 +114,18 @@ public sealed class PatientActivationService(IPatientActivationRepository reposi
         if (issued.IsFailure) return Result<ActivationChallenge>.Failure(issued.Error);
         var dispatch = issued.Value!;
         var showDevelopmentCode = delivery.ShowDevelopmentCode;
-        if (account is not null && validPassword && !showDevelopmentCode && !delivery.Enqueue(dispatch)) proofs.Revoke(phone, dispatch.ChallengeId);
+        if (account is not null && validPassword && !showDevelopmentCode)
+        {
+            if (delivery.CanFallbackToDevelopmentCode)
+            {
+                if (!await delivery.TrySendDirectAsync(dispatch, ct))
+                    showDevelopmentCode = true;
+            }
+            else if (!delivery.Enqueue(dispatch))
+            {
+                proofs.Revoke(phone, dispatch.ChallengeId);
+            }
+        }
         return Result<ActivationChallenge>.Success(new(dispatch.ChallengeId, DevelopmentCode: showDevelopmentCode && account is not null && validPassword ? dispatch.Code : null));
     }
     public async Task<Result<ActivationGrant>> VerifyAsync(ActivationVerification request, CancellationToken ct = default)
