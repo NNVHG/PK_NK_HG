@@ -120,6 +120,8 @@ public static partial class ClinicalDemoDataSeeder
         }
     }
 
+    public static string BuildLegacySettlementReference(int invoiceId) => $"STL-INV-{invoiceId}";
+
     private static async Task SettleLegacyDemoPartialInvoicesAsync(
         DentalDbContext db, ILogger logger, CancellationToken ct)
     {
@@ -141,7 +143,7 @@ public static partial class ClinicalDemoDataSeeder
                     AmountTendered = remaining,
                     ChangeAmount = 0m,
                     PaymentMethod = "BankTransfer",
-                    TransactionReference = $"SETTLE-{invoice.InvoiceCode}",
+                    TransactionReference = BuildLegacySettlementReference(invoice.Id),
                     Source = "ManualConfirm",
                     BankReceivedAmount = remaining,
                     CashierId = invoice.CreatedByUserId,
