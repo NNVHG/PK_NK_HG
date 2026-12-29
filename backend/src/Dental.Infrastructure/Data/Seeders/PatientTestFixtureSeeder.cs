@@ -146,7 +146,7 @@ public static class PatientTestFixtureSeeder
             var v105 = NewVisit(p105, dentist1, dentist1, VisitStatuses.Completed,
                 UtcAt(fixtureDate, new(9, 30)), UtcAt(fixtureDate, new(10, 30)), room1?.Id, true, UtcAt(fixtureDate, new(9, 30)), "NK006", "Dữ liệu giả lập, chỉ phục vụ cảnh báo trên giao diện.");
             var v106 = NewVisit(p106, dentist1, dentist2, VisitStatuses.InProgress,
-                now.AddHours(-1), null, null, false, now.AddHours(-1), "NK017", "Ca giả lập đã được bàn giao và đang tạm dừng.");
+                now.AddHours(-1), null, null, false, now.AddHours(-1), "NK017", "Ca giả lập quay lại hàng chờ sau chụp X-quang.");
             var v107 = NewVisit(p107, dentist1, dentist1, VisitStatuses.Completed,
                 UtcAt(today.AddDays(-1), new(14, 0)), UtcAt(today.AddDays(-1), new(14, 20)), room1?.Id, true, UtcAt(today.AddDays(-1), new(14, 0)), "NK002", "Dữ liệu giả lập.");
 
@@ -171,14 +171,14 @@ public static class PatientTestFixtureSeeder
             [History(null, QueueStatus.Waiting, receptionist.UserId, UtcAt(fixtureDate, new(7, 50)), "Tiếp đón"), History(QueueStatus.Waiting, QueueStatus.InConsultation, dentist1.UserId, UtcAt(fixtureDate, new(8, 0)), "Bắt đầu khám"), History(QueueStatus.InConsultation, QueueStatus.Completed, dentist1.UserId, UtcAt(fixtureDate, new(9, 0)), "Hoàn tất ca khám")]);
             var queue103 = NewQueue(p103, appointments.Completed103, v103Complete, fixtureDate, nextFixtureQueue++, QueueStatus.Completed,
             [History(null, QueueStatus.Waiting, receptionist.UserId, UtcAt(fixtureDate, new(10, 50)), "Tiếp đón"), History(QueueStatus.Waiting, QueueStatus.InConsultation, dentist1.UserId, UtcAt(fixtureDate, new(11, 0)), "Bắt đầu khám"), History(QueueStatus.InConsultation, QueueStatus.Completed, dentist1.UserId, UtcAt(fixtureDate, new(11, 20)), "Hoàn tất ca khám")]);
-            var queue106 = NewQueue(p106, null, v106, today, nextTodayQueue++, QueueStatus.Paused,
+            var queue106 = NewQueue(p106, null, v106, today, nextTodayQueue++, QueueStatus.Waiting,
             [
                 History(null, QueueStatus.Waiting, receptionist.UserId, now.AddHours(-2), "Tiếp đón"),
                 History(QueueStatus.Waiting, QueueStatus.InConsultation, dentist1.UserId, now.AddHours(-1), "Bắt đầu khám"),
-                History(QueueStatus.InConsultation, QueueStatus.Paused, dentist1.UserId, now.AddMinutes(-45), "Tạm dừng để bàn giao ca"),
-                History(QueueStatus.Paused, QueueStatus.InConsultation, dentist2.UserId, now.AddMinutes(-30), "Nha sĩ tiếp nhận tiếp tục cùng Visit"),
-                History(QueueStatus.InConsultation, QueueStatus.Paused, dentist2.UserId, now.AddMinutes(-20), "Tạm dừng tại phòng tiếp nhận"),
+                History(QueueStatus.InConsultation, QueueStatus.InImaging, dentist1.UserId, now.AddMinutes(-45), "Chụp X-quang kiểm tra"),
+                History(QueueStatus.InImaging, QueueStatus.Waiting, assistant.UserId, now.AddMinutes(-20), "Hoàn tất chụp X-quang, chờ gọi lại"),
             ]);
+            queue106.DentistId = dentist2.UserId;
             var queue105 = NewQueue(p105, appointments.Completed105, v105, fixtureDate, nextFixtureQueue++, QueueStatus.Completed,
             [History(null, QueueStatus.Waiting, receptionist.UserId, UtcAt(fixtureDate, new(9, 20)), "Tiếp đón"), History(QueueStatus.Waiting, QueueStatus.InConsultation, dentist1.UserId, UtcAt(fixtureDate, new(9, 30)), "Bắt đầu khám"), History(QueueStatus.InConsultation, QueueStatus.Completed, dentist1.UserId, UtcAt(fixtureDate, new(10, 30)), "Hoàn tất ca khám")]);
             var queue107 = NewQueue(p107, appointments.Completed107, v107, today.AddDays(-1), nextYesterdayQueue, QueueStatus.Completed,
@@ -509,7 +509,7 @@ public static class PatientTestFixtureSeeder
             new Appointment { PatientId = p101.PatientId, AppointmentDate = dueDate, SlotTime = dueSlot, SlotDurationMinutes = 30, Status = dueToday ? AppointmentStatuses.CheckedIn : AppointmentStatuses.Completed, Notes = "[APT-DESK-NOW-01] Lịch đặt tại quầy giả lập.", CreatedByUserId = receptionist.UserId, CreatedAt = UtcAt(dueDate, dueSlot) },
             new Appointment { PatientId = p101.PatientId, AppointmentDate = fixtureDate, SlotTime = new(8, 0), SlotDurationMinutes = 30, Status = AppointmentStatuses.Completed, Notes = "[VIS-TST-101-01] Lịch hoàn tất giả lập.", CreatedByUserId = receptionist.UserId, CreatedAt = UtcAt(fixtureDate, new(7, 45)) },
             new Appointment { PatientId = p103.PatientId, AppointmentDate = fixtureDate, SlotTime = new(11, 0), SlotDurationMinutes = 30, Status = AppointmentStatuses.Completed, Notes = "[VIS-TST-103-02] Lịch hoàn tất giả lập.", CreatedByUserId = receptionist.UserId, CreatedAt = UtcAt(fixtureDate, new(10, 45)) },
-            new Appointment { PatientId = p105.PatientId, AppointmentDate = fixtureDate, SlotTime = new(9, 30), SlotDurationMinutes = 30, Status = AppointmentStatuses.Completed, Notes = "[INV-TST-105-PARTIAL] Lịch hoàn tất giả lập.", CreatedByUserId = receptionist.UserId, CreatedAt = UtcAt(fixtureDate, new(9, 15)) },
+            new Appointment { PatientId = p105.PatientId, AppointmentDate = fixtureDate, SlotTime = new(9, 30), SlotDurationMinutes = 30, Status = AppointmentStatuses.Completed, Notes = "[INV-TST-105-PAID] Lịch hoàn tất giả lập.", CreatedByUserId = receptionist.UserId, CreatedAt = UtcAt(fixtureDate, new(9, 15)) },
             new Appointment { PatientId = p107.PatientId, AppointmentDate = today.AddDays(-1), SlotTime = new(14, 0), SlotDurationMinutes = 30, Status = AppointmentStatuses.Completed, Notes = "[VIS-TST-107-01] Lịch hoàn tất giả lập.", CreatedByUserId = receptionist.UserId, CreatedAt = UtcAt(today.AddDays(-1), new(13, 45)) });
         db.Appointments.AddRange(appointments.Counter, appointments.Completed101, appointments.Completed103, appointments.Completed105, appointments.Completed107);
         db.Appointments.Add(new Appointment
@@ -530,7 +530,7 @@ public static class PatientTestFixtureSeeder
             SlotTime = new(9, 0),
             SlotDurationMinutes = 30,
             Status = AppointmentStatuses.Scheduled,
-            Notes = "[APT-DESK-LATER-01] Lịch tương lai giả lập để thử nhắc dư nợ.",
+            Notes = "[APT-DESK-LATER-01] Lịch tương lai giả lập.",
             CreatedByUserId = receptionist.UserId,
             CreatedAt = DateTime.UtcNow,
         });
@@ -738,7 +738,7 @@ public static class PatientTestFixtureSeeder
         return new PrescriptionSet(rx101, rx105, rxOld, rxNew);
     }
 
-    private sealed record InvoiceSet(Invoice Paid101, Invoice Partial105, Invoice Draft103, Invoice Cancelled107);
+    private sealed record InvoiceSet(Invoice Paid101, Invoice Paid105, Invoice Draft103, Invoice Cancelled107);
 
     private static async Task<InvoiceSet> SeedInvoicesAsync(
         DentalDbContext db, Visit v101, Visit v103, Visit v105, Visit v107, ServiceSet services,
@@ -777,22 +777,22 @@ public static class PatientTestFixtureSeeder
         ], 50000m);
         paid.PaidAmount = paid.TotalAmount - paid.DiscountAmount;
 
-        var partial = Make(v105, InvoiceStatus.PartiallyPaid, v105.EndedAt!.Value,
+        var paid105 = Make(v105, InvoiceStatus.Paid, v105.EndedAt!.Value,
         [ServiceInvoiceItem(services.S105Implant), ServiceInvoiceItem(services.S105Consult), MedicineInvoiceItem(rx105Item)]);
-        partial.PaidAmount = 900000m;
+        paid105.PaidAmount = paid105.TotalAmount - paid105.DiscountAmount;
 
         var draft = Make(v103, InvoiceStatus.PendingPayment, v103.EndedAt!.Value, [ServiceInvoiceItem(services.S103)]);
         var cancelled = Make(v107, InvoiceStatus.Cancelled, v107.EndedAt!.Value, [ServiceInvoiceItem(services.S107Cleaning)]);
 
-        db.Invoices.AddRange(paid, partial, draft, cancelled);
+        db.Invoices.AddRange(paid, paid105, draft, cancelled);
         prescriptions.Rx101.Invoice = paid;
-        prescriptions.Rx105.Invoice = partial;
+        prescriptions.Rx105.Invoice = paid105;
         db.AuditLogs.Add(new AuditLog
         {
             UserId = cashier.UserId, Action = "INVOICE_DRAFT_CANCELLED", EntityType = "Invoice",
             Detail = "{\"reason\":\"Dữ liệu kiểm thử, chưa thu tiền\"}", CreatedAt = DateTime.UtcNow,
         });
-        return new InvoiceSet(paid, partial, draft, cancelled);
+        return new InvoiceSet(paid, paid105, draft, cancelled);
     }
 
     private static InvoiceItem ServiceInvoiceItem(VisitService service) => new()
@@ -821,23 +821,15 @@ public static class PatientTestFixtureSeeder
             },
             new PaymentTransaction
             {
-                Invoice = invoices.Partial105, Amount = 500000m, AmountTendered = 500000m, ChangeAmount = 0m,
-                PaymentMethod = "Cash", CashierId = cashier.UserId, PaidAt = paidAt.AddMinutes(10),
-                RequestId = FixtureGuid("INV-TST-105-CASH"), TransactionType = "Receipt", PrintCount = 0,
-                Note = "Đợt thu tiền mặt giả lập Development.",
-            },
-            new PaymentTransaction
-            {
-                Invoice = invoices.Partial105, Amount = 400000m, AmountTendered = 400000m, ChangeAmount = 0m,
-                PaymentMethod = "BankTransfer", CashierId = cashier.UserId, PaidAt = paidAt.AddMinutes(20),
+                Invoice = invoices.Paid105, Amount = invoices.Paid105.PaidAmount, AmountTendered = invoices.Paid105.PaidAmount, ChangeAmount = 0m,
+                PaymentMethod = "BankTransfer", CashierId = cashier.UserId, PaidAt = paidAt.AddMinutes(10),
                 RequestId = FixtureGuid("INV-TST-105-BANK"), TransactionType = "Receipt", PrintCount = 0,
-                TransactionReference = "TEST-BANK-2026-001", Source = "ManualConfirm", BankReceivedAmount = 400000m,
-                Note = "Chuyển khoản mẫu giả lập Development.",
+                TransactionReference = "TEST-BANK-2026-001", Source = "ManualConfirm", BankReceivedAmount = invoices.Paid105.PaidAmount,
+                Note = "Chuyển khoản thanh toán đủ giả lập Development.",
             });
         db.AuditLogs.AddRange(
             new AuditLog { UserId = cashier.UserId, Action = "PAYMENT_CONFIRMED", EntityType = "Invoice", Detail = "{\"method\":\"Cash\",\"amount\":510000,\"fixture\":true}", CreatedAt = paidAt },
-            new AuditLog { UserId = cashier.UserId, Action = "PAYMENT_CONFIRMED", EntityType = "Invoice", Detail = "{\"method\":\"Cash\",\"amount\":500000,\"fixture\":true}", CreatedAt = paidAt.AddMinutes(10) },
-            new AuditLog { UserId = cashier.UserId, Action = "PAYMENT_CONFIRMED", EntityType = "Invoice", Detail = "{\"method\":\"BankTransfer\",\"amount\":400000,\"fixture\":true}", CreatedAt = paidAt.AddMinutes(20) });
+            new AuditLog { UserId = cashier.UserId, Action = "PAYMENT_CONFIRMED", EntityType = "Invoice", Detail = $"{{\"method\":\"BankTransfer\",\"amount\":{invoices.Paid105.PaidAmount:0},\"fixture\":true}}", CreatedAt = paidAt.AddMinutes(10) });
     }
 
     private static async Task SeedSuppliesAsync(DentalDbContext db, Visit visit, User assistant, int adminId, DateTime now, CancellationToken ct)

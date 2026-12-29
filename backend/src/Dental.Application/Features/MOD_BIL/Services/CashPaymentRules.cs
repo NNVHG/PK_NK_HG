@@ -14,14 +14,13 @@ public static class CashPaymentRules
     public static Result Apply(Invoice invoice, decimal amount)
     {
         if (invoice.Visit.Status != VisitStatuses.Completed || !invoice.Visit.IsLocked ||
-            invoice.Status is not (InvoiceStatus.PendingPayment or InvoiceStatus.PartiallyPaid or InvoiceStatus.PartiallyRefunded))
-            return Result.Failure(new Error("BIL_031", "Chỉ thu tiền khi khám đã hoàn tất và hóa đơn còn nợ."));
-        if (amount <= 0 || decimal.Truncate(amount) != amount || invoice.PaidAmount < 0 ||
-            invoice.FinalAmount < invoice.PaidAmount || amount > invoice.FinalAmount - invoice.PaidAmount)
-            return Result.Failure(new Error("BIL_032", "Số tiền thanh toán không được vượt quá số tiền còn nợ của hóa đơn."));
-        invoice.PaidAmount += amount;
-        if (invoice.Status != InvoiceStatus.PartiallyRefunded)
-            invoice.Status = invoice.PaidAmount == invoice.FinalAmount ? InvoiceStatus.Paid : InvoiceStatus.PartiallyPaid;
+            invoice.Status != InvoiceStatus.PendingPayment)
+            return Result.Failure(new Error("BIL_031", "Chỉ thu tiền khi khám đã hoàn tất và hóa đơn đang chờ thanh toán."));
+        if (amount <= 0 || decimal.Truncate(amount) != amount || invoice.PaidAmount != 0 ||
+            invoice.FinalAmount <= 0 || amount != invoice.FinalAmount)
+            return Result.Failure(new Error("BIL_032", "Số tiền thanh toán phải bằng đúng tổng số tiền cần thanh toán của hóa đơn."));
+        invoice.PaidAmount = invoice.FinalAmount;
+        invoice.Status = InvoiceStatus.Paid;
         return Result.Success();
     }
 }

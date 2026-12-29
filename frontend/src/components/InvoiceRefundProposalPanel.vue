@@ -46,7 +46,7 @@
         <button :disabled="busy" @click="preview(proposal)">Xem trước đúng phạm vi đề xuất</button>
         <section v-if="decisions[proposal.id].preview" aria-label="Xem trước đề xuất">
           <p>Hoàn trả khách: <strong>{{ money(decisions[proposal.id].preview!.refundAmount) }}</strong></p>
-          <p>Giảm công nợ: {{ money(decisions[proposal.id].preview!.debtReduction) }} · Còn nợ: {{ money(decisions[proposal.id].preview!.remainingAfter) }}</p>
+          <p>Tổng còn lại: {{ money(decisions[proposal.id].preview!.totalAfter) }}</p>
           <label v-if="decisions[proposal.id].preview!.requiresLateApproval"><input v-model="decisions[proposal.id].late" type="checkbox" :disabled="busy" /> Admin xác nhận ngoại lệ quá hạn 7 ngày</label>
           <label v-if="decisions[proposal.id].preview!.requiresReserve"><input v-model="decisions[proposal.id].reserve" type="checkbox" :disabled="busy" /> Admin xác nhận xuất quỹ dự phòng</label>
           <label><input v-model="decisions[proposal.id].confirmed" type="checkbox" :disabled="busy" /> Tôi đã đối chiếu và duyệt đúng các dòng/số lượng trên</label>
@@ -72,7 +72,7 @@ const props = defineProps<{ invoice: InvoiceDraft }>();
 const emit = defineEmits<{ changed: [] }>();
 const auth = useAuthStore();
 const role = computed(() => auth.role ?? '');
-const canPropose = computed(() => [2, 3, 5].includes(props.invoice.status));
+const canPropose = computed(() => [3, 5].includes(props.invoice.status));
 const quantities = reactive<Record<number, number>>({});
 const reasonCode = ref('BILLING_ERROR'), reasonNotes = ref('');
 const proposals = ref<RefundProposal[]>([]), created = ref<RefundProposal | null>(null);

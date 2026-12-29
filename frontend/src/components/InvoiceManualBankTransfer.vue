@@ -6,7 +6,7 @@
     <button type="button" :disabled="busy" @click="load">Tải lại số dư</button>
     <p v-if="busy" role="status">Đang xử lý…</p>
     <p v-if="error" role="alert">{{ error }}</p>
-    <p v-if="state">Hóa đơn <strong>{{ state.invoiceCode }}</strong> · Còn nợ: {{ money(state.remainingAmount) }}</p>
+    <p v-if="state">Hóa đơn <strong>{{ state.invoiceCode }}</strong> · Cần thanh toán: {{ money(state.remainingAmount) }}</p>
     <p v-if="pending" role="status">Còn yêu cầu cần đối chiếu. Thử lại giữ nguyên số tiền và mã yêu cầu; không nhận thêm tiền khách.</p>
     <p v-if="state && !payable && !pending">Hóa đơn không còn ở trạng thái có thể thu thêm.</p>
     <form v-if="state && (payable || pending)" @submit.prevent="receive">
@@ -35,7 +35,7 @@
       <input id="manual-bank-reference" ref="referenceInput" v-model="reference" name="bankReference" type="text" autocomplete="off"
         minlength="6" maxlength="20" pattern="[A-Za-z0-9_-]{6,20}" required :disabled="busy || !!pending" aria-describedby="manual-bank-reference-help" />
       <p id="manual-bank-reference-help">Nhập đúng mã trên ngân hàng, phân biệt chữ hoa/thường; chỉ chữ, số, dấu gạch ngang hoặc gạch dưới.</p>
-      <p v-if="excess > 0" role="status">Chuyển dư {{ money(excess) }}. Hệ thống chỉ ghi giảm nợ bằng số còn phải thu và lưu phần dư để đối soát hoàn trả.</p>
+      <p v-if="excess > 0" role="status">Chuyển dư {{ money(excess) }}. Hệ thống chỉ ghi nhận đúng số tiền hóa đơn và lưu phần dư để đối soát hoàn trả.</p>
       <label><input v-model="confirmed" type="checkbox" required :disabled="busy" /> Tôi đã kiểm tra tiền thực vào ngân hàng, đúng hóa đơn, số tiền và mã giao dịch.</label>
       <button type="submit" :disabled="busy">{{ pending ? 'Kiểm tra / thử lại cùng giao dịch' : 'Xác nhận đã nhận tiền chuyển khoản' }}</button>
     </form>
@@ -73,8 +73,8 @@ const {
 const reference = ref(''), confirmed = ref(false), busy = ref(false), error = ref('');
 const amountInput = ref<HTMLInputElement | null>(null), referenceInput = ref<HTMLInputElement | null>(null);
 const canWrite = computed(() => ['ADMIN', 'RECEPTIONIST'].includes(auth.role));
-const payable = computed(() => !!state.value && [1, 2, 5].includes(state.value.status) && state.value.remainingAmount > 0);
-const validAmount = computed(() => Number.isSafeInteger(Number(amount.value)) && Number(amount.value) > 0);
+const payable = computed(() => !!state.value && state.value.status === 1 && state.value.remainingAmount > 0);
+const validAmount = computed(() => !!state.value && Number.isSafeInteger(Number(amount.value)) && Number(amount.value) >= state.value.remainingAmount && Number(amount.value) > 0);
 const validReference = computed(() => /^[A-Za-z0-9_-]{6,20}$/.test(reference.value));
 const excess = computed(() => Math.max(0, Number(amount.value) - (pending.value?.expectedRemainingAmount ?? state.value?.remainingAmount ?? 0)));
 const money = formatVnd;
@@ -94,7 +94,7 @@ async function load() {
 
 async function receive() {
   if (busy.value || !canWrite.value || !state.value || (!payable.value && !pending.value)) return;
-  if (!pending.value && !validAmount.value) { error.value = 'Số tiền phải là số nguyên đồng lớn hơn 0.'; amountInput.value?.focus(); return; }
+  if (!pending.value && !validAmount.value) { error.value = 'Số tiền chuyển khoản phải đủ để thanh toán toàn bộ hóa đơn.'; amountInput.value?.focus(); return; }
   if (!pending.value && !validReference.value) { error.value = 'Mã giao dịch cần 6–20 ký tự hợp lệ.'; referenceInput.value?.focus(); return; }
   if (!confirmed.value) { error.value = 'Cần xác nhận đã đối soát tiền thực vào tài khoản phòng khám.'; return; }
   const ticket = version, requestKey = key.value;

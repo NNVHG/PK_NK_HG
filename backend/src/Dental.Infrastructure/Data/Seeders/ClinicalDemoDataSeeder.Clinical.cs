@@ -69,8 +69,7 @@ public static partial class ClinicalDemoDataSeeder
             new ToothCondition { VisitId = v1.VisitId, ToothNumber = 36, Surface = "O", ConditionCode = "RESTORED", Note = "Trám Composite quang trùng hợp hoàn thiện", CreatedAt = now.Date.AddHours(9).AddMinutes(0) },
             new ToothCondition { VisitId = v1.VisitId, ToothNumber = 48, Surface = null, ConditionCode = "IMPACTED", Note = "Răng khôn mọc lệch nghiêng gần 45 độ, đau khi giắt thức ăn", CreatedAt = now.Date.AddHours(8).AddMinutes(42) },
             new ToothCondition { VisitId = v2.VisitId, ToothNumber = 21, Surface = "M", ConditionCode = "RESTORED", Note = "Đang tạo hình xoang trám phục hồi góc cắn", CreatedAt = now.Date.AddHours(9).AddMinutes(30) },
-            new ToothCondition { VisitId = v3.VisitId, ToothNumber = 46, Surface = "O", ConditionCode = "ROOT_CANAL", Note = "Viêm tủy không hồi phục, đã mở tủy và băng thuốc", CreatedAt = now.Date.AddDays(-2).AddHours(10).AddMinutes(20) },
-            new ToothCondition { VisitId = v4.VisitId, ToothNumber = 16, Surface = "B", ConditionCode = "CARIES", Note = "Sâu cổ răng mặt ngoài, chờ hoàn tất khám ca chiều", CreatedAt = now.Date.AddHours(9).AddMinutes(55) }
+            new ToothCondition { VisitId = v3.VisitId, ToothNumber = 46, Surface = "O", ConditionCode = "ROOT_CANAL", Note = "Viêm tủy không hồi phục, đã mở tủy và băng thuốc", CreatedAt = now.Date.AddDays(-2).AddHours(10).AddMinutes(20) }
         );
         await db.SaveChangesAsync(ct);
 

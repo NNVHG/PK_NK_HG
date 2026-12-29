@@ -118,14 +118,14 @@ public static partial class ClinicalDemoDataSeeder
             IsLocked = true, LockedAt = now.Date.AddDays(-2).AddHours(10).AddMinutes(50), LockedBy = dentist2.UserId,
             CreatedByUserId = dentist2.UserId, CreatedAt = now.Date.AddDays(-2).AddHours(10).AddMinutes(5),
         };
-        // Ca tạm dừng bàn giao (Paused -> nhả RoomId để nha sĩ khác tiếp nhận)
+        // Lượt chờ khám chung (không còn trạng thái Tạm dừng)
         var v4 = new Visit
         {
-            PatientId = p5.PatientId, DentistId = dentist1.UserId, RoomId = null,
-            Status = VisitStatuses.InProgress, StartedAt = now.Date.AddHours(9).AddMinutes(50),
-            Diagnosis = "Đau khớp thái dương hàm nhẹ và kiểm tra răng 16",
-            ClinicalNotes = "Đã khám sơ bộ, tạm dừng để bàn giao sang nha sĩ ca chiều tiếp tục.",
-            IsLocked = false, CreatedByUserId = dentist1.UserId, CreatedAt = now.Date.AddHours(9).AddMinutes(50),
+            PatientId = p5.PatientId, DentistId = null, RoomId = null,
+            Status = VisitStatuses.Created, StartedAt = null,
+            Diagnosis = null,
+            ClinicalNotes = null,
+            IsLocked = false, CreatedByUserId = receptionist1.UserId, CreatedAt = now.Date.AddHours(9).AddMinutes(40),
         };
         var v5 = new Visit
         {
@@ -173,14 +173,12 @@ public static partial class ClinicalDemoDataSeeder
         };
         var q4 = new QueueEntry
         {
-            PatientId = p5.PatientId, DentistId = dentist1.UserId, VisitId = v4.VisitId,
+            PatientId = p5.PatientId, DentistId = null, VisitId = v4.VisitId,
             QueueDate = today, QueueNumber = 3, IsPriority = false, CheckInTime = now.Date.AddHours(9).AddMinutes(40),
-            Status = QueueStatus.Paused, Notes = "Ca tạm dừng để bàn giao bác sĩ", CreatedAt = now.Date.AddHours(9).AddMinutes(40),
+            Status = QueueStatus.Waiting, Notes = "Khách đang chờ gọi số vào phòng khám", CreatedAt = now.Date.AddHours(9).AddMinutes(40),
             StatusHistories =
             [
-                new QueueStatusHistory { FromStatus = null, ToStatus = QueueStatus.Waiting, ChangedByUserId = receptionist1.UserId, ChangedAt = now.Date.AddHours(9).AddMinutes(40), Reason = "Tiếp đón tại quầy" },
-                new QueueStatusHistory { FromStatus = QueueStatus.Waiting, ToStatus = QueueStatus.InConsultation, ChangedByUserId = dentist1.UserId, ChangedAt = now.Date.AddHours(9).AddMinutes(50), Reason = "Bắt đầu khám" },
-                new QueueStatusHistory { FromStatus = QueueStatus.InConsultation, ToStatus = QueueStatus.Paused, ChangedByUserId = dentist1.UserId, ChangedAt = now.Date.AddHours(10).AddMinutes(5), Reason = "Tạm dừng bàn giao ca" }
+                new QueueStatusHistory { FromStatus = null, ToStatus = QueueStatus.Waiting, ChangedByUserId = receptionist1.UserId, ChangedAt = now.Date.AddHours(9).AddMinutes(40), Reason = "Tiếp đón tại quầy" }
             ]
         };
         var q5 = new QueueEntry

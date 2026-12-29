@@ -38,7 +38,7 @@ public sealed class InvoiceRefundRepository(DentalDbContext db, VietnamClock clo
 
     private static RefundRecordDto Map(InvoiceRefund r) => new(r.Id, r.Revision, r.RequestId, r.PaymentTransactionId,
         r.PaymentTransactionId is int payment ? $"PC-{r.CreatedAt.AddHours(7):yyyyMMdd}-{payment}" : null,
-        Money(r.RefundAmount), Money(r.DebtReduction), Money(r.TotalAfter), Money(r.DiscountAfter), Money(r.PaidAfter), Money(r.TotalAfter - r.DiscountAfter - r.PaidAfter),
+        Money(r.RefundAmount), Money(r.TotalAfter), Money(r.DiscountAfter), Money(r.PaidAfter),
         r.ReasonCode, r.ReasonNotes, r.PaymentMethod, r.CreatedAt, r.Reviewer?.FullName ?? r.Actor.FullName);
 
     public async Task<Result<InvoiceRefundContext>> ReadAsync(int id, int actorId, CancellationToken ct)
@@ -78,7 +78,7 @@ public sealed class InvoiceRefundRepository(DentalDbContext db, VietnamClock clo
         var window = c.Refund > 0 ? InvoiceRefundRules.RequiresLateApproval(receipts, clock.UtcNow) : Result<bool>.Success(false);
         if (window.IsFailure) return Result<(RefundCalculation, InvoiceRefundPreview)>.Failure(window.Error);
         var late = window.Value;
-        var preview = new InvoiceRefundPreview(PreviewKey(request.Snapshot, request.Items, request.PaymentMethod), Money(c.Refund), Money(c.DebtReduction), Money(c.Total), Money(c.Discount), Money(c.Paid), Money(c.Total - c.Discount - c.Paid), c.FullCancellation,
+        var preview = new InvoiceRefundPreview(PreviewKey(request.Snapshot, request.Items, request.PaymentMethod), Money(c.Refund), Money(c.Total), Money(c.Discount), Money(c.Paid), c.FullCancellation,
             late, request.PaymentMethod == "Cash" && c.Refund > Math.Max(0, cash), Money(cash));
         return Result<(RefundCalculation, InvoiceRefundPreview)>.Success((c, preview));
     }
@@ -134,7 +134,7 @@ public sealed class InvoiceRefundRepository(DentalDbContext db, VietnamClock clo
                 existing.Revision = i.RefundRevision + 1;
                 existing.PayloadHash = hash;
                 existing.RefundAmount = c.Refund;
-                existing.DebtReduction = c.DebtReduction;
+                existing.DebtReduction = 0m;
                 existing.TotalBefore = i.TotalAmount;
                 existing.DiscountBefore = i.DiscountAmount;
                 existing.PaidBefore = i.PaidAmount;
@@ -159,7 +159,7 @@ public sealed class InvoiceRefundRepository(DentalDbContext db, VietnamClock clo
                     ActorId = actorId,
                     CreatedAt = clock.UtcNow,
                     RefundAmount = c.Refund,
-                    DebtReduction = c.DebtReduction,
+                    DebtReduction = 0m,
                     TotalBefore = i.TotalAmount,
                     DiscountBefore = i.DiscountAmount,
                     PaidBefore = i.PaidAmount,

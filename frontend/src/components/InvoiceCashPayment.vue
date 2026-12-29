@@ -34,9 +34,9 @@
       <button type="button" class="cash-submit" :disabled="busy || !historyReady || !confirmed || (!pending && !valid)" @click="receive">
         {{ pending ? 'Kiểm tra / thử lại lần thu trước' : 'Xác nhận thu tiền mặt' }}
       </button>
-      <p v-if="!pending && !valid">Nhập tiền khách đưa đủ để thanh toán toàn bộ số dư.</p>
+      <p v-if="!pending && !valid">Nhập tiền khách đưa đủ để thanh toán toàn bộ hóa đơn.</p>
     </template>
-    <p v-else>Hóa đơn hiện không còn khoản tiền mặt có thể thu.</p>
+    <p v-else>Hóa đơn đã thanh toán hoặc không ở trạng thái chờ thanh toán.</p>
     <h3 v-if="history.length">Các lần thu đã ghi nhận</h3>
     <ul><li v-for="payment in history" :key="payment.id">
       #{{ payment.id }} · {{ new Date(payment.paidAt).toLocaleString('vi-VN') }} · Thu ngân #{{ payment.cashierId }}
@@ -89,7 +89,7 @@ const historyReady = ref(false);
 const canLeave = computed(() => !busy.value && !pending.value);
 const hasPending = computed(() => !!pending.value);
 defineExpose({ canLeave, hasPending });
-const canPay = computed(() => [1, 2, 5].includes(props.status) && props.remainingAmount > 0);
+const canPay = computed(() => props.status === 1 && props.remainingAmount > 0);
 const amount = computed(() => pending.value?.amount ?? props.remainingAmount);
 const amountDisplay = computed(() => formatVndAmountInput(amount.value));
 const valid = computed(() => canPay.value && Number.isSafeInteger(Number(amount.value)) && Number(amount.value) > 0 &&

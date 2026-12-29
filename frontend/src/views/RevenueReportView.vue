@@ -109,18 +109,6 @@
         </div>
       </div>
 
-      <aside class="panel debt-panel">
-        <div class="debt-header">
-          <div>
-            <div class="debt-title">TỔNG DƯ NỢ HIỆN TẠI TOÀN PHÒNG KHÁM</div>
-            <div class="debt-amount">{{ money(report.summary.totalOutstanding) }}</div>
-          </div>
-          <span class="debt-badge">Dư nợ lâm sàng</span>
-        </div>
-        <p class="debt-desc">
-          Số liệu độc lập với kỳ lọc và thu ngân; tính tại thời điểm hiện hành trên tất cả hồ sơ điều trị đang có số dư nợ chưa quyết toán.
-        </p>
-      </aside>
       <section class="panel details-panel">
         <h3 class="panel-subtitle">Chỉ số tài chính phụ trợ trong kỳ</h3>
         <div class="details-grid">
@@ -131,10 +119,6 @@
           <div class="detail-item">
             <span class="detail-title">Tổng chiết khấu / giảm giá</span>
             <span class="detail-val">{{ money(report.summary.totalDiscount) }}</span>
-          </div>
-          <div class="detail-item">
-            <span class="detail-title">Khoản thu của hóa đơn trả góp (PartiallyPaid)</span>
-            <span class="detail-val">{{ money(report.summary.temporaryCollections) }}</span>
           </div>
           <div class="detail-item">
             <span class="detail-title">Hóa đơn hủy trước khi thu tiền</span>
@@ -596,49 +580,6 @@ h1 {
   color: #94a3b8;
 }
 
-/* Debt panel */
-.debt-panel {
-  background: #fffbeb;
-  border: 1px solid #fef3c7;
-  border-left: 4px solid #f59e0b;
-}
-
-.debt-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-}
-
-.debt-title {
-  font-size: 0.825rem;
-  font-weight: 800;
-  color: #b45309;
-  letter-spacing: 0.04em;
-}
-
-.debt-amount {
-  font-size: 1.85rem;
-  font-weight: 850;
-  color: #92400e;
-  line-height: 1.2;
-  margin: 0.25rem 0;
-}
-
-.debt-badge {
-  background: #fde68a;
-  color: #78350f;
-  font-size: 0.75rem;
-  font-weight: 800;
-  padding: 0.25rem 0.65rem;
-  border-radius: 6px;
-}
-
-.debt-desc {
-  font-size: 0.85rem;
-  color: #78350f;
-  margin: 0.5rem 0 0;
-  line-height: 1.5;
-}
 /* Details grid */
 .details-panel {
   padding: 1.15rem 1.25rem;
@@ -819,7 +760,7 @@ h1 {
 @media print {
   .no-print { display: none !important; }
   .panel { border: 1px solid #cbd5e1; box-shadow: none; break-inside: avoid; }
-  .kpi-cards, .debt-panel { break-inside: avoid; }
+  .kpi-cards { break-inside: avoid; }
   thead { display: table-header-group; }
   tr { break-inside: avoid; }
   .chart-panel { break-inside: auto; }

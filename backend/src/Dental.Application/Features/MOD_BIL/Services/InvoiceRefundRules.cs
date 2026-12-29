@@ -5,7 +5,7 @@ using Dental.Domain.Enums;
 using Dental.Domain.Constants;
 namespace Dental.Application.Features.MOD_BIL.Services;
 public sealed record RefundCalculation(decimal Total, decimal Discount, decimal Paid, decimal Refund,
-    decimal DebtReduction, bool FullCancellation);
+    bool FullCancellation);
 public static class InvoiceRefundRules
 {
     public static Result<bool> RequiresLateApproval(IReadOnlyList<DateTime> receipts, DateTime now)
@@ -18,8 +18,8 @@ public static class InvoiceRefundRules
     {
         Result<RefundCalculation> Fail() => Result<RefundCalculation>.Failure(new("BIL_REFUND_STATE", "Hóa đơn hoặc các dòng hủy đã thay đổi; tải lại để đối chiếu."));
         if (invoice.Visit.Status != VisitStatuses.Completed || !invoice.Visit.IsLocked ||
-            invoice.Status is not (InvoiceStatus.Paid or InvoiceStatus.PartiallyPaid or InvoiceStatus.PartiallyRefunded) ||
-            invoice.RefundRevision == int.MaxValue || invoice.PaidAmount < 0 || invoice.PaidAmount > invoice.FinalAmount ||
+            invoice.Status is not (InvoiceStatus.Paid or InvoiceStatus.PartiallyRefunded) ||
+            invoice.RefundRevision == int.MaxValue || invoice.PaidAmount < 0 || invoice.PaidAmount != invoice.FinalAmount ||
             selection.Count is < 1 or > 200 || selection.Select(x=>x.InvoiceItemId).Distinct().Count()!=selection.Count)
             return Fail();
         var returned = invoice.ApprovedRefunds().SelectMany(r=>r.GetItems()).GroupBy(x=>x.InvoiceItemId).ToDictionary(g=>g.Key,g=>g.Sum(x=>(long)x.Quantity));
@@ -48,9 +48,8 @@ public static class InvoiceRefundRules
         if (discount>total) return Result<RefundCalculation>.Failure(new("BIL_REFUND_DISCOUNT","Mức giảm gốc vượt giá trị còn lại; không thể hoàn một phần theo DL-300."));
         var final=total-discount;
         if (final>invoice.FinalAmount) return Fail();
-        var refund=Math.Max(0,invoice.PaidAmount-final); // DL-302: settle debt first.
-        var paid=invoice.PaidAmount-refund;
-        return Result<RefundCalculation>.Success(new(total,discount,paid,refund,
-            invoice.FinalAmount-invoice.PaidAmount-(final-paid),full));
+        var refund=invoice.PaidAmount-final;
+        var paid=final;
+        return Result<RefundCalculation>.Success(new(total,discount,paid,refund,full));
     }
 }

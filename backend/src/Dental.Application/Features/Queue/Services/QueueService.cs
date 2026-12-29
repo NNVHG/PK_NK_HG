@@ -17,7 +17,6 @@ public sealed class QueueService
     private readonly IAppointmentRepository _appointmentRepository;
     private readonly IPatientRepository _patientRepository;
     private readonly IVisitRepository _visitRepository;
-    private readonly IInvoiceRepository _invoiceRepository;
     private readonly IUserRepository _userRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAuditLogger _auditLogger;
@@ -33,7 +32,6 @@ public sealed class QueueService
         IAppointmentRepository appointmentRepository,
         IPatientRepository patientRepository,
         IVisitRepository visitRepository,
-        IInvoiceRepository invoiceRepository,
         IUserRepository userRepository,
         IUnitOfWork unitOfWork,
         IAuditLogger auditLogger,
@@ -46,7 +44,6 @@ public sealed class QueueService
         _appointmentRepository = appointmentRepository;
         _patientRepository = patientRepository;
         _visitRepository = visitRepository;
-        _invoiceRepository = invoiceRepository;
         _userRepository = userRepository;
         _unitOfWork = unitOfWork;
         _auditLogger = auditLogger;
@@ -55,18 +52,6 @@ public sealed class QueueService
         _passwordHasher = passwordHasher;
         _identityHasher = identityHasher;
         _guardianRepository = guardianRepository;
-    }
-
-    public async Task<Result<OutstandingDebtResponse>> GetOutstandingDebtAsync(int patientId, CancellationToken ct = default)
-    {
-        var patient = await _patientRepository.GetByIdAsync(patientId, ct);
-        if (patient is null)
-            return Result<OutstandingDebtResponse>.Failure(Error.NotFound);
-        if (!patient.IsActive)
-            return Result<OutstandingDebtResponse>.Failure(Error.PatientInactive);
-
-        var debt = await _invoiceRepository.GetOutstandingDebtForPatientAsync(patientId, ct);
-        return Result<OutstandingDebtResponse>.Success(new(debt.TotalOutstandingDebt, debt.InvoiceCodes));
     }
 
     public async Task<Result<OpenCheckInEntry[]>> GetOpenCheckInEntriesAsync(int[] patientIds, CancellationToken ct = default)
@@ -627,9 +612,9 @@ public sealed class QueueService
         int queueEntryId, int actorUserId, string actorRole, CancelWaitingRequest request,
         string? ipAddress, CancellationToken ct = default)
     {
-        if (actorRole is not (RoleCodes.Admin or RoleCodes.Receptionist))
+        if (actorRole is not (RoleCodes.Admin or RoleCodes.Receptionist or RoleCodes.Dentist))
             return Result<QueueEntryResponse>.Failure(Error.QueueTransitionForbidden);
-        if (queueEntryId <= 0 || !request.Confirmed || request.Reason?.Length > 500)
+        if (queueEntryId <= 0 || actorUserId <= 0 || !request.Confirmed || request.Reason?.Length > 500)
             return Result<QueueEntryResponse>.Failure(Error.Validation);
         try
         {
@@ -637,193 +622,41 @@ public sealed class QueueService
             {
                 var entry = await _queueRepository.GetByIdAsync(queueEntryId, transactionCt);
                 if (entry is null) return Result<QueueEntryResponse>.Failure(Error.QueueEntryNotFound);
-                // This action only cancels the pre-consultation check-in, never an imaging return or clinical Visit.
-                if (entry.QueueDate != _vietnamClock.Today || entry.Status != QueueStatus.Waiting ||
+                if (actorRole == RoleCodes.Dentist)
+                {
+                    var actor = await _userRepository.FindByIdAsync(actorUserId, transactionCt);
+                    if (actor is null || !actor.IsActive || actor.Role?.RoleCode != RoleCodes.Dentist ||
+                        (entry.DentistId.HasValue && entry.DentistId != actorUserId))
+                        return Result<QueueEntryResponse>.Failure(Error.QueueTransitionForbidden);
+                }
+                // This action only cancels an unstarted queue ticket today (Waiting, Calling, or Skipped), never an in-progress clinical Visit.
+                if (entry.QueueDate != _vietnamClock.Today ||
+                    entry.Status is not (QueueStatus.Waiting or QueueStatus.Calling or QueueStatus.Skipped) ||
                     entry.Visit is null || entry.Visit.Status != VisitStatuses.Created || entry.Visit.IsLocked ||
                     entry.Visit.StartedAt.HasValue)
                     return Result<QueueEntryResponse>.Failure(Error.QueueWaitingCancellationBlocked);
                 var now = DateTime.UtcNow;
-                entry.Status = QueueStatus.Cancelled; entry.UpdatedAt = now;
+                var previousStatus = entry.Status;
+                entry.Status = QueueStatus.Cancelled;
+                entry.PublicCalledAtUtc = null;
+                entry.PublicCalledByUserId = null;
+                entry.UpdatedAt = now;
                 entry.Visit.Status = VisitStatuses.Cancelled; entry.Visit.EndedAt = now; entry.Visit.UpdatedAt = now;
                 await _queueRepository.AddStatusHistoryAsync(new QueueStatusHistory
                 {
-                    QueueEntryId = entry.QueueEntryId, FromStatus = QueueStatus.Waiting, ToStatus = QueueStatus.Cancelled,
+                    QueueEntryId = entry.QueueEntryId, FromStatus = previousStatus, ToStatus = QueueStatus.Cancelled,
                     ChangedByUserId = actorUserId, ChangedAt = now,
                     Reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim()
                 }, transactionCt);
                 await _unitOfWork.SaveChangesAsync(transactionCt);
                 await _auditLogger.LogAsync(AuditActions.QueueStatusChanged, "QueueEntry", entry.QueueEntryId, actorUserId,
-                    JsonSerializer.Serialize(new { action = "CancelWaiting", fromStatus = (int)QueueStatus.Waiting,
+                    JsonSerializer.Serialize(new { action = "CancelWaiting", fromStatus = (int)previousStatus,
                         toStatus = (int)QueueStatus.Cancelled, visitId = entry.VisitId }), ipAddress, transactionCt);
                 return Result<QueueEntryResponse>.Success(await ToResponseAsync(entry, transactionCt));
             }, ct);
         }
         catch (ConcurrentOperationException)
         { return Result<QueueEntryResponse>.Failure(Error.QueueWaitingCancellationConcurrent); }
-    }
-
-    // §1.6: Pause visit, release room/chair, keep VisitId, ticket number and position.
-    public async Task<Result<QueueEntryResponse>> PauseVisitAsync(
-        int queueEntryId, int actorUserId, string actorRole, PauseVisitRequest request,
-        string? ipAddress, CancellationToken ct = default)
-    {
-        if (actorRole is not (RoleCodes.Admin or RoleCodes.Dentist))
-            return Result<QueueEntryResponse>.Failure(Error.QueueTransitionForbidden);
-        if (queueEntryId <= 0 || actorUserId <= 0 || !request.Confirmed || request.Reason?.Length > 500)
-            return Result<QueueEntryResponse>.Failure(Error.Validation);
-
-        try
-        {
-            return await _unitOfWork.ExecuteSerializableTransactionAsync(async transactionCt =>
-            {
-                var entry = await _queueRepository.GetByIdAsync(queueEntryId, transactionCt);
-                if (entry is null) return Result<QueueEntryResponse>.Failure(Error.QueueEntryNotFound);
-
-                var transition = QueueStateMachine.ValidateTransition(entry.Status, QueueStatus.Paused, actorRole);
-                if (transition.IsFailure) return Result<QueueEntryResponse>.Failure(transition.Error);
-
-                if (entry.QueueDate != _vietnamClock.Today || entry.Visit is null || entry.Visit.IsLocked ||
-                    entry.Visit.Status != VisitStatuses.InProgress)
-                    return Result<QueueEntryResponse>.Failure(Error.QueueInvalidStateTransition);
-
-                if (actorRole == RoleCodes.Dentist && entry.DentistId != actorUserId)
-                    return Result<QueueEntryResponse>.Failure(Error.QueueTransitionForbidden);
-
-                var previousRoomId = entry.Visit.RoomId;
-                var release = await _visitChairs.ReleaseAsync(entry.Visit, actorUserId, transactionCt);
-                if (release.IsFailure) return Result<QueueEntryResponse>.Failure(release.Error);
-
-                var now = DateTime.UtcNow;
-                var previousStatus = entry.Status;
-                entry.Status = QueueStatus.Paused;
-                entry.UpdatedAt = now;
-                entry.Visit.RoomId = null;
-                entry.Visit.UpdatedAt = now;
-
-                var reason = string.IsNullOrWhiteSpace(request.Reason) ? "Tạm dừng ca khám (§1.6)" : request.Reason.Trim();
-                await _queueRepository.AddStatusHistoryAsync(new QueueStatusHistory
-                {
-                    QueueEntryId = entry.QueueEntryId,
-                    FromStatus = previousStatus,
-                    ToStatus = QueueStatus.Paused,
-                    ChangedByUserId = actorUserId,
-                    ChangedAt = now,
-                    Reason = reason
-                }, transactionCt);
-
-                await _unitOfWork.SaveChangesAsync(transactionCt);
-                await _auditLogger.LogRequiredAsync(AuditActions.QueueStatusChanged, "QueueEntry", entry.QueueEntryId,
-                    actorUserId, JsonSerializer.Serialize(new
-                    {
-                        action = "PauseVisit",
-                        visitId = entry.VisitId,
-                        fromStatus = (int)previousStatus,
-                        toStatus = (int)QueueStatus.Paused,
-                        previousRoomId,
-                        reason
-                    }), ipAddress, transactionCt);
-
-                var refreshed = await _queueRepository.GetByIdAsync(entry.QueueEntryId, transactionCt);
-                return Result<QueueEntryResponse>.Success(await ToResponseAsync(refreshed ?? entry, transactionCt));
-            }, ct);
-        }
-        catch (ConcurrentOperationException)
-        {
-            return Result<QueueEntryResponse>.Failure(Error.QueueConcurrent);
-        }
-    }
-
-    // §1.6: Resume paused visit, new or original dentist takes over with own room/chair.
-    public async Task<Result<QueueEntryResponse>> ResumeVisitAsync(
-        int queueEntryId, int actorUserId, string actorRole, ResumeVisitRequest request,
-        string? ipAddress, CancellationToken ct = default)
-    {
-        if (actorRole is not (RoleCodes.Admin or RoleCodes.Dentist))
-            return Result<QueueEntryResponse>.Failure(Error.QueueTransitionForbidden);
-        if (queueEntryId <= 0 || actorUserId <= 0 || !request.Confirmed || request.Reason?.Length > 500)
-            return Result<QueueEntryResponse>.Failure(Error.Validation);
-
-        try
-        {
-            return await _unitOfWork.ExecuteSerializableTransactionAsync(async transactionCt =>
-            {
-                var entry = await _queueRepository.GetByIdAsync(queueEntryId, transactionCt);
-                if (entry is null) return Result<QueueEntryResponse>.Failure(Error.QueueEntryNotFound);
-
-                var transition = QueueStateMachine.ValidateTransition(entry.Status, QueueStatus.InConsultation, actorRole);
-                if (transition.IsFailure) return Result<QueueEntryResponse>.Failure(transition.Error);
-
-                if (entry.QueueDate != _vietnamClock.Today || entry.Visit is null || entry.Visit.IsLocked ||
-                    entry.Visit.Status != VisitStatuses.InProgress)
-                    return Result<QueueEntryResponse>.Failure(Error.QueueInvalidStateTransition);
-
-                var targetDentistId = actorRole == RoleCodes.Dentist ? actorUserId : request.DentistId ?? entry.DentistId;
-                if (!targetDentistId.HasValue)
-                    return Result<QueueEntryResponse>.Failure(Error.QueueDentistRequired);
-
-                var dentist = await _userRepository.FindByIdAsync(targetDentistId.Value, transactionCt);
-                if (dentist is null || !dentist.IsActive || dentist.Role?.RoleCode != RoleCodes.Dentist)
-                    return Result<QueueEntryResponse>.Failure(Error.Validation.Code, "Nha sĩ không hợp lệ hoặc không hoạt động.");
-
-                if (await _visitRepository.HasActiveVisitForDentistAsync(targetDentistId.Value, transactionCt, entry.VisitId ?? entry.Visit.VisitId))
-                    return Result<QueueEntryResponse>.Failure(Error.DentistHasActiveVisit);
-
-                // Các lượt tạm dừng từ phiên bản cũ có thể còn giữ vị trí đã nhả.
-                var previousRoomId = entry.Visit.RoomId;
-                entry.Visit.RoomId = null;
-                var allocation = await _visitChairs.AcquireAsync(entry.Visit, targetDentistId.Value, actorUserId, transactionCt);
-                if (allocation.IsFailure)
-                {
-                    entry.Visit.RoomId = previousRoomId;
-                    return Result<QueueEntryResponse>.Failure(allocation.Error);
-                }
-
-                var now = DateTime.UtcNow;
-                var previousStatus = entry.Status;
-                var previousDentistId = entry.DentistId;
-
-                entry.Status = QueueStatus.InConsultation;
-                entry.DentistId = targetDentistId;
-                entry.Dentist = dentist;
-                entry.UpdatedAt = now;
-
-                entry.Visit.DentistId = targetDentistId;
-                entry.Visit.Dentist = dentist;
-                entry.Visit.UpdatedAt = now;
-
-                var reason = string.IsNullOrWhiteSpace(request.Reason) ? "Tiếp tục ca khám (§1.6)" : request.Reason.Trim();
-                await _queueRepository.AddStatusHistoryAsync(new QueueStatusHistory
-                {
-                    QueueEntryId = entry.QueueEntryId,
-                    FromStatus = previousStatus,
-                    ToStatus = QueueStatus.InConsultation,
-                    ChangedByUserId = actorUserId,
-                    ChangedAt = now,
-                    Reason = reason
-                }, transactionCt);
-
-                await _unitOfWork.SaveChangesAsync(transactionCt);
-                await _auditLogger.LogRequiredAsync(AuditActions.QueueStatusChanged, "QueueEntry", entry.QueueEntryId,
-                    actorUserId, JsonSerializer.Serialize(new
-                    {
-                        action = "ResumeVisit",
-                        visitId = entry.VisitId,
-                        fromStatus = (int)previousStatus,
-                        toStatus = (int)QueueStatus.InConsultation,
-                        previousDentistId,
-                        newDentistId = targetDentistId,
-                        roomId = entry.Visit.RoomId,
-                        reason
-                    }), ipAddress, transactionCt);
-
-                var refreshed = await _queueRepository.GetByIdAsync(entry.QueueEntryId, transactionCt);
-                return Result<QueueEntryResponse>.Success(await ToResponseAsync(refreshed ?? entry, transactionCt));
-            }, ct);
-        }
-        catch (ConcurrentOperationException)
-        {
-            return Result<QueueEntryResponse>.Failure(Error.QueueConcurrent);
-        }
     }
 
     public async Task<Result<QueueEntryResponse>> ReturnToWaitingAsync(
@@ -840,6 +673,82 @@ public sealed class QueueService
             {
                 var entry = await _queueRepository.GetByIdAsync(queueEntryId, transactionCt);
                 if (entry is null) return Result<QueueEntryResponse>.Failure(Error.QueueEntryNotFound);
+
+                // Case 1: Active InProgress consultation today -> discard uncompleted clinical draft, release room, and return to shared Waiting.
+                if (entry.QueueDate == _vietnamClock.Today &&
+                    entry.Visit is { Status: VisitStatuses.InProgress, IsLocked: false } activeVisit &&
+                    entry.Status is (QueueStatus.Waiting or QueueStatus.Calling or QueueStatus.InConsultation or QueueStatus.InImaging))
+                {
+                    if (actorRole is not (RoleCodes.Admin or RoleCodes.Dentist))
+                        return Result<QueueEntryResponse>.Failure(Error.QueueTransitionForbidden);
+                    if (actorRole == RoleCodes.Dentist)
+                    {
+                        var actor = await _userRepository.FindByIdAsync(actorUserId, transactionCt);
+                        if (activeVisit.DentistId != actorUserId || actor is null || !actor.IsActive || actor.Role?.RoleCode != RoleCodes.Dentist)
+                            return Result<QueueEntryResponse>.Failure(Error.QueueTransitionForbidden);
+                    }
+                    if (string.IsNullOrWhiteSpace(request.Reason))
+                        return Result<QueueEntryResponse>.Failure(Error.Validation.Code,
+                            "Vui lòng nhập lý do đóng ca khám để trả bệnh nhân về hàng chờ.");
+
+                    var cancellation = await _invoiceDraft.StageVisitCancellationAsync(activeVisit, actorUserId, actorRole, ipAddress, transactionCt);
+                    if (cancellation.IsFailure) return Result<QueueEntryResponse>.Failure(cancellation.Error);
+
+                    var releasedRoomId = activeVisit.RoomId;
+                    var release = await _visitChairs.ReleaseAsync(activeVisit, actorUserId, transactionCt);
+                    if (release.IsFailure) return Result<QueueEntryResponse>.Failure(release.Error);
+
+                    var nowActive = _vietnamClock.UtcNow;
+                    var fromActiveStatus = entry.Status;
+                    var previousActiveDentistId = activeVisit.DentistId ?? entry.DentistId;
+
+                    activeVisit.Diagnosis = null;
+                    activeVisit.ClinicalNotes = null;
+                    activeVisit.RoomId = null;
+                    activeVisit.DentistId = null;
+                    activeVisit.Dentist = null;
+                    activeVisit.Status = VisitStatuses.Created;
+                    activeVisit.StartedAt = null;
+                    activeVisit.EndedAt = null;
+                    activeVisit.UpdatedAt = nowActive;
+
+                    entry.Status = QueueStatus.Waiting;
+                    entry.DentistId = null;
+                    entry.Dentist = null;
+                    entry.PublicCalledAtUtc = null;
+                    entry.PublicCalledByUserId = null;
+                    entry.UpdatedAt = nowActive;
+
+                    await _queueRepository.AddStatusHistoryAsync(new QueueStatusHistory
+                    {
+                        QueueEntryId = entry.QueueEntryId,
+                        FromStatus = fromActiveStatus,
+                        ToStatus = QueueStatus.Waiting,
+                        ChangedByUserId = actorUserId,
+                        ChangedAt = nowActive,
+                        Reason = request.Reason.Trim()
+                    }, transactionCt);
+                    await _unitOfWork.SaveChangesAsync(transactionCt);
+                    await _auditLogger.LogRequiredAsync(
+                        AuditActions.QueueStatusChanged,
+                        "QueueEntry",
+                        entry.QueueEntryId,
+                        actorUserId,
+                        JsonSerializer.Serialize(new
+                        {
+                            action = "CloseVisitReturnToWaiting",
+                            fromStatus = (int)fromActiveStatus,
+                            toStatus = (int)QueueStatus.Waiting,
+                            previousDentistId = previousActiveDentistId,
+                            releasedRoomId,
+                            visitId = entry.VisitId
+                        }),
+                        ipAddress,
+                        transactionCt);
+                    return Result<QueueEntryResponse>.Success(await ToResponseAsync(entry, transactionCt));
+                }
+
+                // Case 2: Unstarted Calling entry today -> return to shared Waiting immediately.
                 if (actorRole == RoleCodes.Dentist)
                 {
                     var actor = await _userRepository.FindByIdAsync(actorUserId, transactionCt);
@@ -850,11 +759,14 @@ public sealed class QueueService
                     entry.Visit.Status != VisitStatuses.Created || entry.Visit.IsLocked || entry.Visit.StartedAt.HasValue ||
                     (entry.Visit.DentistId.HasValue && entry.Visit.DentistId != entry.DentistId))
                     return Result<QueueEntryResponse>.Failure(Error.QueueInvalidStateTransition.Code,
-                        "Chỉ trả về hàng chờ được lượt đang mời chưa bắt đầu khám trong ngày.");
+                        "Chỉ trả về hàng chờ được lượt đang mời hoặc ca đang khám chưa khóa trong ngày.");
                 var now = _vietnamClock.UtcNow;
                 var previousDentistId = entry.DentistId;
                 entry.Status = QueueStatus.Waiting;
-                entry.DentistId = entry.Visit.DentistId;
+                entry.DentistId = null;
+                entry.Dentist = null;
+                entry.Visit.DentistId = null;
+                entry.Visit.Dentist = null;
                 entry.PublicCalledAtUtc = null;
                 entry.PublicCalledByUserId = null;
                 entry.UpdatedAt = now;
@@ -1116,7 +1028,7 @@ public sealed class QueueService
 
         var targetStatus = (QueueStatus)request.NewStatus;
         var clinicalCancellation = targetStatus == QueueStatus.Cancelled && entry.Visit?.Status == VisitStatuses.InProgress &&
-            entry.Status is (QueueStatus.Waiting or QueueStatus.Calling or QueueStatus.InConsultation or QueueStatus.InImaging or QueueStatus.Paused);
+            entry.Status is (QueueStatus.Waiting or QueueStatus.Calling or QueueStatus.InConsultation or QueueStatus.InImaging);
         if (clinicalCancellation)
         {
             if (entry.Visit!.IsLocked) return Result<QueueEntryResponse>.Failure(Error.QueueInvalidStateTransition);
@@ -1144,14 +1056,15 @@ public sealed class QueueService
             if (release.IsFailure) return Result<QueueEntryResponse>.Failure(release.Error);
         }
 
+        var now = _vietnamClock.UtcNow;
         if (targetStatus == QueueStatus.Completed)
         {
             entry.Visit!.IsLocked = true;
-            entry.Visit.LockedAt = DateTime.UtcNow;
+            entry.Visit.LockedAt = now;
             entry.Visit.LockedBy = actorUserId;
             entry.Visit.Status = VisitStatuses.Completed;
-            entry.Visit.EndedAt = DateTime.UtcNow;
-            entry.Visit.UpdatedAt = DateTime.UtcNow;
+            entry.Visit.EndedAt = now;
+            entry.Visit.UpdatedAt = now;
         }
         else if (targetStatus == QueueStatus.Cancelled)
         {
@@ -1163,23 +1076,26 @@ public sealed class QueueService
                     entry.Visit.ClinicalNotes = null;
                 }
                 entry.Visit.Status = VisitStatuses.Cancelled;
-                entry.Visit.EndedAt = DateTime.UtcNow;
-                entry.Visit.UpdatedAt = DateTime.UtcNow;
+                entry.Visit.EndedAt = now;
+                entry.Visit.UpdatedAt = now;
             }
+            entry.PublicCalledAtUtc = null;
+            entry.PublicCalledByUserId = null;
         }
 
+        var previousStatus = entry.Status;
         var history = new QueueStatusHistory
         {
             QueueEntryId = entry.QueueEntryId,
-            FromStatus = entry.Status,
+            FromStatus = previousStatus,
             ToStatus = targetStatus,
             ChangedByUserId = actorUserId,
-            ChangedAt = DateTime.UtcNow,
+            ChangedAt = now,
             Reason = request.Reason?.Trim()
         };
 
         entry.Status = targetStatus;
-        entry.UpdatedAt = DateTime.UtcNow;
+        entry.UpdatedAt = now;
 
         await _queueRepository.AddStatusHistoryAsync(history, ct);
         if (targetStatus == QueueStatus.Completed)
@@ -1196,7 +1112,10 @@ public sealed class QueueService
             userId: actorUserId,
             detail: JsonSerializer.Serialize(new
             {
-                visitId = entry.VisitId, roomId = entry.Visit?.RoomId, fromStatus = (int?)history.FromStatus, toStatus = (int)targetStatus,
+                visitId = entry.VisitId,
+                roomId = entry.Visit?.RoomId,
+                fromStatus = (int?)history.FromStatus,
+                toStatus = (int)targetStatus,
                 changedFields = new[]
                 {
                     nameof(QueueEntry.Status),
@@ -1264,97 +1183,6 @@ public sealed class QueueService
             locations.TryGetValue(d.UserId, out var location);
             return new CallingDentistResponse(d.UserId, d.FullName, location?.ChairNumber, location?.RoomName);
         }).ToArray());
-    }
-
-    public async Task<Result<QueueEntryResponse>> TransferDentistAsync(
-        int queueEntryId, int actorUserId, string actorRole, TransferDentistRequest request,
-        string? ipAddress, CancellationToken ct = default)
-    {
-        if (actorRole is not (RoleCodes.Admin or RoleCodes.Receptionist or RoleCodes.Dentist))
-            return Result<QueueEntryResponse>.Failure(Error.QueueTransitionForbidden);
-        if (queueEntryId <= 0 || actorUserId <= 0 || request.TargetDentistId <= 0 || request.ExpectedDentistId <= 0 ||
-            request.ExpectedStatus is not (1 or 2 or 5 or 6) || request.TargetDentistId == request.ExpectedDentistId ||
-            !request.Confirmed || request.Reason?.Length > 500)
-            return Result<QueueEntryResponse>.Failure(Error.Validation);
-
-        try
-        {
-            return await _unitOfWork.ExecuteSerializableTransactionAsync(async transactionCt =>
-            {
-                var entry = await _queueRepository.GetByIdAsync(queueEntryId, transactionCt);
-                if (entry is null) return Result<QueueEntryResponse>.Failure(Error.QueueEntryNotFound);
-                var visit = entry.Visit;
-                if (visit is null || entry.QueueDate != _vietnamClock.Today || visit.IsLocked ||
-                    entry.DentistId != request.ExpectedDentistId || (int)entry.Status != request.ExpectedStatus ||
-                    entry.DentistId == request.TargetDentistId)
-                    return Result<QueueEntryResponse>.Failure(Error.QueueTransferBlocked);
-
-                var unstartedWaiting = entry.Status == QueueStatus.Waiting &&
-                    visit.Status == VisitStatuses.Created && !visit.StartedAt.HasValue && !visit.RoomId.HasValue &&
-                    (!visit.DentistId.HasValue || visit.DentistId == entry.DentistId);
-                var activeVisit = visit.Status == VisitStatuses.InProgress && visit.StartedAt.HasValue &&
-                    visit.DentistId == entry.DentistId && entry.Status is
-                        (QueueStatus.Waiting or QueueStatus.Calling or QueueStatus.InConsultation or QueueStatus.InImaging);
-                if (!unstartedWaiting && !activeVisit)
-                    return Result<QueueEntryResponse>.Failure(Error.QueueTransferBlocked);
-
-                var actor = await _userRepository.FindByIdAsync(actorUserId, transactionCt);
-                if (actor is not { IsActive: true } || actor.Role?.RoleCode != actorRole ||
-                    (actorRole == RoleCodes.Dentist && entry.DentistId != actorUserId))
-                    return Result<QueueEntryResponse>.Failure(Error.QueueTransitionForbidden);
-
-                var target = await _userRepository.FindByIdAsync(request.TargetDentistId, transactionCt);
-                if (target is not { IsActive: true } || target.Role?.RoleCode != RoleCodes.Dentist)
-                    return Result<QueueEntryResponse>.Failure(Error.Validation.Code, "Nha sĩ tiếp nhận không hợp lệ hoặc không hoạt động.");
-
-                var sourceDentistId = entry.DentistId.Value;
-                var sourceRoomId = visit.RoomId;
-                if (activeVisit)
-                {
-                    var chairTransfer = await _visitChairs.TransferAsync(visit, request.TargetDentistId, actorUserId, transactionCt);
-                    if (chairTransfer.IsFailure)
-                        return Result<QueueEntryResponse>.Failure(chairTransfer.Error);
-                }
-
-                var now = _vietnamClock.UtcNow;
-                entry.DentistId = request.TargetDentistId;
-                entry.Dentist = target;
-                entry.UpdatedAt = now;
-                visit.DentistId = request.TargetDentistId;
-                visit.Dentist = target;
-                visit.UpdatedAt = now;
-                var reason = string.IsNullOrWhiteSpace(request.Reason) ? "Chuyển bác sĩ" : request.Reason.Trim();
-                await _queueRepository.AddStatusHistoryAsync(new QueueStatusHistory
-                {
-                    QueueEntryId = entry.QueueEntryId,
-                    FromStatus = entry.Status,
-                    ToStatus = entry.Status,
-                    ChangedByUserId = actorUserId,
-                    ChangedAt = now,
-                    Reason = reason
-                }, transactionCt);
-                await _unitOfWork.SaveChangesAsync(transactionCt);
-                await _auditLogger.LogRequiredAsync(AuditActions.QueueStatusChanged, "QueueEntry", entry.QueueEntryId,
-                    actorUserId, JsonSerializer.Serialize(new
-                    {
-                        action = "TransferDentist",
-                        visitId = entry.VisitId,
-                        fromDentistId = sourceDentistId,
-                        toDentistId = request.TargetDentistId,
-                        fromRoomId = sourceRoomId,
-                        toRoomId = visit.RoomId,
-                        status = (int)entry.Status,
-                        reason
-                    }), ipAddress, transactionCt);
-
-                var refreshed = await _queueRepository.GetByIdAsync(entry.QueueEntryId, transactionCt);
-                return Result<QueueEntryResponse>.Success(await ToResponseAsync(refreshed ?? entry, transactionCt));
-            }, ct);
-        }
-        catch (ConcurrentOperationException)
-        {
-            return Result<QueueEntryResponse>.Failure(Error.QueueConcurrent);
-        }
     }
 
     public async Task<Result<QueueEntryResponse>> CallNextAsync(
@@ -1608,7 +1436,7 @@ public sealed class QueueService
             location?.ChairNumber,
             location?.RoomName,
             q.Visit is { Status: VisitStatuses.InProgress, IsLocked: false } &&
-                q.Status is (QueueStatus.Waiting or QueueStatus.Calling or QueueStatus.InConsultation or QueueStatus.InImaging or QueueStatus.Paused),
+                q.Status is (QueueStatus.Waiting or QueueStatus.Calling or QueueStatus.InConsultation or QueueStatus.InImaging),
             q.Appointment?.IsEmergency ?? false,
             PatientDateOfBirth: patientDob,
             IsChildPatient: isChild,

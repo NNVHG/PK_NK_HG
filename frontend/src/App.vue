@@ -564,7 +564,7 @@
           </li>
         </ul>
         <div class="logout-cancel-warning" role="note">
-          <p>Nếu xác nhận đăng xuất, hệ thống sẽ <strong>hủy ca khám đang thực hiện</strong>: hủy toàn bộ chẩn đoán, ghi chú lâm sàng, sơ đồ răng FDI, dịch vụ, hình ảnh tải lên trong ca, đơn thuốc chưa cấp phát &amp; hóa đơn nháp, và <strong>không lưu vào lịch sử khám</strong>.</p>
+          <p>Nếu xác nhận đăng xuất, hệ thống sẽ <strong>xóa dữ liệu khám dang dở của ca hiện tại</strong> (chẩn đoán, ghi chú lâm sàng, sơ đồ răng FDI, dịch vụ, hình ảnh tải lên trong ca, đơn thuốc chưa cấp phát &amp; hóa đơn nháp), giải phóng phòng điều trị và <strong>đưa bệnh nhân về trạng thái Đang chờ</strong> để nha sĩ khác có thể mời khám lại.</p>
           <p><strong>Sinh hiệu</strong> và <strong>tiền sử/dị ứng</strong> (nếu đã ghi nhận) vẫn được giữ lại.</p>
         </div>
         <p v-if="logoutModalError" class="dentist-room-alert" role="alert">{{ logoutModalError }}</p>
@@ -1143,9 +1143,9 @@ async function confirmCancelAndLogout() {
   logoutInProgress.value = true;
   try {
     for (const entry of logoutActiveEntries.value) {
-      await queueService.cancelConsultation(
+      await queueService.returnToWaiting(
         entry.queueEntryId,
-        'Nha sĩ đăng xuất và xác nhận hủy ca khám đang thực hiện'
+        'Nha sĩ đăng xuất, đóng ca đang khám và trả bệnh nhân về hàng chờ'
       );
     }
     logoutConfirmOpen.value = false;

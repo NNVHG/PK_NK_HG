@@ -65,9 +65,9 @@ public sealed class BankTransferWebhookController(BankTransferWebhookService ser
         if (invoiceId <= 0) return BadRequest();
         var invoice = await repository.GetInvoiceAsync(invoiceId, ct);
         if (invoice is null) return NotFound();
-        if (invoice.Status is not (InvoiceStatus.PendingPayment or InvoiceStatus.PartiallyPaid or InvoiceStatus.PartiallyRefunded) || !invoice.Visit.IsLocked ||
+        if (invoice.Status != InvoiceStatus.PendingPayment || !invoice.Visit.IsLocked ||
             invoice.Visit.Status != VisitStatuses.Completed || invoice.FinalAmount <= invoice.PaidAmount)
-            return Conflict(new { message = "Hóa đơn chưa sẵn sàng hoặc không còn nợ." });
+            return Conflict(new { message = "Hóa đơn chưa sẵn sàng hoặc đã được thanh toán." });
         var content = $"PKNK {invoice.InvoiceCode}";
         var settings = await repository.GetBankSettingsAsync(ct);
         settings.TryGetValue("Payment:BankBin", out var bank); settings.TryGetValue("Payment:AccountNumber", out var account);

@@ -873,15 +873,8 @@
             </span>
           </div>
 
-          <div v-if="quickQrReview.debtCheckFailed" class="alert-box alert-error" role="alert">
-            ⚠️ Không kiểm tra được công nợ hiện tại của hồ sơ. Vui lòng đối chiếu trước khi xác nhận cấp số.
-          </div>
-          <div v-else-if="quickQrReview.debt && quickQrReview.debt.totalOutstandingDebt > 0" class="quick-qr-debt-box" role="alert">
-            <strong>⚠️ Cảnh báo dư nợ chưa thanh toán: {{ formatCurrency(quickQrReview.debt.totalOutstandingDebt) }}</strong>
-            <span v-if="quickQrReview.debt.invoiceCodes.length">Hóa đơn: {{ quickQrReview.debt.invoiceCodes.join(', ') }}</span>
-          </div>
-          <div v-else-if="quickQrReview.existingPatient && quickQrReview.mode === 'ready-confirm'" class="quick-qr-clean-box">
-            <strong>✓ Hồ sơ hợp lệ · Không có dư nợ chưa thanh toán</strong>
+          <div v-if="quickQrReview.existingPatient && quickQrReview.mode === 'ready-confirm'" class="quick-qr-clean-box">
+            <strong>✓ Hồ sơ hợp lệ · Sẵn sàng tiếp đón</strong>
             <span>Sẵn sàng xác nhận tiếp đón và in phiếu số thứ tự cho khách hàng.</span>
           </div>
 
@@ -978,7 +971,7 @@
             🖨️ In số thứ tự
           </button>
           <button
-            v-if="quickQrReview.mode === 'ready-confirm' || quickQrReview.mode === 'debt-confirm' || quickQrReview.mode === 'soft-guest-confirm'"
+            v-if="quickQrReview.mode === 'ready-confirm' || quickQrReview.mode === 'soft-guest-confirm'"
             type="button"
             class="app-btn app-btn--primary"
             :disabled="qrCheckInBusy || (!quickQrReview.existingPatient && !/^0[0-9]{9}$/.test(quickQrPhone.trim()))"
@@ -1081,7 +1074,6 @@ import {
 } from '@/services/qrPatientIntake';
 import {
   queueService,
-  type OutstandingDebtResponse,
   type QueueEntryResponse
 } from '@/services/queue';
 import {
@@ -1326,7 +1318,6 @@ async function submitDeskCancel() {
 // ============================================================================
 type QuickQrReviewMode =
   | 'ready-confirm'
-  | 'debt-confirm'
   | 'soft-guest-confirm'
   | 'existing-walkin'
   | 'already-open'
@@ -1343,8 +1334,6 @@ interface QuickQrReviewState {
   patientCode?: string;
   matchedAppointment: AppointmentResponse | null;
   candidateAppointments: AppointmentResponse[];
-  debt: OutstandingDebtResponse | null;
-  debtCheckFailed: boolean;
   existingTicket?: QueueEntryResponse | null;
 }
 
@@ -1797,8 +1786,6 @@ async function handleQuickQrCheckInScan(data: { raw: string; identity: ScannedId
 
     let existingPatientDetails: PatientDetails | null = null;
     let existingSnapshot: ExistingPatientSnapshot | null = null;
-    let debt: OutstandingDebtResponse | null = null;
-    let debtCheckFailed = false;
 
     if (lookupRes.existing?.isActive) {
       existingPatientDetails = await patientsService.getById(lookupRes.existing.patientId);
@@ -1842,20 +1829,11 @@ async function handleQuickQrCheckInScan(data: { raw: string; identity: ScannedId
           patientCode: existingPatientDetails.patientCode,
           matchedAppointment: null,
           candidateAppointments: [],
-          debt: null,
-          debtCheckFailed: false,
           existingTicket: openTicket
         };
         quickQrDialog.value?.showModal();
         return;
       }
-
-      try {
-        debt = await queueService.getOutstandingDebt(existingPatientDetails.patientId);
-      } catch {
-        debtCheckFailed = true;
-      }
-      if (disposed || seq !== quickQrSequence) return;
 
       existingSnapshot = {
         patientId: existingPatientDetails.patientId,
@@ -1875,8 +1853,7 @@ async function handleQuickQrCheckInScan(data: { raw: string; identity: ScannedId
       if (candidates.length) {
         quickQrReview.value = {
           mode: 'future-appointment', identity: data.identity, maskedCitizenId: masked,
-          existingPatient: existingSnapshot, matchedAppointment: null, candidateAppointments: candidates,
-          debt: null, debtCheckFailed: false
+          existingPatient: existingSnapshot, matchedAppointment: null, candidateAppointments: candidates
         };
         quickQrDialog.value?.showModal();
         return;
@@ -1884,17 +1861,14 @@ async function handleQuickQrCheckInScan(data: { raw: string; identity: ScannedId
     }
 
     if (match.kind === 'linked-appointment' || match.kind === 'existing-patient-unlinked-appointment') {
-      const hasDebtOrCheckFailure = debtCheckFailed || (debt !== null && debt.totalOutstandingDebt > 0);
       quickQrReview.value = {
-        mode: hasDebtOrCheckFailure ? 'debt-confirm' : 'ready-confirm',
+        mode: 'ready-confirm',
         identity: data.identity,
         maskedCitizenId: masked,
         existingPatient: existingSnapshot,
         patientCode: existingPatientDetails?.patientCode,
         matchedAppointment: match.appointment,
-        candidateAppointments: [],
-        debt,
-        debtCheckFailed
+        candidateAppointments: []
       };
     } else if (match.kind === 'existing-patient-walkin') {
       quickQrReview.value = {
@@ -1904,9 +1878,7 @@ async function handleQuickQrCheckInScan(data: { raw: string; identity: ScannedId
         existingPatient: existingSnapshot,
         patientCode: existingPatientDetails?.patientCode,
         matchedAppointment: null,
-        candidateAppointments: [],
-        debt,
-        debtCheckFailed
+        candidateAppointments: []
       };
     } else if (match.kind === 'phone-mismatch-unlinked') {
       quickQrReview.value = {
@@ -1916,9 +1888,7 @@ async function handleQuickQrCheckInScan(data: { raw: string; identity: ScannedId
         existingPatient: existingSnapshot,
         patientCode: existingPatientDetails?.patientCode,
         matchedAppointment: null,
-        candidateAppointments: match.appointments,
-        debt,
-        debtCheckFailed
+        candidateAppointments: match.appointments
       };
     } else if (match.kind === 'guest-appointment') {
       quickQrPhone.value = (match.appointment.patientPhone ?? '').trim();
@@ -1929,9 +1899,7 @@ async function handleQuickQrCheckInScan(data: { raw: string; identity: ScannedId
         maskedCitizenId: masked,
         existingPatient: null,
         matchedAppointment: match.appointment,
-        candidateAppointments: [],
-        debt: null,
-        debtCheckFailed: false
+        candidateAppointments: []
       };
     } else if (match.kind === 'ambiguous-appointments') {
       quickQrReview.value = {
@@ -1940,9 +1908,7 @@ async function handleQuickQrCheckInScan(data: { raw: string; identity: ScannedId
         maskedCitizenId: masked,
         existingPatient: null,
         matchedAppointment: null,
-        candidateAppointments: match.appointments,
-        debt: null,
-        debtCheckFailed: false
+        candidateAppointments: match.appointments
       };
     } else {
       quickQrReview.value = {
@@ -1951,9 +1917,7 @@ async function handleQuickQrCheckInScan(data: { raw: string; identity: ScannedId
         maskedCitizenId: masked,
         existingPatient: null,
         matchedAppointment: null,
-        candidateAppointments: [],
-        debt: null,
-        debtCheckFailed: false
+        candidateAppointments: []
       };
     }
 
@@ -3044,18 +3008,6 @@ onBeforeUnmount(() => {
   gap: 0.2rem;
   font-size: 0.88rem;
   color: #1e3a8a;
-}
-
-.quick-qr-debt-box {
-  padding: 0.75rem 0.95rem;
-  border-radius: 9px;
-  background: #fffbeb;
-  border: 1px solid #fcd34d;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  font-size: 0.88rem;
-  color: #92400e;
 }
 
 .quick-qr-clean-box {

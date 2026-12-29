@@ -3,7 +3,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Dental.Application.Common;
+using Dental.Domain.Constants;
 using Dental.Domain.Entities;
+using Dental.Domain.Enums;
 
 namespace Dental.Application.Features.MOD_BIL.Services;
 
@@ -23,8 +25,12 @@ public static class BankTransferRules
     {
         if (received <= 0 || received > InvoiceServiceSnapshot.MaximumAmount || decimal.Truncate(received) != received)
             return Result.Failure(Error.Validation);
-        // Q-167: bank amount received is separate; only the outstanding debt is credited.
-        return CashPaymentRules.Apply(invoice, Math.Min(received, invoice.FinalAmount - invoice.PaidAmount));
+        if (invoice.Visit.Status != VisitStatuses.Completed || !invoice.Visit.IsLocked ||
+            invoice.Status != InvoiceStatus.PendingPayment)
+            return Result.Failure(new Error("BIL_031", "Chỉ thu tiền khi khám đã hoàn tất và hóa đơn đang chờ thanh toán."));
+        if (invoice.PaidAmount != 0 || invoice.FinalAmount <= 0 || received < invoice.FinalAmount)
+            return Result.Failure(new Error("BIL_032", "Số tiền chuyển khoản phải đủ để thanh toán toàn bộ hóa đơn."));
+        return CashPaymentRules.Apply(invoice, invoice.FinalAmount);
     }
     public static string? ExcessNote(decimal excess) => excess > 0
         ? $"Chuyển dư {excess.ToString("0", CultureInfo.InvariantCulture)} VND, cần hoàn lại cho khách" : null;

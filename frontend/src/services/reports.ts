@@ -4,7 +4,7 @@ export interface RevenueQuery { fromDate: string; toDate: string; groupBy: strin
 export interface RevenueReport {
   filter: RevenueQuery;
   generatedAt: string;
-  summary: { grossRevenue: number; totalRefunded: number; netRevenue: number; totalRevenue: number; totalInvoiced: number; totalDiscount: number; totalOutstanding: number; temporaryCollections: number; cancelledInvoiceCount: number };
+  summary: { grossRevenue: number; totalRefunded: number; netRevenue: number; totalRevenue: number; totalInvoiced: number; totalDiscount: number; cancelledInvoiceCount: number };
   dailyRevenue: { date: string; revenue: number; transactionCount: number; grossRevenue: number; totalRefunded: number }[];
   revenueTimeline: { label: string; revenue: number; transactionCount: number }[];
   byPaymentMethod: { method: string; amount: number; grossRevenue: number; totalRefunded: number; percentage: number }[];

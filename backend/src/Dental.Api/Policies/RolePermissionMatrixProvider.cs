@@ -53,17 +53,16 @@ public sealed class RolePermissionMatrixProvider(IAuthorizationPolicyProvider po
             [Policies.AppointmentReschedule] = ("Đổi lịch hẹn", "MOD_APP", "Còn kiểm tra hồ sơ sở hữu, trạng thái và thời gian được đổi lịch."),
             [Policies.QueueCheckIn] = ("Tiếp đón, check-in và dọn lượt quá hạn", "MOD_CHK", "Lễ tân/Admin; dọn lượt chỉ Visit chưa bắt đầu, quá mốc 23:30 Việt Nam, có xác nhận (DL-260)."),
             [Policies.QueueView] = ("Xem hàng đợi nội bộ", "MOD_CHK", "Màn TV công khai là luồng đọc riêng với tên bệnh nhân đã che."),
-            [Policies.QueueSkip] = ("Đánh dấu vắng mặt", "MOD_CHK", "Chỉ lượt Calling chưa khám; Nha sĩ chỉ thao tác lượt của mình. Gọi lại dành cho Lễ tân/Admin (DL-259)."),
+            [Policies.QueueSkip] = ("Đánh dấu vắng mặt, trả về chờ và hủy lượt chưa khám", "MOD_CHK", "Admin/Lễ tân/Nha sĩ thao tác trên lượt chưa khám (Calling/Waiting/Skipped); Nha sĩ chỉ thao tác lượt chưa gắn nha sĩ khác. Gọi lại vắng mặt dành cho Lễ tân/Admin (DL-259)."),
             [Policies.QueueCall] = ("Gọi số mời vào phòng", "MOD_CHK", "Phụ tá chỉ gọi lượt đã phân nha sĩ. Lời gọi của Admin và Phụ tá nằm trong hàng đợi nội bộ. Bắt đầu khám là thao tác riêng (DL-258)."),
             [Policies.QueueTvCall] = ("Phát lại lời mời trên TV", "MOD_CHK", "Nha sĩ phụ trách hoặc Phụ tá hỗ trợ đúng nhóm gọi lại lượt đang mời ở phòng hợp lệ. Lời mời công khai có hiệu lực 15 giây và giữ nguyên lần khám."),
             [Policies.QueueStatusUpdate] = ("Chuyển trạng thái hàng đợi", "MOD_CHK", "Mỗi bước chuyển kiểm tra quyền riêng: Nha sĩ khám/chỉ định chụp; Phụ tá hoàn tất chụp."),
-            [Policies.QueueTransfer] = ("Chuyển bệnh nhân sang nha sĩ khác", "MOD_CHK", "Admin/Lễ tân hoặc nha sĩ đang phụ trách; ca InProgress chuyển ghế cùng giao dịch (DL-086/DL-319)."),
             [Policies.ClinicalDiagnosisUpdate] = ("Khám và ghi chẩn đoán", "MOD_PAT", "Chỉ Admin hoặc nha sĩ phụ trách; lần khám đang mở, chưa khóa."),
             [Policies.FdiConditionWrite] = ("Ghi tình trạng răng", "MOD_FDI", "Chỉ Admin hoặc nha sĩ phụ trách; lần khám đang mở, chưa khóa."),
             [Policies.FdiServiceAssign] = ("Chỉ định dịch vụ điều trị", "MOD_FDI", "Chỉ Admin hoặc nha sĩ phụ trách; còn kiểm tra lần khám và dịch vụ đang dùng."),
             [Policies.InvoiceDraftView] = ("Xem hóa đơn theo lần khám", "MOD_BIL", "Bệnh nhân chỉ xem hóa đơn thuộc hồ sơ của mình."),
             [Policies.InvoicePortalRead] = ("Xem hóa đơn của tôi", "MOD_BIL", "Chỉ Patient xem hóa đơn, dòng dịch vụ và khoản thu của đúng hồ sơ duy nhất gắn với tài khoản; kiểm tra ownership ở backend."),
-            [Policies.CashPaymentWrite] = ("Thu tiền và xem giao dịch", "MOD_BIL", "Khám đã hoàn tất; hóa đơn còn nợ; không thu vượt số còn phải trả."),
+            [Policies.CashPaymentWrite] = ("Thu tiền và xem giao dịch", "MOD_BIL", "Khám đã hoàn tất; hóa đơn chờ thanh toán; thu đủ một lần theo đúng số tiền hóa đơn."),
             [Policies.InvoiceDiscountWrite] = ("Áp dụng giảm giá", "MOD_BIL", "Lễ tân chỉ dùng mẫu trong hạn mức; giảm tùy chỉnh dành cho Admin; hóa đơn chưa thu tiền.")
         };
 

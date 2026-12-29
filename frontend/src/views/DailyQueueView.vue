@@ -44,7 +44,6 @@
               <option :value="6">Đang mời</option>
               <option :value="2">Đang khám</option>
               <option :value="5">Đang chụp ảnh</option>
-              <option :value="8">Tạm dừng</option>
               <option :value="7">Vắng mặt</option>
               <option :value="3">Khám xong</option>
               <option :value="4">Đã hủy</option>
@@ -71,7 +70,7 @@
           </div>
           <button
             type="button"
-            :disabled="loading || writing || cancelRow !== null || imagingRow !== null || absenceRow !== null || transferRow !== null || needsReview || (needsCallingDentist && (dentistsLoading || !callDentistId))"
+            :disabled="loading || writing || cancelRow !== null || imagingRow !== null || absenceRow !== null || needsReview || (needsCallingDentist && (dentistsLoading || !callDentistId))"
             class="btn-call-next"
             aria-describedby="queue-call-hint"
             @click="handleCallNext"
@@ -183,33 +182,34 @@
             >{{ isAssistantReadOnlyCase(row) ? 'Xem tiền khám' : 'Đo sinh hiệu →' }}</RouterLink>
             <RouterLink v-if="!isAssistantReadOnlyCase(row)" :to="patientLocation(row, 'images')">Ảnh hồ sơ</RouterLink>
           </template>
-          <button v-if="canCancelWaiting && row.status === 1 && row.canCancelConsultation !== true" :disabled="loading || writing || imagingRow !== null || absenceRow !== null || transferRow !== null || needsReview" @click="openCancellation(row)">Hủy lượt chờ</button>
-          <button v-if="canCancelClinical(row)" class="action-danger" :disabled="loading || writing || imagingRow !== null || absenceRow !== null || transferRow !== null || needsReview" @click="openCancellation(row, true)">Hủy ca đang khám</button>
-          <button v-if="canRouteImaging(row)" :disabled="loading || writing || cancelRow !== null || absenceRow !== null || transferRow !== null || needsReview" @click="openImaging(row)">{{ row.status === 2 ? 'Chỉ định chụp ảnh' : 'Hoàn tất chụp → chờ nha sĩ' }}</button>
+          <button v-if="canReturnRowToWaiting(row)" type="button" :disabled="loading || writing || imagingRow !== null || absenceRow !== null || needsReview" @click="openReturnToWaiting(row)">
+            {{ row.canCancelConsultation ? 'Đóng ca → chờ' : 'Trả về chờ' }}
+          </button>
+          <button v-if="canCancelUnstartedTicket(row)" type="button" class="action-danger" :disabled="loading || writing || imagingRow !== null || absenceRow !== null || needsReview" @click="openCancellation(row, false)">Hủy lượt</button>
+          <button v-if="canCancelClinical(row)" type="button" class="action-danger" :disabled="loading || writing || imagingRow !== null || absenceRow !== null || needsReview" @click="openCancellation(row, true)">Hủy khám</button>
+          <button v-if="canRouteImaging(row)" :disabled="loading || writing || cancelRow !== null || absenceRow !== null || needsReview" @click="openImaging(row)">{{ row.status === 2 ? 'Chỉ định chụp ảnh' : 'Hoàn tất chụp → chờ nha sĩ' }}</button>
           <button
             v-if="canChangeAbsence(row)"
             :class="row.status === 7 ? 'btn-absence-recall' : 'btn-absence-skip'"
-            :disabled="loading || writing || cancelRow !== null || imagingRow !== null || absenceRow !== null || pauseRow !== null || resumeRow !== null || transferRow !== null || needsReview"
+            :disabled="loading || writing || cancelRow !== null || imagingRow !== null || absenceRow !== null || needsReview"
             @click="openAbsence(row)"
           >{{ row.status === 7 ? 'Gọi lại → hàng chờ' : 'Vắng mặt' }}</button>
-          <button v-if="canPause(row)" :disabled="visitActionBlocked" @click="openPause(row)">Tạm dừng ca</button>
-          <button v-if="canResume(row)" :disabled="visitActionBlocked" @click="openResume(row)">Tiếp tục ca</button>
-          <button v-if="canTransfer(row)" :disabled="loading || writing || cancelRow !== null || imagingRow !== null || absenceRow !== null || pauseRow !== null || resumeRow !== null || transferRow !== null || needsReview" @click="openTransfer(row)">Chuyển nha sĩ</button>
         </div>
       </li>
     </ol>
 
     <section v-if="cancelRow" aria-labelledby="cancel-title" class="cancel-panel">
-      <h2 id="cancel-title">{{ cancelClinical ? 'Hủy ca đã bắt đầu khám' : 'Hủy lượt chờ chưa khám' }}</h2>
+      <h2 id="cancel-title">{{ cancelMode === 'closeToWaiting' ? 'Đóng ca khám & trả về hàng chờ' : cancelMode === 'clinicalCancel' ? 'Hủy ca khám (→ Đã hủy)' : 'Hủy lượt khám (→ Đã hủy)' }}</h2>
       <p>{{ numberLabel(cancelRow.queueNumber) }} · {{ cancelRow.patientName }} · {{ cancelRow.patientCode }} · {{ cancelRow.queueDate }}</p>
-      <p v-if="cancelClinical">Hủy ca sẽ hủy bỏ toàn bộ dữ liệu khám (chẩn đoán, ghi chú, sơ đồ răng FDI, dịch vụ, ảnh tải lên trong ca, đơn thuốc chưa cấp phát &amp; hóa đơn nháp), không lưu vào lịch sử khám và giải phóng phòng điều trị. Sinh hiệu và tiền sử/dị ứng (nếu có) vẫn được giữ lại. Ca đã phát sinh thanh toán hoặc đã cấp phát thuốc không thể hủy qua thao tác này.</p>
-      <p v-else>Chỉ hủy lượt đang chờ trước lần khám. Lượt đã bắt đầu khám hoặc trở về sau chụp ảnh cần xử lý theo quy trình chuyên môn.</p>
+      <p v-if="cancelMode === 'closeToWaiting'">Đóng ca sẽ xóa dữ liệu khám dang dở (chẩn đoán, ghi chú, sơ đồ răng FDI, dịch vụ, ảnh tải lên trong ca, đơn thuốc chưa cấp phát &amp; hóa đơn nháp), giải phóng phòng điều trị và đưa bệnh nhân về trạng thái <strong>Đang chờ</strong> để bất kỳ nha sĩ nào cũng có thể mời khám lại. Sinh hiệu và tiền sử/dị ứng (nếu có) vẫn được giữ lại. Ca đã phát sinh thanh toán hoặc đã cấp phát thuốc không thể đóng qua thao tác này.</p>
+      <p v-else-if="cancelMode === 'clinicalCancel'">Hủy ca sẽ xóa dữ liệu khám dang dở (chẩn đoán, ghi chú, sơ đồ răng FDI, dịch vụ, ảnh tải lên trong ca, đơn thuốc chưa cấp phát &amp; hóa đơn nháp), giải phóng phòng điều trị và chuyển lượt khám sang trạng thái <strong>Đã hủy</strong> (không lưu vào lịch sử khám). Sinh hiệu và tiền sử/dị ứng (nếu có) vẫn được giữ lại. Ca đã phát sinh thanh toán hoặc đã cấp phát thuốc không thể hủy qua thao tác này.</p>
+      <p v-else>Hủy lượt sẽ chuyển bệnh nhân sang trạng thái <strong>Đã hủy</strong> (dùng khi bệnh nhân bỏ về hoặc không khám nữa). Lượt đã bắt đầu khám hoặc trở về sau chụp ảnh cần xử lý theo quy trình chuyên môn.</p>
       <form @submit.prevent="handleCancellation">
-        <label for="cancel-reason">Lý do ({{ cancelClinical ? 'bắt buộc' : 'không bắt buộc' }}, tối đa 500 ký tự)</label>
-        <textarea id="cancel-reason" v-model="cancelReason" :required="cancelClinical" maxlength="500" :disabled="cancelling" />
-        <label><input v-model="cancelConfirmed" type="checkbox" :disabled="cancelling || transferRow !== null || needsReview" /> Tôi đã đối chiếu đúng bệnh nhân và xác nhận {{ cancelClinical ? 'hủy ca cùng Draft chưa thu' : 'hủy lượt chờ chưa khám' }}.</label>
+        <label for="cancel-reason">Lý do ({{ cancelMode !== 'waitingCancel' ? 'bắt buộc' : 'không bắt buộc' }}, tối đa 500 ký tự)</label>
+        <textarea id="cancel-reason" v-model="cancelReason" :required="cancelMode !== 'waitingCancel'" maxlength="500" :disabled="cancelling" />
+        <label><input v-model="cancelConfirmed" type="checkbox" :disabled="cancelling || needsReview" /> Tôi đã đối chiếu đúng bệnh nhân và xác nhận {{ cancelMode === 'closeToWaiting' ? 'đóng ca & trả về Đang chờ' : cancelMode === 'clinicalCancel' ? 'hủy ca khám sang Đã hủy' : 'hủy lượt khám sang Đã hủy' }}.</label>
         <div class="panel-actions">
-          <button type="submit" class="action-danger" :disabled="cancelling || loading || transferRow !== null || needsReview || !cancelConfirmed">{{ cancelling ? 'Đang hủy…' : 'Xác nhận hủy lượt' }}</button>
+          <button type="submit" :class="cancelMode === 'closeToWaiting' ? 'btn-call-next' : 'action-danger'" :disabled="cancelling || loading || needsReview || !cancelConfirmed">{{ cancelling ? 'Đang xử lý…' : (cancelMode === 'closeToWaiting' ? 'Xác nhận đóng ca → chờ' : 'Xác nhận hủy') }}</button>
           <button type="button" :disabled="cancelling" @click="closeCancellation">Quay lại</button>
         </div>
       </form>
@@ -223,43 +223,15 @@
       <form @submit.prevent="handleImaging">
         <label for="imaging-reason">{{ imagingRow.status === 2 ? 'Chỉ định/nhu cầu chụp (bắt buộc)' : 'Ghi chú hoàn tất (không bắt buộc)' }}</label>
         <textarea id="imaging-reason" v-model="imagingReason" maxlength="500" :required="imagingRow.status === 2" :disabled="routingImaging" />
-        <label><input v-model="imagingConfirmed" type="checkbox" :disabled="routingImaging || transferRow !== null || needsReview" />
+        <label><input v-model="imagingConfirmed" type="checkbox" :disabled="routingImaging || needsReview" />
           {{ imagingRow.status === 2 ? 'Tôi đã đối chiếu đúng bệnh nhân và chỉ định chụp ảnh.' : 'Tôi xác nhận bệnh nhân đã hoàn tất chụp theo quy trình phòng khám.' }}
         </label>
         <div class="panel-actions">
-          <button type="submit" class="btn-call-next" :disabled="routingImaging || loading || transferRow !== null || needsReview || !imagingConfirmed">{{ routingImaging ? 'Đang chuyển…' : 'Xác nhận chuyển bước' }}</button>
+          <button type="submit" class="btn-call-next" :disabled="routingImaging || loading || needsReview || !imagingConfirmed">{{ routingImaging ? 'Đang chuyển…' : 'Xác nhận chuyển bước' }}</button>
           <button type="button" :disabled="routingImaging" @click="closeImaging">Quay lại</button>
         </div>
       </form>
     </section>
-
-    <dialog v-if="transferRow" :ref="mountTransferDialog" class="transfer-panel" aria-labelledby="transfer-title" @cancel.prevent="closeTransfer">
-      <h2 id="transfer-title">Chuyển nha sĩ phụ trách</h2>
-      <p>{{ numberLabel(transferRow.queueNumber) }} · {{ transferRow.patientName }} · {{ transferRow.patientCode }}</p>
-      <p v-if="transferRow.canCancelConsultation">Ca đang diễn ra sẽ chuyển sang phòng nha sĩ mới đang chọn. Phòng đích phải sẵn sàng.</p>
-      <p v-else>Lượt chưa bắt đầu khám sẽ giữ nguyên số thứ tự và trạng thái.</p>
-      <form @submit.prevent="handleTransfer">
-        <label for="transfer-dentist">Nha sĩ tiếp nhận</label>
-        <select id="transfer-dentist" v-model.number="transferDentistId" required :disabled="transferring || dentistsLoading || needsReview" @change="transferConfirmed = false">
-          <option :value="0" disabled>Chọn nha sĩ</option>
-          <option v-for="dentist in transferTargets" :key="dentist.dentistId" :value="dentist.dentistId">
-            {{ dentist.dentistName }} · {{ locationLabel(dentist) }} · #{{ dentist.dentistId }}
-          </option>
-        </select>
-        <button type="button" :disabled="transferring || dentistsLoading" @click="loadDentists">Tải lại nha sĩ</button>
-        <label for="transfer-reason">Lý do hoặc ghi chú (không bắt buộc, tối đa 500 ký tự)</label>
-        <textarea id="transfer-reason" v-model="transferReason" maxlength="500" :disabled="transferring || needsReview" @input="transferConfirmed = false" />
-        <label><input v-model="transferConfirmed" type="checkbox" :disabled="transferring || loading || needsReview" /> Tôi đã đối chiếu đúng lượt và xác nhận nha sĩ tiếp nhận.</label>
-        <p v-if="error || dentistError" class="notice notice-error transfer-notice" role="alert">{{ error || dentistError }}</p>
-        <p v-if="needsReview" class="notice notice-warning transfer-notice" role="status">Quay lại và tải lại hàng đợi trước khi thử lại.</p>
-        <div class="transfer-actions">
-          <button type="button" :disabled="transferring" @click="closeTransfer">Quay lại</button>
-          <button type="submit" class="btn-call-next" :disabled="transferring || loading || needsReview || !transferConfirmed || !transferDentistId">
-            {{ transferring ? 'Đang chuyển…' : 'Xác nhận chuyển nha sĩ' }}
-          </button>
-        </div>
-      </form>
-    </dialog>
 
     <dialog
       v-if="absenceRow"
@@ -346,7 +318,7 @@
           <input
             v-model="absenceConfirmed"
             type="checkbox"
-            :disabled="changingAbsence || transferRow !== null || needsReview"
+            :disabled="changingAbsence || needsReview"
           />
           <span>Tôi đã đối chiếu đúng bệnh nhân và xác nhận thao tác.</span>
         </label>
@@ -360,7 +332,7 @@
             type="submit"
             class="absence-submit-btn"
             :class="{ 'absence-submit-btn--recall': absenceRow.status === 7 }"
-            :disabled="writing || loading || transferRow !== null || needsReview || !absenceConfirmed"
+            :disabled="writing || loading || needsReview || !absenceConfirmed"
           >
             {{
               changingAbsence
@@ -370,47 +342,6 @@
                   : 'Xác nhận vắng mặt'
             }}
           </button>
-        </div>
-      </form>
-    </dialog>
-
-    <dialog v-if="pauseRow" :ref="mountVisitDialog" class="transfer-panel visit-action-dialog" aria-labelledby="pause-title"
-      @cancel.prevent="closePause">
-      <h2 id="pause-title">Tạm dừng ca khám</h2>
-      <p class="visit-action-patient"><strong>{{ pauseRow.patientName }}</strong> · {{ numberLabel(pauseRow.queueNumber) }} · Lần khám #{{ pauseRow.visitId }}</p>
-      <p>Phòng được nhả. Lần khám, nội dung đã lưu và vị trí hàng đợi được giữ nguyên.</p>
-      <form @submit.prevent="handlePause">
-        <label for="pause-reason">Lý do tạm dừng (không bắt buộc)</label>
-        <textarea id="pause-reason" v-model="pauseReason" maxlength="500" :disabled="pausing" />
-        <p v-if="error" class="notice notice-error transfer-notice" role="alert">{{ error }}</p>
-        <div class="panel-actions">
-          <button type="button" class="button-secondary" :disabled="pausing" @click="closePause" autofocus>Quay lại</button>
-          <button type="submit" class="btn-call-next" :disabled="pausing || loading || needsReview">{{ pausing ? 'Đang tạm dừng…' : 'Xác nhận tạm dừng' }}</button>
-        </div>
-      </form>
-    </dialog>
-
-    <dialog v-if="resumeRow" :ref="mountVisitDialog" class="transfer-panel visit-action-dialog" aria-labelledby="resume-title"
-      @cancel.prevent="closeResume">
-      <h2 id="resume-title">Tiếp tục ca khám</h2>
-      <p class="visit-action-patient"><strong>{{ resumeRow.patientName }}</strong> · {{ numberLabel(resumeRow.queueNumber) }} · Lần khám #{{ resumeRow.visitId }}</p>
-      <p>Phòng của nha sĩ tiếp nhận sẽ được gắn vào lần khám hiện tại.</p>
-      <form @submit.prevent="handleResume">
-        <template v-if="authStore.role === 'ADMIN'">
-          <label for="resume-dentist">Nha sĩ tiếp nhận</label>
-          <select id="resume-dentist" v-model.number="resumeDentistId" required :disabled="resuming || dentistsLoading || needsReview">
-            <option :value="0" disabled>Chọn nha sĩ</option>
-            <option v-for="dentist in dentists" :key="dentist.dentistId" :value="dentist.dentistId">
-              {{ dentist.dentistName }} · {{ locationLabel(dentist) }} · #{{ dentist.dentistId }}
-            </option>
-          </select>
-        </template>
-        <label for="resume-reason">Ghi chú (không bắt buộc)</label>
-        <textarea id="resume-reason" v-model="resumeReason" maxlength="500" :disabled="resuming" />
-        <p v-if="error || (authStore.role === 'ADMIN' && dentistError)" class="notice notice-error transfer-notice" role="alert">{{ error || dentistError }}</p>
-        <div class="panel-actions">
-          <button type="button" class="button-secondary" :disabled="resuming" @click="closeResume" autofocus>Quay lại</button>
-          <button type="submit" class="btn-call-next" :disabled="resuming || loading || needsReview || (authStore.role === 'ADMIN' && !resumeDentistId)">{{ resuming ? 'Đang tiếp tục…' : 'Xác nhận tiếp tục' }}</button>
         </div>
       </form>
     </dialog>
@@ -482,29 +413,22 @@ function locationLabel(item: { roomName?: string | null; chairNumber?: string | 
 const loading = ref(false), callingNext = ref(false), error = ref(''), actionMsg = ref(''), updatedAt = ref('');
 const callingOnTv = ref(false);
 const canCallNext = computed(() => ['ADMIN', 'DENTIST'].includes(authStore.role) || (authStore.role === 'ASSISTANT' && teamDentistId.value !== null));
-const canTransferQueue = computed(() => ['ADMIN', 'RECEPTIONIST', 'DENTIST'].includes(authStore.role));
 const needsCallingDentist = computed(() => authStore.role === 'ADMIN' || teamDentistId.value !== null);
 const canViewBookingRequests = computed(() => ['ADMIN', 'RECEPTIONIST'].includes(authStore.role));
 const teamDentistId = ref<number | null>(null), showTeamOnly = ref(false);
 const hasQueueFilters = computed(() => status.value !== 0 || showTeamOnly.value);
-const canCancelWaiting = computed(() => ['ADMIN', 'RECEPTIONIST'].includes(authStore.role));
+const canCancelWaiting = computed(() => ['ADMIN', 'RECEPTIONIST', 'DENTIST'].includes(authStore.role));
 const cancelClinical = ref(false);
+const cancelMode = ref<'waitingCancel' | 'clinicalCancel' | 'closeToWaiting'>('waitingCancel');
 const cancelRow = ref<QueueEntryResponse | null>(null), cancelReason = ref(''), cancelConfirmed = ref(false), cancelling = ref(false);
 const imagingRow = ref<QueueEntryResponse | null>(null), imagingReason = ref(''), imagingConfirmed = ref(false), routingImaging = ref(false);
 const absenceRow = ref<QueueEntryResponse | null>(null), absenceReason = ref(''), absenceConfirmed = ref(false), changingAbsence = ref(false);
 const ABSENCE_QUICK_NOTES = ['Đã gọi chưa thấy phản hồi', 'Bệnh nhân ra ngoài tạm thời', 'Đang nghe điện thoại'];
 const showSkippedQueueHint = ref(false);
-type VisitQueueAction = Pick<QueueEntryResponse, 'queueEntryId' | 'visitId' | 'queueDate' | 'queueNumber' | 'status' | 'dentistId' | 'patientName'>;
-const pauseRow = ref<VisitQueueAction | null>(null), pauseReason = ref(''), pausing = ref(false);
-const resumeRow = ref<VisitQueueAction | null>(null), resumeDentistId = ref(0), resumeReason = ref(''), resuming = ref(false);
-const transferRow = ref<QueueEntryResponse | null>(null), transferDentistId = ref(0), transferReason = ref(''), transferConfirmed = ref(false), transferring = ref(false);
 const startingForDentist = ref(false);
 const openingClinicalId = ref<number | null>(null);
-const writing = computed(() => startingForDentist.value || callingNext.value || callingOnTv.value || openingClinicalId.value !== null || cancelling.value || routingImaging.value || changingAbsence.value || pausing.value || resuming.value || transferring.value);
+const writing = computed(() => startingForDentist.value || callingNext.value || callingOnTv.value || openingClinicalId.value !== null || cancelling.value || routingImaging.value || changingAbsence.value);
 const dentists = ref<CallingDentist[]>([]), callDentistId = ref(0), dentistsLoading = ref(false), dentistError = ref(''), needsReview = ref(false);
-const visitActionBlocked = computed(() => Boolean(loading.value || writing.value || needsReview.value ||
-  cancelRow.value || imagingRow.value || absenceRow.value || pauseRow.value || resumeRow.value || transferRow.value));
-const transferTargets = computed(() => dentists.value.filter(dentist => dentist.dentistId !== transferRow.value?.dentistId));
 let version = 0, life = 0, dentistVersion = 0;
 
 function clinicalLocation(row: Pick<QueueEntryResponse, 'queueEntryId' | 'visitId'>) {
@@ -567,9 +491,7 @@ async function refreshQueue() {
 }
 
 async function loadDentists() {
-  if (!(needsCallingDentist.value || transferRow.value !== null) || writing.value) return;
-  transferConfirmed.value = false;
-  transferDentistId.value = 0;
+  if (!needsCallingDentist.value || writing.value) return;
   const ticket = ++dentistVersion;
   dentistsLoading.value = true;
   dentistError.value = '';
@@ -593,14 +515,11 @@ function todayVN() {
   return new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Ho_Chi_Minh', dateStyle:'short'}).format(new Date());
 }
 async function load(targetPage = 1) {
-  if (cancelling.value || routingImaging.value || changingAbsence.value || pausing.value || resuming.value || transferring.value) return;
-  if (!Number.isInteger(targetPage) || targetPage < 1 || targetPage > 1_000_000 || ![0, 1, 2, 3, 4, 5, 6, 7, 8].includes(status.value)) return;
+  if (cancelling.value || routingImaging.value || changingAbsence.value) return;
+  if (!Number.isInteger(targetPage) || targetPage < 1 || targetPage > 1_000_000 || ![0, 1, 2, 3, 4, 5, 6, 7].includes(status.value)) return;
   closeCancellation();
   closeImaging();
   closeAbsence();
-  closePause();
-  closeResume();
-  closeTransfer();
   const ticket = ++version; loading.value = true; rows.value = []; error.value = ''; updatedAt.value = ''; total.value = 0; hasNext.value = false;
   try {
     const filter = status.value === 0 ? undefined : status.value;
@@ -703,7 +622,7 @@ async function handleOpenClinical(
 }
 
 async function handleCallNext() {
-  if (!canCallNext.value || writing.value || transferRow.value !== null || cancelRow.value !== null || imagingRow.value !== null || absenceRow.value !== null || loading.value || needsReview.value) return;
+  if (!canCallNext.value || writing.value || cancelRow.value !== null || imagingRow.value !== null || absenceRow.value !== null || loading.value || needsReview.value) return;
   if (needsCallingDentist.value && (dentistsLoading.value || !Number.isInteger(callDentistId.value) || !dentists.value.some(d => d.dentistId === callDentistId.value) || (authStore.role === 'ASSISTANT' && callDentistId.value !== teamDentistId.value))) { dentistError.value = 'Chọn nha sĩ hoạt động đã tải để gọi ca.'; return; }
   const ticket = life;
   callingNext.value = true; error.value = ''; actionMsg.value = '';
@@ -739,31 +658,93 @@ function canCancelClinical(row: QueueEntryResponse) {
   return row.canCancelConsultation === true && [1, 2, 5, 6].includes(row.status) &&
     (authStore.role === 'ADMIN' || (authStore.role === 'DENTIST' && row.dentistId === authStore.user?.userId));
 }
-function clearCancellation() { cancelRow.value = null; cancelReason.value = ''; cancelConfirmed.value = false; cancelClinical.value = false; }
+function canCancelUnstartedTicket(row: QueueEntryResponse) {
+  if (row.canCancelConsultation === true || ![1, 6, 7].includes(row.status)) return false;
+  if (['ADMIN', 'RECEPTIONIST'].includes(authStore.role)) return true;
+  if (authStore.role === 'DENTIST') {
+    return row.dentistId === null || row.dentistId === undefined || row.dentistId === authStore.user?.userId;
+  }
+  return false;
+}
+function canReturnRowToWaiting(row: QueueEntryResponse) {
+  if (canCancelClinical(row)) return true;
+  if (row.status === 6 && row.canCancelConsultation !== true && row.queueDate === todayVN()) {
+    return ['ADMIN', 'RECEPTIONIST'].includes(authStore.role) ||
+      (authStore.role === 'DENTIST' && row.dentistId === authStore.user?.userId);
+  }
+  return false;
+}
+function clearCancellation() { cancelRow.value = null; cancelReason.value = ''; cancelConfirmed.value = false; cancelClinical.value = false; cancelMode.value = 'waitingCancel'; }
 function closeCancellation() { if (!cancelling.value) clearCancellation(); }
+async function openReturnToWaiting(row: QueueEntryResponse) {
+  if (!canReturnRowToWaiting(row) || writing.value || imagingRow.value !== null || absenceRow.value !== null || loading.value || needsReview.value) return;
+  if (row.canCancelConsultation === true) {
+    clearCancellation();
+    cancelMode.value = 'closeToWaiting';
+    cancelClinical.value = false;
+    cancelRow.value = { ...row };
+    error.value = '';
+    actionMsg.value = '';
+    return;
+  }
+  const ticket = life;
+  cancelling.value = true; error.value = ''; actionMsg.value = '';
+  try {
+    const result = await queueService.returnToWaiting(row.queueEntryId, null);
+    if (ticket !== life) return;
+    if (result.queueEntryId !== row.queueEntryId || result.status !== 1 || result.dentistId !== null) throw new Error('Invalid return result');
+    actionMsg.value = `Đã trả lượt ${numberLabel(result.queueNumber)} - ${result.patientName} về trạng thái Đang chờ.`;
+    needsReview.value = true; cancelling.value = false; await load(page.value);
+  } catch (err: unknown) {
+    if (ticket !== life) return;
+    const response = err as { response?: { data?: { message?: string } } };
+    error.value = response?.response?.data?.message || 'Chưa thể trả lượt về hàng chờ. Tải lại hàng đợi để đối chiếu.';
+    needsReview.value = true;
+  } finally { if (ticket === life) cancelling.value = false; }
+}
 function openCancellation(row: QueueEntryResponse, clinical = false) {
-  if (transferRow.value !== null || !(clinical ? canCancelClinical(row) : canCancelWaiting.value && row.status === 1 && row.canCancelConsultation !== true) || writing.value || imagingRow.value !== null || absenceRow.value !== null || loading.value || needsReview.value ||
-      !Number.isInteger(row.queueEntryId) || row.queueEntryId <= 0 || !rows.value.some(r => r.queueEntryId === row.queueEntryId && r.status === row.status && (!clinical || r.canCancelConsultation === true && r.dentistId === row.dentistId))) return;
-  clearCancellation(); cancelClinical.value = clinical; cancelRow.value = { ...row }; error.value = ''; actionMsg.value = '';
+  const allowed = clinical ? canCancelClinical(row) : canCancelUnstartedTicket(row);
+  if (!allowed || writing.value || imagingRow.value !== null || absenceRow.value !== null || loading.value || needsReview.value ||
+      !Number.isInteger(row.queueEntryId) || row.queueEntryId <= 0 ||
+      !rows.value.some(r => r.queueEntryId === row.queueEntryId && r.status === row.status && (!clinical || r.canCancelConsultation === true && r.dentistId === row.dentistId))) return;
+  clearCancellation();
+  cancelClinical.value = clinical;
+  cancelMode.value = clinical ? 'clinicalCancel' : 'waitingCancel';
+  cancelRow.value = { ...row };
+  error.value = '';
+  actionMsg.value = '';
 }
 async function handleCancellation() {
   const selected = cancelRow.value;
-  if (!selected || !(cancelClinical.value ? canCancelClinical(selected) : canCancelWaiting.value && selected.status === 1 && selected.canCancelConsultation !== true) || writing.value || loading.value || needsReview.value || !cancelConfirmed.value) return;
-  if (cancelReason.value.length > 500 || (cancelClinical.value && !cancelReason.value.trim())) { error.value = 'Ghi lý do hủy ca, tối đa 500 ký tự.'; return; }
+  const mode = cancelMode.value;
+  const allowed = selected
+    ? (mode === 'waitingCancel' ? canCancelUnstartedTicket(selected) : canCancelClinical(selected))
+    : false;
+  if (!selected || !allowed || writing.value || loading.value || needsReview.value || !cancelConfirmed.value) return;
+  if (cancelReason.value.length > 500 || (mode !== 'waitingCancel' && !cancelReason.value.trim())) {
+    error.value = mode === 'closeToWaiting' ? 'Ghi lý do đóng ca, tối đa 500 ký tự.' : 'Ghi lý do hủy ca, tối đa 500 ký tự.';
+    return;
+  }
   const ticket = life; cancelling.value = true; error.value = ''; actionMsg.value = '';
   try {
-    const clinical = cancelClinical.value;
-    const result = clinical
-      ? await queueService.cancelConsultation(selected.queueEntryId, cancelReason.value.trim())
-      : await queueService.cancelWaiting(selected.queueEntryId, cancelReason.value.trim() || null);
+    const result = mode === 'closeToWaiting'
+      ? await queueService.returnToWaiting(selected.queueEntryId, cancelReason.value.trim())
+      : mode === 'clinicalCancel'
+        ? await queueService.cancelConsultation(selected.queueEntryId, cancelReason.value.trim())
+        : await queueService.cancelWaiting(selected.queueEntryId, cancelReason.value.trim() || null);
     if (ticket !== life) return;
-    if (clinical && (result.queueEntryId !== selected.queueEntryId || result.status !== 4 || result.dentistId !== selected.dentistId)) throw new Error('Invalid cancellation result');
-    actionMsg.value = clinical ? `Đã hủy ca ${numberLabel(result.queueNumber)}; Draft chưa thu đã được hủy, lịch sử được giữ.` : `Đã hủy lượt ${numberLabel(result.queueNumber)} - ${result.patientName}.`;
+    if (mode === 'closeToWaiting' && (result.queueEntryId !== selected.queueEntryId || result.status !== 1 || result.dentistId !== null)) throw new Error('Invalid return result');
+    if (mode === 'clinicalCancel' && (result.queueEntryId !== selected.queueEntryId || result.status !== 4 || result.dentistId !== selected.dentistId)) throw new Error('Invalid cancellation result');
+    actionMsg.value = mode === 'closeToWaiting'
+      ? `Đã đóng ca ${numberLabel(result.queueNumber)}, xóa dữ liệu khám dang dở và trả bệnh nhân về Đang chờ.`
+      : mode === 'clinicalCancel'
+        ? `Đã hủy ca khám ${numberLabel(result.queueNumber)} và chuyển sang trạng thái Đã hủy.`
+        : `Đã hủy lượt ${numberLabel(result.queueNumber)} - ${result.patientName} (Đã hủy).`;
     clearCancellation(); needsReview.value = true; cancelling.value = false; await load(page.value);
   } catch (err: unknown) {
     if (ticket !== life) return;
     const response = err as { response?: { data?: { message?: string } } };
-    error.value = response?.response?.data?.message || 'Chưa xác minh được kết quả hủy. Tải lại hàng đợi để đối chiếu.';
+    error.value = response?.response?.data?.message || 'Chưa xác minh được kết quả thao tác. Tải lại hàng đợi để đối chiếu.';
     cancelConfirmed.value = false; needsReview.value = true;
   } finally { if (ticket === life) cancelling.value = false; }
 }
@@ -775,7 +756,7 @@ function canRouteImaging(row: QueueEntryResponse) {
 function clearImaging() { imagingRow.value = null; imagingReason.value = ''; imagingConfirmed.value = false; }
 function closeImaging() { if (!routingImaging.value) clearImaging(); }
 function openImaging(row: QueueEntryResponse) {
-  if (transferRow.value !== null || !canRouteImaging(row) || writing.value || loading.value || cancelRow.value !== null || absenceRow.value !== null || needsReview.value ||
+  if (!canRouteImaging(row) || writing.value || loading.value || cancelRow.value !== null || absenceRow.value !== null || needsReview.value ||
       !Number.isInteger(row.queueEntryId) || row.queueEntryId <= 0 || !rows.value.some(r => r.queueEntryId === row.queueEntryId && r.status === row.status)) return;
   clearImaging(); imagingRow.value = { ...row }; error.value = ''; actionMsg.value = '';
 }
@@ -798,131 +779,10 @@ async function handleImaging() {
     imagingConfirmed.value = false; needsReview.value = true;
   } finally { if (ticket === life) routingImaging.value = false; }
 }
-function canPause(row: VisitQueueAction) {
-  if (row.status !== 2 || row.queueDate !== todayVN() || !row.visitId) return false;
-  return authStore.role === 'ADMIN' || (authStore.role === 'DENTIST' && row.dentistId === authStore.user?.userId);
-}
-function canResume(row: VisitQueueAction) {
-  if (row.status !== 8 || row.queueDate !== todayVN() || !row.visitId) return false;
-  return ['ADMIN', 'DENTIST'].includes(authStore.role);
-}
-let visitDialog: HTMLDialogElement | null = null;
-function mountVisitDialog(element: Element | ComponentPublicInstance | null) {
-  visitDialog = element instanceof HTMLDialogElement ? element : null;
-  if (visitDialog && !visitDialog.open) visitDialog.showModal();
-}
-function clearPause() {
-  if (pauseRow.value) visitDialog?.close();
-  pauseRow.value = null; pauseReason.value = '';
-}
-function closePause() { if (!pausing.value) clearPause(); }
-function openPause(row: VisitQueueAction) {
-  if (!canPause(row) || visitActionBlocked.value) return;
-  clearPause(); pauseRow.value = { ...row }; error.value = ''; actionMsg.value = '';
-}
-async function handlePause() {
-  const selected = pauseRow.value;
-  if (!selected || !canPause(selected) || writing.value || loading.value || needsReview.value) return;
-  if (pauseReason.value.length > 500) { error.value = 'Lý do tối đa 500 ký tự.'; return; }
-  const ticket = life; pausing.value = true; error.value = ''; actionMsg.value = '';
-  try {
-    const result = await queueService.pauseVisit(selected.queueEntryId, pauseReason.value.trim() || null);
-    if (ticket !== life) return;
-    if (result.queueEntryId !== selected.queueEntryId || result.visitId !== selected.visitId ||
-        result.queueNumber !== selected.queueNumber || result.queueDate !== selected.queueDate ||
-        result.dentistId !== selected.dentistId || result.status !== 8) throw new Error('Unexpected pause result');
-    actionMsg.value = `Đã tạm dừng ca ${numberLabel(result.queueNumber)} - ${result.patientName}, giải phóng phòng làm việc.`;
-    clearPause(); needsReview.value = true; pausing.value = false; await load(page.value);
-  } catch (err: unknown) {
-    if (ticket !== life) return;
-    const response = err as { response?: { data?: { message?: string } } };
-    error.value = response?.response?.data?.message || 'Chưa xác minh được kết quả tạm dừng.';
-    needsReview.value = true;
-  } finally { if (ticket === life) pausing.value = false; }
-}
-
-function clearResume() {
-  if (resumeRow.value) visitDialog?.close();
-  resumeRow.value = null; resumeDentistId.value = 0; resumeReason.value = '';
-}
-function closeResume() { if (!resuming.value) clearResume(); }
-function openResume(row: VisitQueueAction) {
-  if (!canResume(row) || visitActionBlocked.value) return;
-  clearResume(); resumeRow.value = { ...row }; error.value = ''; actionMsg.value = '';
-  if (authStore.role === 'ADMIN' && !dentists.value.length) void loadDentists();
-}
-async function handleResume() {
-  const selected = resumeRow.value;
-  if (!selected || !canResume(selected) || writing.value || loading.value || needsReview.value) return;
-  if (authStore.role === 'ADMIN' && !resumeDentistId.value) { error.value = 'Vui lòng chọn nha sĩ tiếp nhận ca.'; return; }
-  if (resumeReason.value.length > 500) { error.value = 'Ghi chú tối đa 500 ký tự.'; return; }
-  const ticket = life; resuming.value = true; error.value = ''; actionMsg.value = '';
-  try {
-    const targetDentist = authStore.role === 'DENTIST' ? authStore.user?.userId || null : resumeDentistId.value || null;
-    const result = await queueService.resumeVisit(selected.queueEntryId, targetDentist, resumeReason.value.trim() || null);
-    if (ticket !== life) return;
-    if (result.queueEntryId !== selected.queueEntryId || result.visitId !== selected.visitId ||
-        result.queueNumber !== selected.queueNumber || result.queueDate !== selected.queueDate ||
-        result.dentistId !== targetDentist || result.status !== 2) throw new Error('Unexpected resume result');
-    actionMsg.value = `Đã tiếp tục ca ${numberLabel(result.queueNumber)} - ${result.patientName} tại ${locationLabel(result)}.`;
-    clearResume(); needsReview.value = true; resuming.value = false;
-    if (!await openDentistVisit(result)) await load(page.value);
-  } catch (err: unknown) {
-    if (ticket !== life) return;
-    const response = err as { response?: { data?: { message?: string } } };
-    error.value = response?.response?.data?.message || 'Chưa xác minh được kết quả tiếp tục ca.';
-    needsReview.value = true;
-  } finally { if (ticket === life) resuming.value = false; }
-}
-
 function canChangeAbsence(row: QueueEntryResponse) {
   if (row.status === 7) return ['ADMIN', 'RECEPTIONIST'].includes(authStore.role);
   return row.status === 6 && row.canMarkAbsent === true &&
     (['ADMIN', 'RECEPTIONIST'].includes(authStore.role) || (authStore.role === 'DENTIST' && row.dentistId === authStore.user?.userId));
-}
-function canTransfer(row: QueueEntryResponse) {
-  if (!canTransferQueue.value || !Number.isInteger(row.dentistId) || !row.dentistId) return false;
-  if (authStore.role === 'DENTIST' && row.dentistId !== authStore.user?.userId) return false;
-  if (row.status === 1) return true;
-  return row.canCancelConsultation === true && [2, 5, 6].includes(row.status);
-}
-let transferDialog: HTMLDialogElement | null = null;
-function mountTransferDialog(element: Element | ComponentPublicInstance | null) {
-  transferDialog = element instanceof HTMLDialogElement ? element : null;
-  if (transferDialog && !transferDialog.open) transferDialog.showModal();
-}
-function clearTransfer() {
-  transferDialog?.close();
-  transferRow.value = null; transferDentistId.value = 0; transferReason.value = ''; transferConfirmed.value = false;
-}
-function closeTransfer() { if (!transferring.value) clearTransfer(); }
-function openTransfer(row: QueueEntryResponse) {
-  if (!canTransfer(row) || writing.value || loading.value || cancelRow.value || imagingRow.value || absenceRow.value || needsReview.value ||
-      !rows.value.some(item => item.queueEntryId === row.queueEntryId && item.status === row.status && item.dentistId === row.dentistId)) return;
-  clearTransfer(); transferRow.value = { ...row }; error.value = ''; actionMsg.value = '';
-  if (!dentists.value.length) void loadDentists();
-}
-async function handleTransfer() {
-  const selected = transferRow.value, targetId = transferDentistId.value;
-  if (!selected || !canTransfer(selected) || writing.value || loading.value || dentistsLoading.value || needsReview.value || !transferConfirmed.value ||
-      cancelRow.value || imagingRow.value || absenceRow.value ||
-      !Number.isInteger(targetId) || !transferTargets.value.some(dentist => dentist.dentistId === targetId) ||
-      !rows.value.some(item => item.queueEntryId === selected.queueEntryId && item.status === selected.status && item.dentistId === selected.dentistId)) return;
-  if (transferReason.value.length > 500) { error.value = 'Lý do chuyển tối đa 500 ký tự.'; return; }
-  const ticket = life; transferring.value = true; error.value = ''; actionMsg.value = '';
-  try {
-    const result = await queueService.transferDentist(selected.queueEntryId, { targetDentistId: targetId, expectedDentistId: selected.dentistId!, expectedStatus: selected.status, confirmed: true, reason: transferReason.value.trim() || null });
-    if (ticket !== life) return;
-    if (result.queueEntryId !== selected.queueEntryId || result.dentistId !== targetId || result.status !== selected.status || result.visitId !== selected.visitId) throw new Error('Invalid transfer result');
-    const target = dentists.value.find(dentist => dentist.dentistId === targetId);
-    actionMsg.value = `Đã chuyển số ${numberLabel(result.queueNumber)} sang ${target?.dentistName || 'nha sĩ mới'} · ${locationLabel(result)}.`;
-    clearTransfer(); needsReview.value = true; transferring.value = false; await load(page.value);
-  } catch (err: unknown) {
-    if (ticket !== life) return;
-    const response = err as { response?: { data?: { message?: string } } };
-    error.value = response?.response?.data?.message || 'Chưa xác minh được kết quả chuyển. Tải lại hàng đợi để đối chiếu.';
-    transferConfirmed.value = false; needsReview.value = true;
-  } finally { if (ticket === life) transferring.value = false; }
 }
 let absenceDialog: HTMLDialogElement | null = null;
 function mountAbsenceDialog(element: Element | ComponentPublicInstance | null) {
@@ -940,7 +800,7 @@ function viewAllTodayAfterAbsence() {
 }
 function closeAbsence() { if (!changingAbsence.value) clearAbsence(); }
 function openAbsence(row: QueueEntryResponse) {
-  if (transferRow.value !== null || !canChangeAbsence(row) || writing.value || loading.value || needsReview.value || cancelRow.value !== null || imagingRow.value !== null ||
+  if (!canChangeAbsence(row) || writing.value || loading.value || needsReview.value || cancelRow.value !== null || imagingRow.value !== null ||
       !Number.isInteger(row.queueEntryId) || row.queueEntryId <= 0 || !rows.value.some(r => r.queueEntryId === row.queueEntryId && r.status === row.status && (row.status === 7 || r.canMarkAbsent))) return;
   clearAbsence(); showSkippedQueueHint.value = false; absenceRow.value = { ...row }; error.value = ''; actionMsg.value = '';
 }
@@ -976,7 +836,7 @@ onMounted(async () => {
 onUnmounted(() => {
   globalThis.window?.removeEventListener(WORKSPACE_UPDATED_EVENT, refreshAssistantWorkspace);
   life++; version++; dentistVersion++; linkedVersion++;
-  clearCancellation(); clearImaging(); clearAbsence(); clearPause(); clearResume(); clearTransfer();
+  clearCancellation(); clearImaging(); clearAbsence();
   rows.value = []; dentists.value = [];
   openingClinicalId.value = null; callingOnTv.value = false;
   callDentistId.value = 0; dentistError.value = ''; actionMsg.value = ''; error.value = '';

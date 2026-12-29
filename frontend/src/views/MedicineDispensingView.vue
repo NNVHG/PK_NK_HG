@@ -77,8 +77,7 @@
             <p>{{ invoice.patientCode }} · {{ invoice.invoiceCode }}</p>
           </div>
           <span class="payment-badge" :class="{ 'payment-badge--paid': medicineReady }">
-            {{ medicineReady ? 'Đã thanh toán đủ' : invoice.paidAmount > 0 && invoice.remainingAmount > 0
-              ? 'Còn phải thu ' + money(invoice.remainingAmount) : 'Chưa đủ điều kiện thanh toán' }}
+            {{ medicineReady ? 'Đã thanh toán đủ' : 'Chưa thanh toán' }}
           </span>
           <button type="button" class="app-btn app-btn--secondary close-detail" autofocus
             :disabled="handover?.isSaving" @click="closeDetail()">Đóng</button>
@@ -176,7 +175,7 @@ async function loadGroup(index: number, page: number) {
   group.busy = true;
   group.error = '';
   try {
-    const data = await invoiceLookupApi.listForDispensing(false, page, invoiceDate.value);
+    const data = await invoiceLookupApi.listForDispensing(page, invoiceDate.value);
     if (ticket !== listVersion) return;
     group.rows = data.items;
     group.totalPages = data.totalPages;

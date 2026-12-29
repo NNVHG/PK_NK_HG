@@ -223,20 +223,25 @@ public sealed class StaffWorkspaceService(IStaffWorkspaceRepository workspaces, 
                 visit.RoomId = null;
                 visit.Diagnosis = null;
                 visit.ClinicalNotes = null;
-                visit.Status = VisitStatuses.Cancelled;
-                visit.EndedAt = now;
+                visit.DentistId = null;
+                visit.Dentist = null;
+                visit.Status = VisitStatuses.Created;
+                visit.StartedAt = null;
+                visit.EndedAt = null;
                 visit.UpdatedAt = now;
 
-                entry.Status = QueueStatus.Cancelled;
+                entry.Status = QueueStatus.Waiting;
+                entry.DentistId = null;
+                entry.Dentist = null;
                 entry.PublicCalledAtUtc = null;
                 entry.PublicCalledByUserId = null;
                 entry.UpdatedAt = now;
-                const string cancelReason = "Tự động hủy ca khám (chỉ giữ sinh hiệu và tiền sử/dị ứng) và giải phóng phòng khi nha sĩ đăng xuất";
+                const string cancelReason = "Tự động hủy dữ liệu khám dang dở và trả về hàng chờ do Nha sĩ đăng xuất";
                 await queues.AddStatusHistoryAsync(new QueueStatusHistory
                 {
                     QueueEntryId = entry.QueueEntryId,
                     FromStatus = QueueStatus.InConsultation,
-                    ToStatus = QueueStatus.Cancelled,
+                    ToStatus = QueueStatus.Waiting,
                     ChangedByUserId = actorId,
                     ChangedAt = now,
                     Reason = cancelReason
@@ -248,7 +253,7 @@ public sealed class StaffWorkspaceService(IStaffWorkspaceRepository workspaces, 
                         action = "AutoCancelOnDentistLogout",
                         visitId = entry.VisitId,
                         fromStatus = (int)QueueStatus.InConsultation,
-                        toStatus = (int)QueueStatus.Cancelled,
+                        toStatus = (int)QueueStatus.Waiting,
                         releasedRoomId,
                         reason = cancelReason
                     }), ipAddress, transactionCt);

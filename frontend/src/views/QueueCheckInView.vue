@@ -9,7 +9,7 @@
         </div>
         <h1 class="checkin-title">Tiếp Đón &amp; Check-In Bệnh Nhân Tại Quầy</h1>
         <p class="checkin-desc">
-          Đối chiếu CCCD/hộ chiếu (hoặc người giám hộ với trẻ dưới 14 tuổi), kiểm tra tiền sử công nợ và lịch hẹn đã đăng ký để cấp số thứ tự vào hàng đợi khám.
+          Đối chiếu CCCD/hộ chiếu (hoặc người giám hộ với trẻ dưới 14 tuổi) và lịch hẹn đã đăng ký để cấp số thứ tự vào hàng đợi khám.
         </p>
       </div>
 
@@ -506,27 +506,8 @@
               </div>
             </section>
 
-            <!-- Khối cảnh báo công nợ nếu có (chỉ với hồ sơ đã tồn tại) -->
+            <!-- Lịch hẹn hôm nay (chỉ với hồ sơ đã tồn tại) -->
             <template v-if="selectedPatient">
-              <div v-if="debtLoading" class="app-hint" role="status">Đang đối soát công nợ cũ…</div>
-              <div v-else-if="debtLookupFailed" class="warning-callout" role="alert">
-                <p>Không thể tải công nợ cũ. Bạn vẫn có thể tiếp tục tiếp đón nhưng cần kiểm tra hóa đơn sau.</p>
-                <button type="button" class="app-btn app-btn--secondary app-btn--sm" @click="loadOutstandingDebt(selectedPatient)">Thử lại</button>
-              </div>
-              <div v-else-if="outstandingDebt && outstandingDebt.totalOutstandingDebt > 0" class="debt-callout" role="alert">
-                <div class="debt-callout-header">
-                  <span class="debt-icon">⚠️</span>
-                  <strong>Bệnh nhân còn dư nợ cũ: {{ formatCurrency(outstandingDebt.totalOutstandingDebt) }}</strong>
-                </div>
-                <p class="debt-sub">Vui lòng nhắc bệnh nhân tất toán các hóa đơn trước khi vào phòng khám:</p>
-                <ul class="debt-list">
-                  <li v-for="invoiceCode in outstandingDebt.invoiceCodes" :key="invoiceCode">
-                    Mã hóa đơn: <strong>{{ invoiceCode }}</strong>
-                  </li>
-                </ul>
-              </div>
-
-              <!-- Lịch hẹn hôm nay -->
               <div v-if="loadingAppointments" class="app-hint">Đang kiểm tra lịch hẹn hôm nay…</div>
               <div v-else-if="appointmentLookupFailed" class="error-banner" role="alert">
                 <p>Không thể kiểm tra lịch hẹn hôm nay. Vui lòng thử lại trước khi check-in.</p>
@@ -582,7 +563,7 @@
               type="button"
               class="app-btn app-btn--primary app-btn--lg checkin-submit-btn"
               v-if="!existingEntry"
-              :disabled="checkingIn || loadingExistingEntry || loadingAppointments || appointmentLookupFailed || debtLoading || guardianLoading || guardianLookupFailed || guardianLinkSaving || guestCccdLookupLoading"
+              :disabled="checkingIn || loadingExistingEntry || loadingAppointments || appointmentLookupFailed || guardianLoading || guardianLookupFailed || guardianLinkSaving || guestCccdLookupLoading"
               @click="submitCheckIn"
             >
               <span v-if="checkingIn" class="spin-icon">⏳</span>
@@ -812,7 +793,7 @@ import { validateCheckIn, checkInProblem, type CheckInErrors } from '@/utils/che
 import { appointmentsService, type AppointmentResponse } from '@/services/appointments';
 import { patientsService, type PatientSummary } from '@/services/patients';
 import { patientGuardiansService, type PatientGuardianSummary } from '@/services/patientGuardians';
-import { queueService, type OpenCheckInEntry, type OutstandingDebtResponse, type QueueEntryResponse } from '@/services/queue';
+import { queueService, type OpenCheckInEntry, type QueueEntryResponse } from '@/services/queue';
 import { formatIsoDateDdMmYyyy, formatVnd } from '@/utils/formatters';
 import { formatQueueNumber } from '@/utils/statusLabels';
 import { isUnderFourteen } from '@/utils/patientAge';
@@ -889,10 +870,6 @@ const searchError = ref('');
 const checkInError = ref('');
 const fieldErrors = ref<CheckInErrors>({});
 const ticket = ref<QueueEntryResponse | null>(null);
-const outstandingDebt = ref<OutstandingDebtResponse | null>(null);
-const debtLoading = ref(false);
-const debtLookupFailed = ref(false);
-let debtRequestSequence = 0;
 
 const searchPage = ref(1), searchTotal = ref(0), searchNext = ref(false);
 const deskRows = ref<AppointmentResponse[]>([]), deskPage = ref(1), deskTotal = ref(0), deskNext = ref(false);
@@ -1013,7 +990,7 @@ async function selectFromDesk(row: AppointmentResponse) {
   if (!row.patientId || row.patientId <= 0) {
     closeQr();
     guardianRequestSequence++;
-    appointmentSequence++; debtRequestSequence++;
+    appointmentSequence++;
     selectedPatient.value = null;
     selectedGuestAppointment.value = row;
     selectedDeskAccountState.value = 'noAccount';
@@ -1034,7 +1011,6 @@ async function selectFromDesk(row: AppointmentResponse) {
     appointments.value = [row];
     appointmentId.value = row.appointmentId;
     loadingAppointments.value = false; appointmentLookupFailed.value = false;
-    outstandingDebt.value = null; debtLoading.value = false; debtLookupFailed.value = false;
     fieldErrors.value = {}; checkInError.value = ''; ticket.value = null;
     existingEntry.value = null; loadingExistingEntry.value = false;
     if (isChild.value) applyGuardianHintFromNotes(row.notes);
@@ -1065,7 +1041,7 @@ async function selectFromDesk(row: AppointmentResponse) {
 function clearSelection() {
   closeQr();
   guardianRequestSequence++;
-  appointmentSequence++; debtRequestSequence++; selectionSequence++; selectionOwnerSequence++;
+  appointmentSequence++; selectionSequence++; selectionOwnerSequence++;
   selecting.value = false; selectedPatient.value = null; selectedGuestAppointment.value = null; selectedDeskAccountState.value = 'unknown';
   guestFullName.value = ''; guestDateOfBirth.value = ''; guestGender.value = 'Other'; guestEmail.value = ''; guestAddress.value = '';
   resetGuestLookup();
@@ -1073,7 +1049,7 @@ function clearSelection() {
   guardianFullName.value = ''; guardianRelationship.value = ''; guardianVerifiedAtCounter.value = false; linkedGuardian.value = null; guardianLoading.value = false; guardianLookupFailed.value = false;
   resetGuardianAccountSearch();
   appointments.value = []; appointmentId.value = null; verifiedGuestAppointment.value = null; loadingAppointments.value = false; appointmentLookupFailed.value = false;
-  outstandingDebt.value = null; debtLoading.value = false; debtLookupFailed.value = false; fieldErrors.value = {}; checkInError.value = ''; ticket.value = null;
+  fieldErrors.value = {}; checkInError.value = ''; ticket.value = null;
   existingEntry.value = null;
   loadingExistingEntry.value = false;
 }
@@ -1220,7 +1196,7 @@ async function selectPatient(patient: PatientSummary, scannedCitizenId = '', par
   linkedGuardian.value = null; guardianLookupFailed.value = false;
   resetGuardianAccountSearch();
   checkInPhone.value = scannedCitizenId || isUnderFourteen(patient.dateOfBirth) ? patient.phone : '';
-  await Promise.all([loadAppointments(patient), loadOutstandingDebt(patient), loadActiveGuardian(patient), loadExistingEntry(patient.patientId)]);
+  await Promise.all([loadAppointments(patient), loadActiveGuardian(patient), loadExistingEntry(patient.patientId)]);
   if (owner !== selectionOwnerSequence || selectedPatient.value?.patientId !== patient.patientId || disposed) return;
   if (matchingChildAppointment) {
     appointments.value = [matchingChildAppointment, ...appointments.value.filter(row => row.appointmentId !== matchingChildAppointment.appointmentId)];
@@ -1340,25 +1316,6 @@ async function confirmGuardianLink() {
   }
 }
 
-async function loadOutstandingDebt(patient: PatientSummary) {
-  const requestSequence = ++debtRequestSequence;
-  outstandingDebt.value = null;
-  debtLookupFailed.value = false;
-  debtLoading.value = true;
-  try {
-    const result = await queueService.getOutstandingDebt(patient.patientId);
-    if (requestSequence !== debtRequestSequence || selectedPatient.value?.patientId !== patient.patientId) return;
-    outstandingDebt.value = result;
-  } catch {
-    if (requestSequence !== debtRequestSequence || selectedPatient.value?.patientId !== patient.patientId) return;
-    debtLookupFailed.value = true;
-  } finally {
-    if (requestSequence === debtRequestSequence && selectedPatient.value?.patientId === patient.patientId) {
-      debtLoading.value = false;
-    }
-  }
-}
-
 function formatCurrency(amount: number): string {
   return formatVnd(amount);
 }
@@ -1456,7 +1413,7 @@ async function attachGuestAppointmentToMatchedPatient() {
 async function submitCheckIn() {
   if (!canCheckIn.value || existingEntry.value || loadingExistingEntry.value || checkingIn.value || guardianLinkSaving.value || guestCccdLookupLoading.value) return;
   if (!selectedPatient.value && !selectedGuestAppointment.value) return;
-  if (selectedPatient.value && (loadingAppointments.value || appointmentLookupFailed.value || debtLoading.value || guardianLoading.value || guardianLookupFailed.value)) return;
+  if (selectedPatient.value && (loadingAppointments.value || appointmentLookupFailed.value || guardianLoading.value || guardianLookupFailed.value)) return;
 
   if (selectedGuestAppointment.value) {
     const trimmedName = guestFullName.value.trim();
@@ -1805,35 +1762,6 @@ function todayLocal(): string {
   flex-direction: column;
   align-items: center;
   gap: var(--spacing-2);
-}
-
-/* Callout đối soát công nợ */
-.debt-callout {
-  padding: var(--spacing-3) var(--spacing-4);
-  background: var(--color-warning-light);
-  border: 1px solid var(--color-warning-border);
-  border-left: 4px solid var(--color-warning);
-  border-radius: var(--radius-md);
-  color: #9a3412;
-  margin-block: var(--spacing-2);
-}
-
-.debt-callout-header {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-2);
-  font-size: var(--font-size-sm);
-}
-
-.debt-sub {
-  font-size: var(--font-size-xs);
-  margin: 0.25rem 0 0.15rem;
-}
-
-.debt-list {
-  margin: 0;
-  padding-left: 1.25rem;
-  font-size: var(--font-size-xs);
 }
 
 .label-with-action {

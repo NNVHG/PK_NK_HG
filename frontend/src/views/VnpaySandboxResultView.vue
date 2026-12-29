@@ -13,7 +13,7 @@
         <div><dt>{{ installment ? 'Số tiền thử' : 'Số tiền giao dịch' }}</dt><dd>{{ formatVnd(result.amount) }}</dd></div>
         <div><dt>Trạng thái ghi nhận thanh toán</dt><dd>{{ ipnText[result.ipnStatus] }}</dd></div>
       </dl>
-      <p v-if="installment">Giao dịch thử trả góp không thay đổi công nợ hoặc doanh thu.</p>
+      <p v-if="installment">Giao dịch thử trả góp không thay đổi trạng thái hóa đơn hoặc doanh thu.</p>
       <p v-else-if="result.ipnStatus === 'Pending' || result.ipnStatus === 'NeedsReview'">
         Hãy kiểm tra trạng thái trước khi thu thêm hoặc giao thuốc.
       </p>

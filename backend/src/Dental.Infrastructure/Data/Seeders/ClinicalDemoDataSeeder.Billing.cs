@@ -96,11 +96,11 @@ public static partial class ClinicalDemoDataSeeder
 
         var rx2Total = rx2Items.Sum(x => x.UnitPrice * x.Quantity);
         var inv2Total = vs4.UnitPrice + rx2Total;
-        var inv2Paid = Math.Min(inv2Total, 800000m);
+        var inv2Paid = inv2Total;
         var invoice2 = new Invoice
         {
             VisitId = v3.VisitId, InvoiceCode = $"HD-{today.AddDays(-2):yyyyMMdd}-0001",
-            Status = inv2Paid >= inv2Total ? InvoiceStatus.Paid : InvoiceStatus.PartiallyPaid,
+            Status = InvoiceStatus.Paid,
             TotalAmount = inv2Total, PaidAmount = inv2Paid, DiscountAmount = 0m,
             CreatedByUserId = receptionist1.UserId, CreatedAt = now.Date.AddDays(-2).AddHours(10).AddMinutes(52),
             Items =
@@ -129,7 +129,7 @@ public static partial class ClinicalDemoDataSeeder
             PaymentMethod = "BankTransfer", TransactionReference = "VCB-DEMO-202611-001", Source = "ManualConfirm", BankReceivedAmount = inv2Paid,
             CashierId = receptionist1.UserId,
             PaidAt = now.Date.AddDays(-2).AddHours(10).AddMinutes(55),
-            RequestId = Guid.NewGuid(), TransactionType = "Receipt", PrintCount = 1, Note = "Thu đợt 1 bằng chuyển khoản thủ công (trả góp theo tiến độ điều trị)",
+            RequestId = Guid.NewGuid(), TransactionType = "Receipt", PrintCount = 1, Note = "Thu đủ bằng chuyển khoản thủ công",
         };
         db.PaymentTransactions.AddRange(paymentTx1, paymentTx2);
         await db.SaveChangesAsync(ct);
@@ -151,7 +151,7 @@ public static partial class ClinicalDemoDataSeeder
             new AuditLog { UserId = adminId, Action = AuditActions.Create, EntityType = "SystemInit", Detail = "{\"source\":\"demo_seed\"}", CreatedAt = now.AddDays(-7) },
             new AuditLog { UserId = receptionist1.UserId, Action = AuditActions.QueueCheckedIn, EntityType = "QueueEntry", Detail = "{\"queueNumber\":1}", CreatedAt = now.Date.AddHours(8).AddMinutes(25) },
             new AuditLog { UserId = receptionist1.UserId, Action = "PAYMENT_CONFIRMED", EntityType = "Invoice", EntityId = invoice1.Id, Detail = "{\"method\":\"Cash\",\"amount\":585000}", CreatedAt = now.Date.AddHours(9).AddMinutes(18) },
-            new AuditLog { UserId = receptionist1.UserId, Action = "PAYMENT_CONFIRMED", EntityType = "Invoice", EntityId = invoice2.Id, Detail = "{\"method\":\"BankTransfer\",\"amount\":800000}", CreatedAt = now.Date.AddDays(-2).AddHours(10).AddMinutes(55) }
+            new AuditLog { UserId = receptionist1.UserId, Action = "PAYMENT_CONFIRMED", EntityType = "Invoice", EntityId = invoice2.Id, Detail = $"{{\"method\":\"BankTransfer\",\"amount\":{inv2Total:0}}}", CreatedAt = now.Date.AddDays(-2).AddHours(10).AddMinutes(55) }
         );
         await db.SaveChangesAsync(ct);
 

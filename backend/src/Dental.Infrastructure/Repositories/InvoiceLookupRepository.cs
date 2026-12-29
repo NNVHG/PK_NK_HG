@@ -18,17 +18,14 @@ public sealed class InvoiceLookupRepository(DentalDbContext db) : IInvoiceLookup
             where p.PrescriptionCode == code && !p.IsCancelled && p.VisitId == i.VisitId
             select i, ct);
 
-    public async Task<PagedResult<DispensingInvoiceRow>> ListForDispensingAsync(bool partial, int page, DateOnly? invoiceDate, CancellationToken ct)
+    public async Task<PagedResult<DispensingInvoiceRow>> ListForDispensingAsync(int page, DateOnly? invoiceDate, CancellationToken ct)
     {
         const int pageSize = 5;
         var query = from p in db.Prescriptions.AsNoTracking()
             join i in db.Invoices on p.InvoiceId equals (int?)i.Id
             where !p.IsCancelled && p.VisitId == i.VisitId &&
-                (partial
-                    ? i.PaidAmount > 0 && i.PaidAmount < i.TotalAmount - i.DiscountAmount &&
-                        (i.Status == InvoiceStatus.PartiallyPaid || i.Status == InvoiceStatus.PartiallyRefunded)
-                    : i.PaidAmount == i.TotalAmount - i.DiscountAmount &&
-                        (i.Status == InvoiceStatus.Paid || i.Status == InvoiceStatus.PartiallyRefunded))
+                i.PaidAmount == i.TotalAmount - i.DiscountAmount &&
+                (i.Status == InvoiceStatus.Paid || i.Status == InvoiceStatus.PartiallyRefunded)
             select new { Invoice = i, Prescription = p };
 
         if (invoiceDate is DateOnly date)

@@ -16,48 +16,6 @@ public sealed class VisitChairService(IStaffWorkspaceRepository workspaces, IDen
     public Task<Result> AcquireAsync(Visit visit, int dentistId, int actorId, CancellationToken ct = default)
         => AllocateCoreAsync(visit, dentistId, actorId, true, ct);
 
-    public async Task<Result> TransferAsync(Visit visit, int dentistId, int actorId, CancellationToken ct = default)
-    {
-        if (visit.Status != VisitStatuses.InProgress || visit.RoomId is not int sourceRoomId ||
-            dentistId <= 0 || actorId <= 0)
-            return Result.Failure(Inconsistent);
-
-        var dentist = await users.FindByIdAsync(dentistId, ct);
-        if (dentist is not { IsActive: true } || dentist.Role?.RoleCode != RoleCodes.Dentist)
-            return Result.Failure(Unavailable);
-        if (await visits.HasActiveVisitForDentistAsync(dentistId, ct, visit.VisitId))
-            return Result.Failure(Error.DentistHasActiveVisit);
-
-        var workspace = await workspaces.FindAsync(dentistId, ct);
-        var targetRoom = workspace is { RoomId: int targetRoomId } && workspace.WorkDate == clock.Today
-            ? await chairs.FindAsync(targetRoomId, ct)
-            : null;
-        if (targetRoom is not { IsActive: true } ||
-            await visits.HasActiveVisitForRoomAsync(targetRoom.Id, visit.VisitId, ct))
-            return Result.Failure(Unavailable);
-
-        var sourceRoom = await chairs.FindAsync(sourceRoomId, ct);
-        if (sourceRoom is not { IsActive: true, Status: DentalChairStatus.Occupied } ||
-            await visits.HasActiveVisitForRoomAsync(sourceRoomId, visit.VisitId, ct))
-            return Result.Failure(Inconsistent);
-
-        if (targetRoom.Status != DentalChairStatus.Available)
-            return Result.Failure(Unavailable);
-
-        var now = clock.UtcNow;
-        sourceRoom.Status = DentalChairStatus.Available;
-        sourceRoom.Version++;
-        sourceRoom.UpdatedAt = now;
-        sourceRoom.UpdatedByUserId = actorId;
-
-        targetRoom.Status = DentalChairStatus.Occupied;
-        targetRoom.Version++;
-        targetRoom.UpdatedAt = now;
-        targetRoom.UpdatedByUserId = actorId;
-        visit.RoomId = targetRoom.Id;
-        return Result.Success();
-    }
-
     private async Task<Result> AllocateCoreAsync(Visit visit, int dentistId, int actorId, bool allocate, CancellationToken ct)
     {
         if (visit.Status is not (VisitStatuses.Created or VisitStatuses.InProgress)) return Result.Failure(Inconsistent);

@@ -19,6 +19,8 @@ public static partial class ClinicalDemoDataSeeder
         if (await db.Patients.AnyAsync(ct))
         {
             await EnsurePrimaryDemoPatientIdentityAsync(db, logger, identityHasher, ct);
+            await SettleLegacyDemoPartialInvoicesAsync(db, logger, ct);
+            await NormalizeLegacyPausedQueueEntriesAsync(db, logger, ct);
             return;
         }
 
@@ -116,5 +118,90 @@ public static partial class ClinicalDemoDataSeeder
             await db.SaveChangesAsync(ct);
             logger.LogInformation("ClinicalDemoDataSeeder: Đã đồng bộ định danh bệnh nhân demo {Phone}.", demoPhone);
         }
+    }
+
+    private static async Task SettleLegacyDemoPartialInvoicesAsync(
+        DentalDbContext db, ILogger logger, CancellationToken ct)
+    {
+        var partialInvoices = await db.Invoices
+            .Where(i => i.Status == InvoiceStatus.PartiallyPaid && i.InvoiceCode.StartsWith("HD-"))
+            .ToListAsync(ct);
+        if (partialInvoices.Count == 0) return;
+
+        var now = DateTime.UtcNow;
+        foreach (var invoice in partialInvoices)
+        {
+            var remaining = invoice.FinalAmount - invoice.PaidAmount;
+            if (remaining > 0)
+            {
+                db.PaymentTransactions.Add(new PaymentTransaction
+                {
+                    InvoiceId = invoice.Id,
+                    Amount = remaining,
+                    AmountTendered = remaining,
+                    ChangeAmount = 0m,
+                    PaymentMethod = "BankTransfer",
+                    TransactionReference = $"SETTLE-{invoice.InvoiceCode}",
+                    Source = "ManualConfirm",
+                    BankReceivedAmount = remaining,
+                    CashierId = invoice.CreatedByUserId,
+                    PaidAt = now,
+                    RequestId = Guid.NewGuid(),
+                    TransactionType = "Receipt",
+                    PrintCount = 0,
+                    Note = "Tất toán hóa đơn mẫu sau khi bỏ chế độ ghi nợ",
+                });
+            }
+            invoice.PaidAmount = invoice.FinalAmount;
+            invoice.Status = InvoiceStatus.Paid;
+        }
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("ClinicalDemoDataSeeder: Đã tất toán {Count} hóa đơn demo thanh toán một phần cũ.", partialInvoices.Count);
+    }
+
+    private static async Task NormalizeLegacyPausedQueueEntriesAsync(
+        DentalDbContext db, ILogger logger, CancellationToken ct)
+    {
+        var pausedEntries = await db.QueueEntries
+            .Include(q => q.Visit)
+            .Where(q => q.Status == QueueStatus.Paused)
+            .ToListAsync(ct);
+        if (pausedEntries.Count == 0) return;
+
+        var now = DateTime.UtcNow;
+        var updated = 0;
+        foreach (var entry in pausedEntries)
+        {
+            if (entry.Visit is { IsLocked: true }) continue;
+            entry.Status = QueueStatus.Waiting;
+            entry.DentistId = null;
+            entry.PublicCalledAtUtc = null;
+            entry.PublicCalledByUserId = null;
+            entry.UpdatedAt = now;
+            if (entry.Visit is not null)
+            {
+                entry.Visit.Status = VisitStatuses.Created;
+                entry.Visit.DentistId = null;
+                entry.Visit.RoomId = null;
+                entry.Visit.StartedAt = null;
+                entry.Visit.EndedAt = null;
+                entry.Visit.Diagnosis = null;
+                entry.Visit.ClinicalNotes = null;
+                entry.Visit.UpdatedAt = now;
+            }
+            entry.AppendStatusHistory(new QueueStatusHistory
+            {
+                QueueEntryId = entry.QueueEntryId,
+                FromStatus = QueueStatus.Paused,
+                ToStatus = QueueStatus.Waiting,
+                ChangedByUserId = null,
+                ChangedAt = now,
+                Reason = "Chuyển lượt tạm dừng cũ về hàng chờ chung sau khi bỏ tính năng tạm dừng ca"
+            });
+            updated++;
+        }
+        if (updated == 0) return;
+        await db.SaveChangesAsync(ct);
+        logger.LogInformation("ClinicalDemoDataSeeder: Đã chuyển {Count} lượt hàng đợi tạm dừng cũ về trạng thái Đang chờ.", updated);
     }
 }

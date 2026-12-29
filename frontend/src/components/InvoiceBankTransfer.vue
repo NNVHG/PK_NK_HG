@@ -8,7 +8,7 @@
     <p v-if="busy" role="status">Đang xử lý…</p>
     <button v-if="!info && !busy" @click="load">Tải lại thông tin chuyển khoản</button>
     <template v-if="info">
-      <p>Nội dung: <strong>{{ info.content }}</strong> · Còn nợ: {{ money(info.remainingAmount) }}</p>
+      <p>Nội dung: <strong>{{ info.content }}</strong> · Cần thanh toán: {{ money(info.remainingAmount) }}</p>
       <p v-if="!expired">Phiên VietQR còn: <strong>{{ countdown }}</strong></p>
       <div v-if="expired" role="alert">
         <p><strong>Mã thanh toán đã hết hạn</strong></p>

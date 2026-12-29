@@ -22,10 +22,10 @@
           <strong class="pd-kpi-val">{{ upcoming.length }}</strong>
           <span class="pd-kpi-note">{{ nextAppointmentText }}</span>
         </article>
-        <article class="pd-kpi" :class="{ 'pd-kpi--warn': totalDebt > 0 }">
-          <span class="pd-kpi-label">Dư nợ cần thanh toán</span>
-          <strong class="pd-kpi-val">{{ formatCurrency(totalDebt) }}</strong>
-          <span class="pd-kpi-note">{{ unpaid.length }} hóa đơn chưa hoàn tất</span>
+        <article class="pd-kpi" :class="{ 'pd-kpi--warn': totalPendingAmount > 0 }">
+          <span class="pd-kpi-label">Hóa đơn chờ thanh toán</span>
+          <strong class="pd-kpi-val">{{ formatCurrency(totalPendingAmount) }}</strong>
+          <span class="pd-kpi-note">{{ unpaid.length }} hóa đơn chờ thanh toán</span>
         </article>
         <article class="pd-kpi">
           <span class="pd-kpi-label">Lần khám gần đây</span>
@@ -65,7 +65,7 @@
             <span class="pd-quick-icon">💳</span>
             <div>
               <strong>Hóa đơn &amp; Chi phí</strong>
-              <span>Theo dõi công nợ, đợt thu và biên lai</span>
+              <span>Xem chi tiết hóa đơn và biên lai thanh toán</span>
             </div>
           </RouterLink>
 
@@ -97,19 +97,19 @@
           </ul>
         </section>
 
-        <section class="pd-panel" aria-label="Hóa đơn chưa thanh toán">
+        <section class="pd-panel" aria-label="Hóa đơn chờ thanh toán">
           <div class="pd-panel-head">
-            <h2>Hóa đơn chưa thanh toán</h2>
+            <h2>Hóa đơn chờ thanh toán</h2>
             <RouterLink to="/patient/invoices/mine">Xem tất cả →</RouterLink>
           </div>
-          <p v-if="!unpaid.length" class="pd-empty">Bạn không có khoản dư nợ nào.</p>
+          <p v-if="!unpaid.length" class="pd-empty">Bạn không có hóa đơn nào đang chờ thanh toán.</p>
           <ul v-else class="pd-list">
             <li v-for="inv in unpaid" :key="inv.invoiceId">
               <div>
                 <strong>{{ inv.invoiceCode }}</strong>
-                <span>Đã thu {{ formatCurrency(inv.paidAmount) }} / {{ formatCurrency(inv.totalAmount) }}</span>
+                <span>Tổng cần thanh toán: {{ formatCurrency(inv.totalAmount - (inv.discountAmount || 0)) }}</span>
               </div>
-              <span class="pd-pill pd-pill--warn">Còn {{ formatCurrency(inv.remainingAmount) }}</span>
+              <span class="pd-pill pd-pill--warn">Chờ thanh toán</span>
             </li>
           </ul>
         </section>
@@ -153,7 +153,7 @@ const visits = ref<PatientTimelineItem[]>([]);
 const loading = ref(false), loaded = ref(false), error = ref('');
 let revision = 0;
 
-const totalDebt = computed(() => unpaid.value.reduce((sum, inv) => sum + (inv.remainingAmount || 0), 0));
+const totalPendingAmount = computed(() => unpaid.value.reduce((sum, inv) => sum + Math.max(0, inv.totalAmount - (inv.discountAmount || 0) - (inv.paidAmount || 0)), 0));
 const nextAppointmentText = computed(() => {
   const first = upcoming.value[0];
   return first ? `Gần nhất: ${formatDate(first.appointmentDate)} ${first.slotTime.slice(0, 5)}` : 'Chưa có lịch hẹn';
@@ -199,14 +199,13 @@ async function load() {
     if (patientRes.status === 'fulfilled' && patientRes.value && Number.isSafeInteger(patientRes.value.patientId) && patientRes.value.patientId > 0) {
       patient.value = patientRes.value;
       const pid = patientRes.value.patientId;
-      const [pending, partial, timeline] = await Promise.allSettled([
+      const [pending, timeline] = await Promise.allSettled([
         invoicePortalApi.list(pid, 1, { status: 1 }),
-        invoicePortalApi.list(pid, 1, { status: 2 }),
         patientsService.getTimeline(pid, 1, 5)
       ]);
       if (current !== revision) return;
-      if (pending.status === 'fulfilled' && partial.status === 'fulfilled') {
-        unpaid.value = [...pending.value.items, ...partial.value.items].filter(inv => inv.remainingAmount > 0);
+      if (pending.status === 'fulfilled') {
+        unpaid.value = pending.value.items.filter(inv => inv.remainingAmount > 0);
       } else { unpaid.value = []; failures.push('hóa đơn'); }
       if (timeline.status === 'fulfilled') visits.value = timeline.value.items;
       else { visits.value = []; failures.push('lịch sử khám'); }

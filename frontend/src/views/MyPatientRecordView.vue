@@ -86,7 +86,7 @@
           <ul class="guide-list">
             <li><strong>Hồ sơ sơ đồ răng FDI:</strong> Toàn bộ chẩn đoán bệnh lý răng và hình ảnh X-quang được lưu vết trọn đời trên hệ thống.</li>
             <li><strong>Cảnh báo an toàn:</strong> Tiền sử bệnh nền (tim mạch, dị ứng thuốc tê) và huyết áp được kiểm tra nghiêm ngặt trước thủ thuật.</li>
-            <li><strong>Minh bạch chi phí:</strong> Mọi khoản thanh toán đều có hóa đơn điện tử và theo dõi đợt trả rõ ràng.</li>
+            <li><strong>Minh bạch chi phí:</strong> Mọi khoản thanh toán đều có hóa đơn điện tử và biên lai thanh toán rõ ràng.</li>
           </ul>
         </aside>
       </div>

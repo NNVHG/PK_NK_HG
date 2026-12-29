@@ -66,6 +66,9 @@ public sealed class QueueEntry : BaseEntity
                 id = Math.Max(id, item.QueueStatusHistoryId);
             if (item.FromStatus == QueueStatus.InImaging && item.ToStatus == QueueStatus.Waiting)
                 hasImaging = true;
+            else if (item.ToStatus == QueueStatus.Waiting &&
+                     item.FromStatus is QueueStatus.InConsultation or QueueStatus.Calling or QueueStatus.Waiting)
+                hasImaging = false;
             if (item.FromStatus == QueueStatus.Skipped && item.ToStatus == QueueStatus.Waiting)
                 hasSkipped = true;
         }

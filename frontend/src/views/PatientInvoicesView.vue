@@ -147,7 +147,7 @@
                   <span class="finance-val paid">{{ money(row.paidAmount) }}</span>
                 </div>
                 <div class="finance-item">
-                  <span class="finance-label">Còn nợ</span>
+                  <span class="finance-label">Cần thanh toán</span>
                   <span class="finance-val debt" :class="{ 'debt--zero': row.remainingAmount <= 0 }">
                     {{ money(row.remainingAmount) }}
                   </span>
@@ -163,7 +163,7 @@
                 :disabled="invoicesBusy"
                 @click="selectInvoice(row.invoiceId)"
               >
-                <span>{{ selected?.invoiceId === row.invoiceId ? 'Đang xem chi tiết' : 'Xem hóa đơn & đợt trả tiền' }}</span>
+                <span>{{ selected?.invoiceId === row.invoiceId ? 'Đang xem chi tiết' : 'Xem chi tiết hóa đơn' }}</span>
                 <span aria-hidden="true">→</span>
               </button>
             </div>
@@ -260,14 +260,14 @@
         </div>
       </section>
 
-      <!-- Section: Lịch sử các lần thanh toán (F_BIL_03) -->
-      <section class="panel detail-panel" aria-label="Lịch sử các đợt trả tiền">
+      <!-- Section: Lịch sử thanh toán (F_BIL_03) -->
+      <section class="panel detail-panel" aria-label="Lịch sử thanh toán">
         <div class="detail-header">
           <div class="detail-title-wrap">
             <span class="detail-icon">💳</span>
             <div>
-              <h2 class="detail-title">Lịch sử thanh toán & Trả góp · {{ selected.invoiceCode }}</h2>
-              <p class="detail-subtitle">Ghi nhận các đợt thanh toán tiền mặt và chuyển khoản</p>
+              <h2 class="detail-title">Lịch sử thanh toán · {{ selected.invoiceCode }}</h2>
+              <p class="detail-subtitle">Ghi nhận giao dịch thanh toán tiền mặt, VNPAY và chuyển khoản</p>
             </div>
           </div>
           <button type="button" class="button button-sm button-secondary" :disabled="paymentsBusy" @click="loadPayments(1)">
@@ -289,7 +289,7 @@
         <div v-else class="payments-list">
           <div v-for="payment in payments" :key="payment.paymentId" class="payment-item">
             <div class="payment-info">
-              <span class="payment-id">Đợt #{{ payment.paymentId }}</span>
+              <span class="payment-id">Giao dịch #{{ payment.paymentId }}</span>
               <span class="payment-date">{{ date(payment.paidAt) }}</span>
               <span class="method-tag">{{ payment.paymentMethod === 'Cash' ? '💵 Tiền mặt' : payment.paymentMethod === 'VNPAY' ? 'VNPAY' : '🏦 Chuyển khoản' }}</span>
               <span v-if="payment.isSimulation" class="sim-badge">MÔ PHỎNG</span>
@@ -333,7 +333,7 @@ const selected = ref<InvoiceLookupResponse | null>(null), payments = ref<PortalP
 const paymentPage = ref(1), paymentPages = ref(0), paymentTotal = ref(0), paymentsBusy = ref(false), paymentsLoaded = ref(false), paymentError = ref('');
 const items = ref<PortalInvoiceItem[]>([]), itemPage = ref(1), itemPages = ref(0), itemTotal = ref(0);
 const itemsBusy = ref(false), itemsLoaded = ref(false), itemError = ref('');
-const statuses = ['Nháp', 'Chờ thanh toán', 'Thanh toán một phần', 'Đã thanh toán', 'Đã hủy', 'Đã hoàn một phần', 'Đã hoàn toàn bộ'];
+const statuses = ['Nháp', 'Chờ thanh toán', 'Không hỗ trợ', 'Đã thanh toán', 'Đã hủy', 'Đã hoàn một phần', 'Đã hoàn toàn bộ'];
 const filterStatuses = [
   { value: '0', label: 'Nháp' },
   { value: '1', label: 'Chờ thanh toán' },

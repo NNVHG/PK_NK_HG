@@ -39,7 +39,7 @@ public sealed class CashPaymentRepository(DentalDbContext db) : ICashPaymentRepo
                 return Result<PaymentTransaction>.Fail(VnpayPaymentRepository.PaymentLocked);
             if (request.Amount > 0 && request.Amount < invoice.FinalAmount - invoice.PaidAmount)
                 return Result<PaymentTransaction>.Fail("BIL_CASH_FULL",
-                    "Tiền mặt cần thanh toán toàn bộ số tiền còn lại. Nếu khách cần trả góp, chọn trả góp qua thẻ tín dụng.");
+                    "Tiền mặt cần thanh toán toàn bộ số tiền của hóa đơn.");
             var validation = CashPaymentRules.Apply(invoice, request.Amount);
             if (validation.IsFailure) return Result<PaymentTransaction>.Failure(validation.Error);
             var payment = new PaymentTransaction { InvoiceId = invoiceId, Amount = request.Amount,

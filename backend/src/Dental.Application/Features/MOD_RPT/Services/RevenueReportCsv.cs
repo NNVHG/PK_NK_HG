@@ -18,8 +18,6 @@ public static class RevenueReportCsv
         Row("Thực thu trước hoàn", s.GrossRevenue); Row("Đã hoàn trong kỳ", s.TotalRefunded); Row("Doanh thu thuần trong kỳ", s.NetRevenue);
         Row("Giá trị sau giảm của hóa đơn xác nhận lập trong kỳ (toàn phòng khám)", s.TotalInvoiced);
         Row("Chiết khấu hóa đơn xác nhận lập trong kỳ (toàn phòng khám)", s.TotalDiscount);
-        Row("Tổng nợ hiện tại toàn phòng khám (không theo kỳ/thu ngân)", s.TotalOutstanding);
-        Row("Khoản thu trong kỳ của hóa đơn hiện PartiallyPaid", s.TemporaryCollections);
         Row("Hóa đơn lập trong kỳ hiện đã hủy trước thu tiền", s.CancelledInvoiceCount);
         Row("Theo ngày UTC+7", "Doanh thu thuần", "Số giao dịch", "Thu trước hoàn", "Đã hoàn");
         foreach (var d in report.DailyRevenue) Row(d.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), d.Revenue, d.TransactionCount, d.GrossRevenue, d.TotalRefunded);

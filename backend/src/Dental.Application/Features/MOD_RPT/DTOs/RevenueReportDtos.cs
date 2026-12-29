@@ -12,8 +12,7 @@ public sealed record RevenueReportFilter(DateOnly FromDate, DateOnly ToDate, str
 }
 
 public sealed record RevenueSummary(decimal GrossRevenue, decimal TotalRefunded, decimal NetRevenue,
-    decimal TotalInvoiced, decimal TotalDiscount, decimal TotalOutstanding,
-    decimal TemporaryCollections, int CancelledInvoiceCount)
+    decimal TotalInvoiced, decimal TotalDiscount, int CancelledInvoiceCount)
 {
     public decimal TotalRevenue => NetRevenue;
 }

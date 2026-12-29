@@ -128,8 +128,8 @@
                 <dt>Đã trả</dt>
                 <dd>{{ money(row.paidAmount) }}</dd>
               </div>
-              <div :class="{ 'metric-debt--due': row.remainingAmount > 0 }">
-                <dt>Còn nợ</dt>
+              <div :class="{ 'metric-due--pending': row.remainingAmount > 0 }">
+                <dt>Cần thanh toán</dt>
                 <dd>{{ money(row.remainingAmount) }}</dd>
               </div>
             </dl>
@@ -224,7 +224,7 @@ const filterStatuses = [
   { value: '3', label: 'Đã thanh toán' },
   { value: '4', label: 'Đã hủy' },
 ] as const;
-const statusLabels = ['Nháp', 'Chờ thanh toán', 'Thanh toán một phần', 'Đã thanh toán', 'Đã hủy', 'Đã hoàn một phần', 'Đã hoàn toàn bộ'];
+const statusLabels = ['Nháp', 'Chờ thanh toán', 'Không hỗ trợ', 'Đã thanh toán', 'Đã hủy', 'Đã hoàn một phần', 'Đã hoàn toàn bộ'];
 function statusBadgeClass(value: number) {
   if (value === 3) return 'app-badge--success';
   if (value === 2 || value === 5) return 'app-badge--warning';
@@ -541,14 +541,14 @@ onUnmounted(() => { version++; rows.value = []; patientCode.value = ''; keyword.
   overflow-wrap: anywhere;
 }
 
-.invoice-item-metrics .metric-debt--due {
+.invoice-item-metrics .metric-due--pending {
   background: #e3f3f1;
   border-color: #bfe2dd;
   color: #064e52;
 }
 
-.invoice-item-metrics .metric-debt--due dt,
-.invoice-item-metrics .metric-debt--due dd {
+.invoice-item-metrics .metric-due--pending dt,
+.invoice-item-metrics .metric-due--pending dd {
   color: #064e52;
 }
 

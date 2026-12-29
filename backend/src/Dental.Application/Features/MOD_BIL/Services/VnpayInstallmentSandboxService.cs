@@ -77,9 +77,9 @@ public sealed class VnpayInstallmentSandboxService(HttpClient http, VnpayInstall
         if (invoice is null) return Result<Invoice>.Fail(Error.NotFound);
         var amount = invoice.FinalAmount - invoice.PaidAmount;
         if (!invoice.Visit.IsLocked || invoice.Visit.Status != VisitStatuses.Completed ||
-            invoice.Status is not (InvoiceStatus.PendingPayment or InvoiceStatus.PartiallyPaid or InvoiceStatus.PartiallyRefunded) ||
+            invoice.Status != InvoiceStatus.PendingPayment ||
             amount < 1 || amount > 9_999_999_999m || decimal.Truncate(amount) != amount)
-            return Result<Invoice>.Fail("BIL_ISP_AMOUNT", "Chỉ thử trả góp trên hóa đơn đã hoàn tất khám và còn số dư hợp lệ.");
+            return Result<Invoice>.Fail("BIL_ISP_AMOUNT", "Chỉ thử trả góp trên hóa đơn đã hoàn tất khám và đang chờ thanh toán.");
         return Result<Invoice>.Ok(invoice);
     }
 

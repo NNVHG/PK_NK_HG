@@ -104,7 +104,7 @@
           <h3 v-if="billSection === 'summary'">Hóa đơn chung</h3>
           <dl v-if="billSection === 'summary'" class="invoice-amounts">
             <div class="outstanding">
-              <dt>Phải thu còn lại</dt>
+              <dt>Cần thanh toán</dt>
               <dd>{{ reviewRequired ? (busy ? 'Đang đối chiếu' : 'Cần đối chiếu lại') : money(invoice.remainingAmount) }}</dd>
             </div>
             <div>
@@ -129,7 +129,7 @@
             <div v-if="eligible" class="payment-confirmation">
               <label>
                 <input v-model="confirmed" type="checkbox" />
-                <span>Tôi đã đối chiếu mã hóa đơn, tên bệnh nhân và số tiền còn phải thu.</span>
+                <span>Tôi đã đối chiếu mã hóa đơn, tên bệnh nhân và số tiền cần thanh toán.</span>
               </label>
               <div class="detail-footer-actions">
                 <button
@@ -169,11 +169,11 @@
             <header class="payment-heading">
               <div>
                 <h3 id="payment-title" ref="paymentHeading" tabindex="-1">Thu tiền và biên lai</h3>
-                <p class="desk-muted">Còn phải thu <strong>{{ reviewRequired ? 'Đang đối chiếu' : money(invoice.remainingAmount) }}</strong></p>
+                <p class="desk-muted">Cần thanh toán <strong>{{ reviewRequired ? 'Đang đối chiếu' : money(invoice.remainingAmount) }}</strong></p>
               </div>
               <div class="payment-actions">
                 <button type="button" class="app-btn app-btn--secondary" :disabled="busy || vnpayOpening" @click="refresh">
-                  Đối chiếu lại công nợ
+                  Tải lại hóa đơn
                 </button>
                 <button
                   type="button"
@@ -187,7 +187,7 @@
             </header>
 
             <p v-if="!canCloseDetail" class="desk-notice">
-              Đang xử lý hoặc cần đối chiếu lại công nợ trước khi đóng hộp thoại.
+              Đang xử lý hoặc cần tải lại hóa đơn trước khi đóng hộp thoại.
             </p>
             <p v-if="error" class="desk-error" role="alert">{{ error }}</p>
             <div v-if="lastPayment" class="receipt-summary" aria-label="Biên lai lần thu vừa ghi nhận">
@@ -279,7 +279,7 @@ const busy = ref(false);
 const vnpayOpening = ref(false);
 const error = ref('');
 const lookupSource = ref<'manual' | 'history'>('manual');
-const statuses = ['Nháp', 'Chờ thanh toán', 'Thanh toán một phần', 'Đã thanh toán', 'Đã hủy', 'Đã hoàn một phần', 'Đã hoàn toàn bộ'];
+const statuses = ['Nháp', 'Chờ thanh toán', 'Không hỗ trợ', 'Đã thanh toán', 'Đã hủy', 'Đã hoàn một phần', 'Đã hoàn toàn bộ'];
 const invoiceCodeInput = ref<HTMLInputElement | null>(null);
 const paymentPanel = ref<InstanceType<typeof InvoiceCashPayment> | null>(null);
 const installmentPanel = ref<InstanceType<typeof VnpayInstallmentCheckout> | null>(null);
@@ -290,9 +290,9 @@ let paymentRecorded = false;
 const dateTime = new Intl.DateTimeFormat('vi-VN', {
   dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh'
 });
-const eligible = computed(() => allowed.value && !!invoice.value && [1, 2, 3, 5, 6].includes(invoice.value.status));
+const eligible = computed(() => allowed.value && !!invoice.value && [1, 3, 5, 6].includes(invoice.value.status));
 const canCollect = computed(() => !!invoice.value && invoice.value.remainingAmount > 0 &&
-  [1, 2, 5].includes(invoice.value.status));
+  invoice.value.status === 1);
 const canChangeMethod = computed(() => !busy.value && !vnpayOpening.value && !reviewRequired.value &&
   !!paymentPanel.value?.canLeave && installmentPanel.value?.canLeave !== false);
 const canCloseDetail = computed(() => !busy.value && (!paymentOpen.value || canChangeMethod.value));
@@ -456,7 +456,7 @@ async function refresh() {
     if (ticket !== version) return;
     if (row.invoiceId !== original.invoiceId) throw new Error('Invoice identity changed');
     invoice.value = row; reviewRequired.value = false;
-  } catch { if (ticket === version) error.value = 'Chưa đối chiếu được công nợ mới. Không nhận thêm tiền; đối chiếu lại hóa đơn.'; }
+  } catch { if (ticket === version) error.value = 'Chưa cập nhật được trạng thái hóa đơn mới. Không nhận thêm tiền; tải lại hóa đơn.'; }
   finally { if (ticket === version) busy.value = false; }
 }
 onUnmounted(() => {

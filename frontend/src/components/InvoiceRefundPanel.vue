@@ -1,12 +1,12 @@
 <template>
- <section v-if="auth.role === 'ADMIN'" class="refund-panel" aria-label="Hoàn tiền và giảm công nợ">
-  <h2 ref="heading" tabindex="-1">Hoàn tiền và giảm công nợ</h2>
-  <p>Chọn số lượng hủy từ các dòng hóa đơn gốc. Hệ thống giảm nợ trước, chỉ hoàn phần đã thu vượt số phải thu mới. Thuốc đã giao phải được hoàn tác giao hợp lệ trước khi hoàn.</p>
+ <section v-if="auth.role === 'ADMIN'" class="refund-panel" aria-label="Hoàn tiền hóa đơn">
+  <h2 ref="heading" tabindex="-1">Hoàn tiền hóa đơn</h2>
+  <p>Chọn số lượng hủy từ các dòng hóa đơn gốc. Thuốc đã giao phải được hoàn tác giao hợp lệ trước khi hoàn.</p>
   <button :disabled="busy || blocked" @click="load">Tải lại lịch sử hoàn / điều chỉnh</button>
   <p v-if="busy" role="status">Đang xử lý…</p><p v-if="error" role="alert">{{ error }}</p><p v-if="success" role="status">{{ success }}</p>
   <p v-if="pending" role="alert">Kết quả lần trước chưa rõ. Đối chiếu lịch sử hoặc kiểm tra lại cùng yêu cầu; không chi tiền thêm lần nữa.</p>
   <button v-if="pending" :disabled="busy || blocked" @click="save">Kiểm tra lại cùng yêu cầu</button>
-  <form v-if="context && [2,3,5].includes(context.status) && !pending" @submit.prevent="getPreview">
+  <form v-if="context && [3,5].includes(context.status) && !pending" @submit.prevent="getPreview">
    <fieldset :disabled="busy || blocked"><legend>Các dòng cần hủy</legend>
     <label v-for="item in context.items.filter(i=>i.remainingQuantity>0)" :key="item.id">
      {{ item.code }} · {{ item.name }} · Đơn giá gốc {{ money(item.unitPrice) }} · Còn {{ item.remainingQuantity }}/{{ item.originalQuantity }}
@@ -15,24 +15,23 @@
     <label>Phương thức hoàn <select v-model="method"><option value="Cash">Tiền mặt</option><option value="BankTransfer">Chuyển khoản</option></select></label>
     <label>Lý do <select v-model="reasonCode"><option v-for="reason in reasons" :key="reason[0]" :value="reason[0]">{{ reason[1] }}</option></select></label>
     <label>Ghi chú lý do (bắt buộc, 5–500 ký tự)<textarea v-model="notes" required minlength="5" maxlength="500" /></label>
-    <button :disabled="!validSelection">Xem trước số tiền và công nợ</button>
+    <button :disabled="!validSelection">Xem trước số tiền hoàn</button>
    </fieldset>
   </form>
   <section v-if="preview && !pending" aria-label="Đối chiếu trước khi hoàn">
    <h3>Xem trước điều chỉnh</h3>
-   <p>Giảm công nợ: <strong>{{ money(preview.debtReduction) }}</strong></p>
    <p>Hoàn trả khách: <strong>{{ money(preview.refundAmount) }}</strong></p>
-   <p>Tổng còn lại {{ money(preview.totalAfter) }} · Giảm giá còn lại {{ money(preview.discountAfter) }} · Đã thu còn lại {{ money(preview.paidAfter) }} · Còn nợ {{ money(preview.remainingAfter) }}</p>
-   <p v-if="preview.refundAmount === '0'">Chỉ điều chỉnh giảm nợ hoặc hủy phần miễn phí; không phát sinh chi tiền và không tạo giao dịch 0 đồng.</p>
+   <p>Tổng còn lại {{ money(preview.totalAfter) }} · Giảm giá còn lại {{ money(preview.discountAfter) }} · Đã thu còn lại {{ money(preview.paidAfter) }}</p>
+   <p v-if="preview.refundAmount === '0'">Chỉ hủy phần miễn phí; không phát sinh chi tiền và không tạo giao dịch 0 đồng.</p>
    <label v-if="preview.requiresLateApproval"><input v-model="late" type="checkbox" :disabled="busy || blocked" /> Admin phê duyệt ngoại lệ quá 7 ngày kể từ lần thu dương đầu tiên, theo lý do đã ghi.</label>
    <label v-if="preview.requiresReserve"><input v-model="reserve" type="checkbox" :disabled="busy || blocked" /> Số hoàn vượt tiền mặt thu trong ngày của tôi. Xác nhận xuất quỹ dự phòng.</label>
-   <label><input v-model="confirmed" type="checkbox" :disabled="busy || blocked" /> Tôi đã đối chiếu khoản hủy, số tiền và xác nhận {{ preview.refundAmount === '0' ? 'điều chỉnh công nợ' : 'chi hoàn đúng một lần theo phương thức đã chọn' }}.</label>
+   <label><input v-model="confirmed" type="checkbox" :disabled="busy || blocked" /> Tôi đã đối chiếu khoản hủy, số tiền và xác nhận {{ preview.refundAmount === '0' ? 'điều chỉnh hóa đơn' : 'chi hoàn đúng một lần theo phương thức đã chọn' }}.</label>
    <button :disabled="busy || blocked || !confirmed || preview.requiresLateApproval && !late || preview.requiresReserve && !reserve" @click="save">Xác nhận hoàn / điều chỉnh</button>
   </section>
-  <section v-if="context?.history.length" aria-label="Lịch sử hoàn và giảm nợ"><h3>Lịch sử đã ghi nhận</h3>
+  <section v-if="context?.history.length" aria-label="Lịch sử hoàn tiền"><h3>Lịch sử đã ghi nhận</h3>
    <ul><li v-for="record in context.history" :key="record.id">
     <strong>{{ record.voucherCode || `Điều chỉnh #${record.id} — không chi tiền` }}</strong> · {{ new Date(record.createdAt).toLocaleString('vi-VN') }} · {{ record.actorName }}
-    <p>Hoàn {{ money(record.refundAmount) }} · Giảm nợ {{ money(record.debtReduction) }} · Còn nợ sau điều chỉnh {{ money(record.remainingAfter) }}</p><p>{{ record.reasonNotes }}</p>
+    <p>Hoàn {{ money(record.refundAmount) }} · Tổng còn lại {{ money(record.totalAfter) }}</p><p>{{ record.reasonNotes }}</p>
     <button v-if="record.paymentId" :disabled="busy || blocked" @click="print(record)">Chuẩn bị phiếu chi K80</button>
    </li></ul>
   </section>
@@ -89,7 +88,7 @@ async function save(){
  const n=++generation,id=identity(),requestKey=key();
  const request=pending.value??{snapshot:context.value!.snapshot,items:selection.value,paymentMethod:method.value,expectedPreview:preview.value!.preview,requestId:crypto.randomUUID(),reasonCode:reasonCode.value,reasonNotes:notes.value.trim(),confirmed:true,lateApproval:late.value,reserveConfirmed:reserve.value};
  store.put(requestKey,request);busy.value=true;error.value='';
- try{const result=await invoiceRefundsApi.refund(props.invoiceId,request);if(!alive(n,id))return;if(!MOD_BIL_validRefundRecord(result) || result.requestId!==request.requestId)throw Error('Invalid refund result');store.clear(requestKey);busy.value=false;await load();if(disposed || id!==identity() || props.blocked)return;success.value='Đã ghi nhận hoàn / giảm nợ. Đối chiếu lịch sử trước khi chi thêm tiền.';await nextTick();heading.value?.focus();emit('changed');}
+ try{const result=await invoiceRefundsApi.refund(props.invoiceId,request);if(!alive(n,id))return;if(!MOD_BIL_validRefundRecord(result) || result.requestId!==request.requestId)throw Error('Invalid refund result');store.clear(requestKey);busy.value=false;await load();if(disposed || id!==identity() || props.blocked)return;success.value='Đã ghi nhận hoàn tiền. Đối chiếu lịch sử trước khi chi thêm tiền.';await nextTick();heading.value?.focus();emit('changed');}
  catch(e){if(!alive(n,id))return;if(axios.isAxiosError(e)&&[400,403,404,409].includes(e.response?.status??0))store.clear(requestKey);error.value=failure(e);clearPreview();}
  finally{if(generation===n)busy.value=false;}
 }

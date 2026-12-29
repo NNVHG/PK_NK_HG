@@ -96,7 +96,7 @@
             </div>
             <div class="hero-metric-item">
               <strong>0% Phí ẩn</strong>
-              <span>Chia đợt trả góp</span>
+              <span>Bảng giá niêm yết</span>
             </div>
           </div>
           <p class="hero-note">
@@ -198,7 +198,7 @@
           <!-- Ô Flagship 1 (7 cột - Nền Lam Ngọc sáng thanh lịch, viền Vàng Hoàng Gia): Phục hình Răng sứ & Cấy ghép trụ răng -->
           <article class="bento-card bento-7 bento-flagship">
             <div class="bento-top">
-              <span class="pill-badge pill-gold">★ Chuyên khoa Phục hình Cao cấp · Hỗ trợ trả góp</span>
+              <span class="pill-badge pill-gold">★ Chuyên khoa Phục hình Cao cấp</span>
               <span class="bento-duration">2–3 buổi hẹn</span>
             </div>
             <h3>Phục hình Răng sứ &amp; Cấy ghép Trụ răng Titanium</h3>
@@ -233,11 +233,11 @@
             </p>
             <ul class="bento-bullets">
               <li>Tùy chọn mắc cài kim loại, mắc cài sứ tự buộc hoặc khay trong suốt</li>
-              <li>Chia nhỏ thanh toán theo tiến độ từng buổi hẹn tái khám</li>
-              <li>Theo dõi toàn bộ lộ trình và biên lai các đợt trả trên Cổng bệnh nhân</li>
+              <li>Chi phí niêm yết rõ ràng, chốt đơn giá trước khi điều trị</li>
+              <li>Theo dõi toàn bộ lộ trình và biên lai thanh toán trên Cổng bệnh nhân</li>
             </ul>
             <div class="bento-foot">
-              <span class="bento-highlight">Thanh toán đợt đầu 30% – 40%</span>
+              <span class="bento-highlight">Minh bạch chi phí theo hóa đơn điện tử</span>
               <RouterLink class="specialty-cta" :to="bookingTarget('Chỉnh nha — Niềng răng Mắc cài & Khay trong suốt')">Đặt lịch Chỉnh nha →</RouterLink>
             </div>
           </article>
@@ -448,19 +448,19 @@
     <section id="minh-bach-chi-phi" class="section-block section-white" aria-labelledby="billing-heading">
       <div class="container">
         <div class="bento-grid">
-          <!-- Cột Trái (5 cột): Ba Nguyên tắc Minh bạch & Trả góp -->
+          <!-- Cột Trái (5 cột): Ba Nguyên tắc Minh bạch Chi phí -->
           <div class="bento-card bento-5 bento-sky-solid billing-sticky-card">
-            <p class="eyebrow">Minh bạch chi phí &amp; Thanh toán linh hoạt</p>
-            <h2 id="billing-heading" class="split-h2">Chính sách Chi phí Rõ ràng &amp; Hỗ trợ Thanh toán Nhiều Đợt</h2>
-            <p class="bento-desc">Cam kết không phát sinh chi phí ẩn — khách hàng luôn nắm rõ tổng chi phí, số đã thu và dư nợ còn lại sau mỗi buổi hẹn.</p>
+            <p class="eyebrow">Minh bạch chi phí &amp; Thanh toán rõ ràng</p>
+            <h2 id="billing-heading" class="split-h2">Chính sách Chi phí Rõ ràng &amp; Thanh toán Một Lần</h2>
+            <p class="bento-desc">Cam kết không phát sinh chi phí ẩn — khách hàng luôn nắm rõ tổng chi phí niêm yết và biên lai sau mỗi buổi hẹn.</p>
             <div class="billing-timeline">
               <div class="billing-tl-item">
                 <strong>01. Khóa Đơn giá Snapshot</strong>
                 <span>Đơn giá hiện hành được lưu cố định ngay khi chỉ định dịch vụ trên răng FDI, không bị ảnh hưởng nếu bảng giá thay đổi về sau.</span>
               </div>
               <div class="billing-tl-item">
-                <strong>02. Linh hoạt Thu 1 Lần hoặc Trả góp</strong>
-                <span>Với Chỉnh nha, Cấy ghép trụ răng hoặc Phục hình nhiều răng sứ, khách hàng chia nhỏ thanh toán theo tiến độ từng đợt tái khám.</span>
+                <strong>02. Thanh toán Tiền mặt hoặc VNPAY</strong>
+                <span>Khách hàng thanh toán trọn gói hóa đơn một lần qua Tiền mặt tại quầy hoặc VNPAY QR PAY an toàn, nhanh chóng.</span>
               </div>
               <div class="billing-tl-item">
                 <strong>03. Biên lai &amp; Đối soát Trực tuyến</strong>
@@ -542,7 +542,7 @@
             <span class="step-tag">Chăm sóc dài lâu</span>
           </div>
           <h3>Điều trị &amp; Theo dõi Hồ sơ</h3>
-          <p>Thực hiện điều trị vô khuẩn, nhận đơn thuốc điện tử có mã QR và tra cứu lịch sử đợt trả trên Cổng bệnh nhân.</p>
+          <p>Thực hiện điều trị vô khuẩn, nhận đơn thuốc điện tử có mã QR và tra cứu biên lai thanh toán trên Cổng bệnh nhân.</p>
         </article>
       </div>
       <RouterLink class="guide-link" :to="bookingTarget()">Gửi yêu cầu đặt lịch <span aria-hidden="true">→</span></RouterLink>
@@ -964,29 +964,29 @@ const priceMenu = [
     name: 'Điều trị tủy răng hàm lớn (Nội nha 3 ống tủy)',
     meta: 'DV07 · Kèm kiểm tra X-quang quanh chóp kỹ thuật số',
     price: '1.800.000 ₫ / răng',
-    mode: 'Chia theo buổi hẹn',
+    mode: 'Thu 1 lần',
     installment: false
   },
   {
     name: 'Bọc răng sứ thẩm mỹ Zirconia chính hãng',
     meta: 'DV08 · Phục hình cố định bảo hành điện tử',
     price: '5.500.000 ₫ / răng',
-    mode: 'Trả góp nhiều đợt',
-    installment: true
+    mode: 'Thu 1 lần',
+    installment: false
   },
   {
     name: 'Cấy ghép trụ răng Titanium (Trọn gói 1 trụ)',
     meta: 'DV10 · Phục hồi chân răng mất độc lập trên cung hàm',
     price: '18.000.000 ₫ / trụ',
-    mode: 'Trả góp nhiều đợt',
-    installment: true
+    mode: 'Thu 1 lần',
+    installment: false
   },
   {
     name: 'Chỉnh nha — Niềng răng mắc cài kim loại (2 hàm)',
-    meta: 'DV11 · Lộ trình 12–24 tháng · Thanh toán theo đợt tái khám',
+    meta: 'DV11 · Lộ trình 12–24 tháng · Tư vấn phác đồ rõ ràng',
     price: '32.000.000 ₫ / gói',
-    mode: 'Trả góp nhiều đợt',
-    installment: true
+    mode: 'Thu 1 lần',
+    installment: false
   }
 ];
 
@@ -1008,8 +1008,8 @@ const faqs = [
     a: 'Rất an toàn. Hệ thống bắt buộc ghi nhận sinh hiệu (Huyết áp, Mạch, SpO₂) và tiền sử bệnh lý/dị ứng để hiển thị Cảnh báo an toàn nổi bật trên màn hình của Nha sĩ trước khi kê đơn hay tiêm tê.'
   },
   {
-    q: '5. Chính sách thanh toán nhiều đợt (trả góp) hoạt động như thế nào?',
-    a: 'Với các dịch vụ điều trị dài ngày, hóa đơn ghi nhận rõ tổng chi phí đã khóa giá (snapshot), số tiền đã thu ở từng đợt và số dư nợ còn lại. Bạn có thể xem toàn bộ lịch sử biên lai trên Cổng bệnh nhân.'
+    q: '5. Chính sách thanh toán viện phí hoạt động như thế nào?',
+    a: 'Mọi hóa đơn điều trị đều khóa đơn giá (snapshot) ngay khi chỉ định và thanh toán toàn bộ một lần bằng Tiền mặt hoặc VNPAY QR PAY. Bạn có thể xem toàn bộ lịch sử hóa đơn và biên lai trên Cổng bệnh nhân.'
   },
   {
     q: '6. Tôi muốn xem lại đơn thuốc hoặc hình ảnh X-quang của lần khám trước ở đâu?',

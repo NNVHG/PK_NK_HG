@@ -51,7 +51,7 @@ public sealed class VnpayPaymentRepository(DentalDbContext db) : IVnpayPaymentRe
             }
 
             var amount = invoice.FinalAmount - invoice.PaidAmount;
-            if (invoice.Status is not (InvoiceStatus.PendingPayment or InvoiceStatus.PartiallyPaid or InvoiceStatus.PartiallyRefunded) ||
+            if (invoice.Status != InvoiceStatus.PendingPayment ||
                 invoice.Visit.Status != VisitStatuses.Completed || !invoice.Visit.IsLocked ||
                 amount < 5000 || amount > 9_999_999_999m || decimal.Truncate(amount) != amount)
                 return Result<VnpayPaymentAttempt>.Fail("BIL_VNPAY_AMOUNT",

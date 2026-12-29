@@ -93,7 +93,7 @@
 
               <RouterLink class="alert-tile alert-tile--neutral" to="/management/queue/today">
                 <div class="alert-tile-head"><strong>Trạng thái hàng đợi hôm nay</strong><span>{{ queueItems.length }} lượt</span></div>
-                <p>{{ waitingQueueCount }} đang chờ · {{ inConsultationCount }} đang khám · {{ pausedQueueCount }} tạm dừng bàn giao.</p>
+                <p>{{ waitingQueueCount }} đang chờ · {{ inConsultationCount }} đang khám · {{ completedQueueCount }} hoàn tất.</p>
               </RouterLink>
             </div>
           </section>
@@ -189,7 +189,7 @@
             <div class="panel-header">
               <div>
                 <h3 class="panel-title">Danh Sách Bệnh Nhân Cần Khám Hôm Nay</h3>
-                <p class="panel-subtitle">Bao gồm bệnh nhân đang chờ, đang khám và ca tạm dừng bàn giao</p>
+                <p class="panel-subtitle">Bao gồm bệnh nhân đang chờ, đang mời và đang khám</p>
               </div>
               <RouterLink class="panel-link" to="/management/clinical/diagnosis">Vào khám &amp; FDI →</RouterLink>
             </div>
@@ -233,7 +233,7 @@
             <ul class="safety-checklist">
               <li><strong>Kiểm tra tiền sử &amp; sinh hiệu:</strong> Luôn xem cảnh báo dị ứng thuốc và huyết áp trước khi tiêm tê/thủ thuật.</li>
               <li><strong>Sơ đồ răng FDI:</strong> Chọn đúng bộ răng 32/20 răng và 5 mặt răng; cập nhật trạng thái sau điều trị dưới dạng bản ghi mới.</li>
-              <li><strong>Bàn giao ca (Tạm dừng):</strong> Tạm dừng Visit để nhả phòng nhưng giữ nguyên thứ tự hàng đợi cho nha sĩ kế tiếp.</li>
+              <li><strong>Đóng / hủy ca chưa hoàn tất:</strong> Đóng hồ sơ đang khám sẽ xóa dữ liệu khám dang dở (giữ sinh hiệu &amp; tiền sử/dị ứng) và trả bệnh nhân về Đang chờ cho nha sĩ khác mời lại.</li>
               <li><strong>Kê đơn &amp; Chốt hồ sơ:</strong> Kết thúc khám để khóa hồ sơ và chuyển hóa đơn nháp sang thu ngân.</li>
             </ul>
           </section>
@@ -356,7 +356,6 @@ const isStaff = computed(() => ['ADMIN', 'RECEPTIONIST', 'DENTIST', 'ASSISTANT']
 
 const waitingQueueCount = computed(() => queueItems.value.filter(q => q.status === 1 || q.status === 6).length);
 const inConsultationCount = computed(() => queueItems.value.filter(q => q.status === 2).length);
-const pausedQueueCount = computed(() => queueItems.value.filter(q => q.status === 8).length);
 const completedQueueCount = computed(() => queueItems.value.filter(q => q.status === 3).length);
 const availableChairsCount = computed(() => chairItems.value.filter(c => c.status === 1 && c.isActive).length);
 const occupiedChairsCount = computed(() => chairItems.value.filter(c => c.status === 2).length);
@@ -425,14 +424,14 @@ const roleKpis = computed(() => {
             : `${deskAppointments.value.filter(a => a.status === 'Cancelled').length} lịch đã hủy`,
           tone: 'amber'
         },
-        { label: 'Hàng đợi đang chờ', tag: 'Tiếp đón', value: `${waitingQueueCount.value}`, foot: `${inConsultationCount.value} đang khám · ${pausedQueueCount.value} tạm dừng`, tone: 'teal' },
+        { label: 'Hàng đợi đang chờ', tag: 'Tiếp đón', value: `${waitingQueueCount.value}`, foot: `${inConsultationCount.value} đang khám · ${completedQueueCount.value} hoàn tất`, tone: 'teal' },
         { label: 'Tổng lượt hôm nay', tag: 'Trong ngày', value: `${queueItems.value.length}`, foot: `${completedQueueCount.value} ca đã hoàn tất khám`, tone: 'indigo' }
       ];
     case 'DENTIST':
       return [
         { label: 'Phòng làm việc', tag: 'Hôm nay', value: myWorkspace.value?.roomName || 'Chưa chọn', foot: myWorkspace.value?.chairNumber ? `Ghế đồng bộ: ${myWorkspace.value.chairNumber}` : 'Cần chọn phòng trước khi khám', tone: myWorkspace.value?.roomName ? 'teal' : 'amber' },
         { label: 'Bệnh nhân chờ khám', tag: 'Hàng đợi', value: `${waitingQueueCount.value}`, foot: 'Sẵn sàng gọi vào phòng', tone: 'blue' },
-        { label: 'Đang khám / Tạm dừng', tag: 'Lâm sàng', value: `${inConsultationCount.value} / ${pausedQueueCount.value}`, foot: 'Bao gồm ca chờ bàn giao', tone: 'indigo' },
+        { label: 'Đang khám hôm nay', tag: 'Lâm sàng', value: `${inConsultationCount.value} ca`, foot: 'Đang xử lý tại phòng', tone: 'indigo' },
         { label: 'Hoàn tất hôm nay', tag: 'Kết quả', value: `${completedQueueCount.value} ca`, foot: `Tổng ${queueItems.value.length} lượt trong hàng đợi`, tone: 'emerald' }
       ];
     case 'ASSISTANT':

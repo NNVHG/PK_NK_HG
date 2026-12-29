@@ -11,7 +11,7 @@ public sealed class InvoiceHistoryQueryValidator : AbstractValidator<InvoiceHist
         RuleFor(x => x.Keyword).MaximumLength(100);
         RuleFor(x => x.PatientCode).Must(code => TryParsePatientCode(code, out _))
             .WithMessage("Nhập mã bệnh nhân đầy đủ theo định dạng BN000001.");
-        RuleFor(x => x.Status).Must(status => status is null or >= 0 and <= 4);
+        RuleFor(x => x.Status).Must(status => status is null or 0 or 1 or 3 or 4);
         // Boundaries prevent UTC conversion or the exclusive next-day bound from overflowing DateTime.
         RuleFor(x => x.FromDate).Must(date => date is null || date >= new DateOnly(1, 1, 2));
         RuleFor(x => x.ToDate).Must(date => date is null || date <= new DateOnly(9999, 12, 30));

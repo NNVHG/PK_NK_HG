@@ -46,10 +46,11 @@
                 {{ starting ? 'Đang bắt đầu…' : '▶ Bắt đầu khám' }}
               </button>
               <button
-                v-if="canCancelConsultation"
+                v-if="canCancelVisitPermanently"
                 type="button"
                 class="btn btn-danger-outline"
                 :disabled="busy"
+                title="Hủy hẳn lượt khám và chuyển bệnh nhân sang trạng thái Đã hủy"
                 @click="openCancelDialog"
               >
                 ✕ Hủy khám
@@ -57,11 +58,11 @@
               <button
                 type="button"
                 class="btn btn-outline-sm"
-                :disabled="busy || dirty"
-                :title="canReturnToWaiting ? 'Đóng hồ sơ và trả bệnh nhân về trạng thái Đang chờ trong hàng đợi' : 'Đóng hồ sơ đang mở để màn hình trống'"
+                :disabled="busy || (visit?.status === 'Correcting' && dirty)"
+                :title="canCloseConsultationToWaiting ? 'Đóng hồ sơ, xóa dữ liệu khám dang dở và trả bệnh nhân về trạng thái Đang chờ' : canReturnToWaiting ? 'Đóng hồ sơ và trả bệnh nhân về trạng thái Đang chờ trong hàng đợi' : 'Đóng hồ sơ đang mở để màn hình trống'"
                 @click="closeSelection"
               >
-                Đóng hồ sơ
+                {{ returningToWaiting ? 'Đang đóng…' : 'Đóng hồ sơ' }}
               </button>
               <button type="button" class="btn btn-outline-sm" :disabled="busy" @click="reloadVisit">
                 {{ dirty ? 'Hủy sửa & tải lại' : 'Tải lại' }}
@@ -71,41 +72,42 @@
         </header>
 
         <div
-          v-if="returnWaitingDialogOpen && selected"
+          v-if="closeVisitDialogOpen && selected"
           class="cancel-modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="clinical-return-title"
-          @click.self="closeReturnToWaitingDialog"
+          aria-labelledby="clinical-close-title"
+          @click.self="closeVisitReturnDialog"
         >
-          <form class="cancel-modal-card" @submit.prevent="confirmReturnToWaiting">
+          <form class="cancel-modal-card" @submit.prevent="confirmCloseVisitToWaiting">
             <div class="cancel-modal-head">
-              <h3 id="clinical-return-title">Đóng hồ sơ &amp; trả về hàng chờ</h3>
-              <button type="button" class="cancel-modal-close" :disabled="returningToWaiting" aria-label="Đóng" @click="closeReturnToWaitingDialog">✕</button>
+              <h3 id="clinical-close-title">Đóng hồ sơ &amp; trả về hàng chờ</h3>
+              <button type="button" class="cancel-modal-close" :disabled="returningToWaiting" aria-label="Đóng" @click="closeVisitReturnDialog">✕</button>
             </div>
             <p class="cancel-modal-meta">
               {{ selected.patientName }} · {{ selected.patientCode }} · Lượt số {{ selected.queueNumber }} · Lần khám #{{ selected.visitId }}
             </p>
             <div class="cancel-modal-warning" role="note">
-              <p>Hủy lời mời trên TV và đưa lượt này trở lại trạng thái <strong>Đang chờ</strong> trong <strong>Hàng đợi hôm nay</strong> (chưa bắt đầu khám).</p>
-              <p>Số thứ tự, hồ sơ khám và sinh hiệu/tiền sử vẫn được giữ nguyên.</p>
+              <p>Đóng hồ sơ sẽ xóa toàn bộ dữ liệu khám đang nhập dở của ca này (chẩn đoán, ghi chú lâm sàng, sơ đồ răng FDI, dịch vụ đã chỉ định, ảnh tải lên trong ca, đơn thuốc chưa cấp phát và hóa đơn nháp), giải phóng phòng điều trị và đưa bệnh nhân về trạng thái <strong>Đang chờ</strong> để bất kỳ nha sĩ nào cũng có thể mời khám lại.</p>
+              <p><strong>Sinh hiệu</strong> và <strong>tiền sử/dị ứng</strong> (nếu đã ghi nhận) vẫn được giữ nguyên.</p>
             </div>
-            <p v-if="returnWaitingError" class="alert-box alert-error" role="alert">{{ returnWaitingError }}</p>
+            <p v-if="closeVisitDialogError" class="alert-box alert-error" role="alert">{{ closeVisitDialogError }}</p>
             <div class="form-group">
-              <label for="clinical-return-reason">Ghi chú (không bắt buộc)</label>
+              <label for="clinical-close-reason">Lý do đóng ca &amp; trả về chờ <span class="required">*</span></label>
               <textarea
-                id="clinical-return-reason"
-                v-model="returnWaitingReason"
+                id="clinical-close-reason"
+                v-model="closeVisitReason"
                 rows="3"
                 maxlength="500"
-                placeholder="Ví dụ: Gọi nhầm số / bệnh nhân chưa sẵn sàng vào phòng..."
+                required
                 :disabled="returningToWaiting"
+                placeholder="Nhập lý do đóng hồ sơ và trả bệnh nhân về hàng chờ (tối đa 500 ký tự)…"
               />
             </div>
             <div class="cancel-modal-actions">
-              <button type="button" class="btn btn-outline-sm" :disabled="returningToWaiting" @click="closeReturnToWaitingDialog">Quay lại</button>
-              <button type="submit" class="btn btn-primary" :disabled="returningToWaiting">
-                {{ returningToWaiting ? 'Đang trả về…' : 'Xác nhận trả về chờ' }}
+              <button type="button" class="btn btn-outline-sm" :disabled="returningToWaiting" @click="closeVisitReturnDialog">Quay lại</button>
+              <button type="submit" class="btn btn-primary" :disabled="returningToWaiting || !closeVisitReason.trim()">
+                {{ returningToWaiting ? 'Đang xử lý…' : 'Xác nhận đóng & trả về chờ' }}
               </button>
             </div>
           </form>
@@ -121,15 +123,16 @@
         >
           <form class="cancel-modal-card" @submit.prevent="confirmCancelConsultation">
             <div class="cancel-modal-head">
-              <h3 id="clinical-cancel-title">Xác nhận hủy ca khám</h3>
+              <h3 id="clinical-cancel-title">Xác nhận hủy lượt khám</h3>
               <button type="button" class="cancel-modal-close" :disabled="cancellingVisit" aria-label="Đóng" @click="closeCancelDialog">✕</button>
             </div>
             <p class="cancel-modal-meta">
               {{ selected.patientName }} · {{ selected.patientCode }} · Lượt số {{ selected.queueNumber }} · Lần khám #{{ selected.visitId }}
             </p>
             <div class="cancel-modal-warning" role="note">
-              <p>Hủy khám sẽ hủy bỏ toàn bộ dữ liệu trong ca hiện tại (chẩn đoán, ghi chú lâm sàng, sơ đồ răng FDI, dịch vụ, hình ảnh tải lên trong ca, đơn thuốc chưa cấp phát và hóa đơn nháp) và <strong>không lưu vào lịch sử khám</strong>.</p>
-              <p><strong>Sinh hiệu</strong> và <strong>tiền sử/dị ứng</strong> (nếu đã ghi nhận) vẫn được giữ lại trong hồ sơ bệnh nhân.</p>
+              <p v-if="visit?.status === 'InProgress'">Hủy khám sẽ hủy bỏ toàn bộ dữ liệu khám dang dở trong ca (chẩn đoán, ghi chú lâm sàng, sơ đồ răng FDI, dịch vụ, hình ảnh tải lên trong ca, đơn thuốc chưa cấp phát và hóa đơn nháp), giải phóng phòng điều trị và chuyển lượt khám sang trạng thái <strong>Đã hủy</strong> (không lưu vào lịch sử khám).</p>
+              <p v-else>Hủy lượt khám này sẽ chuyển bệnh nhân sang trạng thái <strong>Đã hủy</strong> (dùng khi bệnh nhân bỏ về hoặc không khám nữa).</p>
+              <p><strong>Sinh hiệu</strong> và <strong>tiền sử/dị ứng</strong> (nếu đã ghi nhận) vẫn được giữ lại.</p>
             </div>
             <p v-if="cancelDialogError" class="alert-box alert-error" role="alert">{{ cancelDialogError }}</p>
             <div class="form-group">
@@ -141,13 +144,13 @@
                 maxlength="500"
                 required
                 :disabled="cancellingVisit"
-                placeholder="Nhập lý do hủy ca khám (tối đa 500 ký tự)…"
+                placeholder="Nhập lý do hủy lượt khám (tối đa 500 ký tự)…"
               />
             </div>
             <div class="cancel-modal-actions">
               <button type="button" class="btn btn-outline-sm" :disabled="cancellingVisit" @click="closeCancelDialog">Quay lại</button>
               <button type="submit" class="btn btn-danger" :disabled="cancellingVisit || !cancelReason.trim()">
-                {{ cancellingVisit ? 'Đang hủy khám…' : 'Xác nhận hủy khám' }}
+                {{ cancellingVisit ? 'Đang hủy…' : 'Xác nhận hủy khám' }}
               </button>
             </div>
           </form>
@@ -394,9 +397,9 @@ const cancelDialogOpen = ref(false);
 const cancelReason = ref('');
 const cancelDialogError = ref('');
 const returningToWaiting = ref(false);
-const returnWaitingDialogOpen = ref(false);
-const returnWaitingReason = ref('');
-const returnWaitingError = ref('');
+const closeVisitDialogOpen = ref(false);
+const closeVisitReason = ref('');
+const closeVisitDialogError = ref('');
 const tvCalling = ref(false);
 const tvCalledMsg = ref('');
 const queueError = ref('');
@@ -435,9 +438,22 @@ const canReturnToWaiting = computed(() => {
   if (entry.queueDate !== new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })) return false;
   return auth.role === 'ADMIN' || (auth.role === 'DENTIST' && entry.dentistId === auth.user?.userId);
 });
-const canCancelConsultation = computed(() => !needsReview.value && !visit.value?.isLocked && visit.value?.status === 'InProgress'
+const canCloseConsultationToWaiting = computed(() => !needsReview.value && !visit.value?.isLocked && visit.value?.status === 'InProgress'
   && selected.value !== null && [1, 2, 5, 6].includes(selected.value.status) && ['ADMIN', 'DENTIST'].includes(auth.role)
   && (auth.role === 'ADMIN' || visit.value?.dentistId === auth.user?.userId));
+const canCancelConsultation = canCloseConsultationToWaiting;
+const canCancelVisitPermanently = computed(() => {
+  const entry = selected.value;
+  if (!entry || needsReview.value || !visit.value || visit.value.isLocked || !['ADMIN', 'DENTIST'].includes(auth.role)) return false;
+  if (visit.value.status === 'InProgress' && [1, 2, 5, 6].includes(entry.status)) {
+    return auth.role === 'ADMIN' || visit.value.dentistId === auth.user?.userId;
+  }
+  if (visit.value.status === 'Created' && !visit.value.startedAt && [1, 6].includes(entry.status)
+    && entry.queueDate === new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })) {
+    return auth.role === 'ADMIN' || entry.dentistId === null || entry.dentistId === auth.user?.userId;
+  }
+  return false;
+});
 const dirty = computed(() => canEdit.value && Boolean(visit.value)
   && (diagnosis.value !== (visit.value?.diagnosis ?? '') || clinicalNotes.value !== (visit.value?.clinicalNotes ?? '')));
 const bpAlertLevel = computed<'critical' | 'warning' | null>(() => {
@@ -707,9 +723,9 @@ function clearClinicalSelection(keepMessage = false) {
   cancelDialogOpen.value = false;
   cancelReason.value = '';
   cancelDialogError.value = '';
-  returnWaitingDialogOpen.value = false;
-  returnWaitingReason.value = '';
-  returnWaitingError.value = '';
+  closeVisitDialogOpen.value = false;
+  closeVisitReason.value = '';
+  closeVisitDialogError.value = '';
   selected.value = null;
   visit.value = null;
   vitals.value = null;
@@ -725,55 +741,89 @@ function clearClinicalSelection(keepMessage = false) {
 }
 
 async function closeSelection() {
-  if (busy.value || dirty.value) return;
-  if (canReturnToWaiting.value) {
-    openReturnToWaitingDialog();
+  if (busy.value) return;
+  if (canCloseConsultationToWaiting.value) {
+    openCloseVisitDialog();
     return;
   }
+  if (canReturnToWaiting.value) {
+    await returnCallingToWaitingImmediate();
+    return;
+  }
+  if (visit.value?.status === 'Correcting' && dirty.value) return;
   clearClinicalSelection(false);
   if (route.query.queueEntryId !== undefined || route.query.visitId !== undefined) {
     await router.replace({ query: {} }).catch(() => {});
   }
 }
 
-function openReturnToWaitingDialog() {
-  if (!canReturnToWaiting.value || busy.value) return;
-  returnWaitingReason.value = '';
-  returnWaitingError.value = '';
-  returnWaitingDialogOpen.value = true;
+function openCloseVisitDialog() {
+  if (!canCloseConsultationToWaiting.value || busy.value) return;
+  closeVisitReason.value = '';
+  closeVisitDialogError.value = '';
+  closeVisitDialogOpen.value = true;
 }
 
-function closeReturnToWaitingDialog() {
+function closeVisitReturnDialog() {
   if (returningToWaiting.value) return;
-  returnWaitingDialogOpen.value = false;
-  returnWaitingError.value = '';
+  closeVisitDialogOpen.value = false;
+  closeVisitDialogError.value = '';
 }
 
-async function confirmReturnToWaiting() {
+async function confirmCloseVisitToWaiting() {
   const entry = selected.value;
-  if (!entry || !canReturnToWaiting.value || returningToWaiting.value) return;
-  const reason = returnWaitingReason.value.trim();
-  if (reason.length > 500) {
-    returnWaitingError.value = 'Ghi chú tối đa 500 ký tự.';
+  if (!entry || !canCloseConsultationToWaiting.value || returningToWaiting.value) return;
+  const reason = closeVisitReason.value.trim();
+  if (!reason || reason.length > 500) {
+    closeVisitDialogError.value = 'Vui lòng nhập lý do đóng ca (tối đa 500 ký tự).';
     return;
   }
   const ticket = life;
   returningToWaiting.value = true;
-  returnWaitingError.value = '';
+  closeVisitDialogError.value = '';
   actionError.value = '';
   successMessage.value = '';
   try {
-    await queueService.returnToWaiting(entry.queueEntryId, reason || null);
+    const updated = await queueService.returnToWaiting(entry.queueEntryId, reason);
     if (ticket !== life) return;
-    entries.value = entries.value.filter(item => item.queueEntryId !== entry.queueEntryId);
+    if (updated?.status === 1) {
+      entries.value = entries.value.map(item => item.queueEntryId === updated.queueEntryId ? updated : item);
+    } else {
+      entries.value = entries.value.filter(item => item.queueEntryId !== entry.queueEntryId);
+    }
     clearClinicalSelection(true);
-    successMessage.value = 'Đã trả bệnh nhân về trạng thái Đang chờ trong Hàng đợi hôm nay.';
+    successMessage.value = 'Đã đóng hồ sơ, xóa dữ liệu khám dang dở (giữ sinh hiệu & tiền sử/dị ứng) và trả bệnh nhân về Hàng đợi hôm nay.';
     if (route.query.queueEntryId !== undefined || route.query.visitId !== undefined) {
       await router.replace({ query: {} }).catch(() => {});
     }
   } catch (error) {
     if (ticket === life) {
-      returnWaitingError.value = errorMessage(error, 'Không thể trả bệnh nhân về hàng chờ. Tải lại hồ sơ và thử lại.');
+      closeVisitDialogError.value = errorMessage(error, 'Không thể đóng hồ sơ và trả về hàng chờ. Vui lòng kiểm tra trạng thái hóa đơn/đơn thuốc.');
+    }
+  } finally {
+    if (ticket === life) returningToWaiting.value = false;
+  }
+}
+
+async function returnCallingToWaitingImmediate() {
+  const entry = selected.value;
+  if (!entry || !canReturnToWaiting.value || returningToWaiting.value) return;
+  const ticket = life;
+  returningToWaiting.value = true;
+  actionError.value = '';
+  successMessage.value = '';
+  try {
+    await queueService.returnToWaiting(entry.queueEntryId, null);
+    if (ticket !== life) return;
+    entries.value = entries.value.filter(item => item.queueEntryId !== entry.queueEntryId);
+    clearClinicalSelection(true);
+    successMessage.value = 'Đã đóng hồ sơ và trả bệnh nhân về trạng thái Đang chờ trong Hàng đợi hôm nay.';
+    if (route.query.queueEntryId !== undefined || route.query.visitId !== undefined) {
+      await router.replace({ query: {} }).catch(() => {});
+    }
+  } catch (error) {
+    if (ticket === life) {
+      actionError.value = errorMessage(error, 'Không thể trả bệnh nhân về hàng chờ. Tải lại hồ sơ và thử lại.');
     }
   } finally {
     if (ticket === life) returningToWaiting.value = false;
@@ -781,7 +831,7 @@ async function confirmReturnToWaiting() {
 }
 
 function openCancelDialog() {
-  if (!canCancelConsultation.value || busy.value) return;
+  if (!canCancelVisitPermanently.value || busy.value) return;
   cancelReason.value = '';
   cancelDialogError.value = '';
   cancelDialogOpen.value = true;
@@ -795,7 +845,7 @@ function closeCancelDialog() {
 
 async function confirmCancelConsultation() {
   const entry = selected.value;
-  if (!entry || !canCancelConsultation.value || cancellingVisit.value) return;
+  if (!entry || !canCancelVisitPermanently.value || cancellingVisit.value) return;
   const reason = cancelReason.value.trim();
   if (!reason || reason.length > 500) {
     cancelDialogError.value = 'Vui lòng nhập lý do hủy khám (tối đa 500 ký tự).';
@@ -807,17 +857,21 @@ async function confirmCancelConsultation() {
   actionError.value = '';
   successMessage.value = '';
   try {
-    await queueService.cancelConsultation(entry.queueEntryId, reason);
+    if (visit.value?.status === 'InProgress') {
+      await queueService.cancelConsultation(entry.queueEntryId, reason);
+    } else {
+      await queueService.cancelWaiting(entry.queueEntryId, reason);
+    }
     if (ticket !== life) return;
     entries.value = entries.value.filter(item => item.queueEntryId !== entry.queueEntryId);
     clearClinicalSelection(true);
-    successMessage.value = 'Đã hủy ca khám. Dữ liệu trong ca đã được hủy (chỉ giữ lại sinh hiệu và tiền sử/dị ứng nếu có).';
+    successMessage.value = 'Đã hủy lượt khám và chuyển bệnh nhân sang trạng thái Đã hủy (giữ lại sinh hiệu và tiền sử/dị ứng nếu có).';
     if (route.query.queueEntryId !== undefined || route.query.visitId !== undefined) {
       await router.replace({ query: {} }).catch(() => {});
     }
   } catch (error) {
     if (ticket === life) {
-      cancelDialogError.value = errorMessage(error, 'Không thể hủy ca khám. Vui lòng kiểm tra trạng thái hóa đơn/đơn thuốc.');
+      cancelDialogError.value = errorMessage(error, 'Không thể hủy lượt khám. Vui lòng kiểm tra trạng thái hóa đơn/đơn thuốc.');
     }
   } finally {
     if (ticket === life) cancellingVisit.value = false;

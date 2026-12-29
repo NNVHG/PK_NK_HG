@@ -12,9 +12,9 @@ export interface InvoiceLookupResponse {
   prescription?: { id: number; visitId: number; version: number } | null;
 }
 export const invoiceLookupApi = {
-  async listForDispensing(partial: boolean, page: number, invoiceDate: string) {
+  async listForDispensing(page: number, invoiceDate: string) {
     const { data } = await apiClient.get<{ items: DispensingInvoiceRow[]; page: number; totalPages: number }>(
-      '/invoices/lookup/dispensing', { params: { partial, page, invoiceDate: invoiceDate || undefined } }
+      '/invoices/lookup/dispensing', { params: { page, invoiceDate: invoiceDate || undefined } }
     );
     return data;
   },

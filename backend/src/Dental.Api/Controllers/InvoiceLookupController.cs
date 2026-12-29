@@ -16,13 +16,13 @@ public sealed class InvoiceLookupController(InvoiceLookupService service, ICurre
     [HttpGet("dispensing")]
     [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
     public async Task<IActionResult> ListForDispensing([FromServices] IInvoiceLookupRepository repository,
-        [FromQuery] bool partial, [FromQuery] DateOnly? invoiceDate, [FromQuery] int page = 1, CancellationToken ct = default)
+        [FromQuery] DateOnly? invoiceDate, [FromQuery] int page = 1, CancellationToken ct = default)
     {
         if (user.UserId is null) return Unauthorized();
         if (page is < 1 or > 1000000 || invoiceDate == DateOnly.MinValue || invoiceDate == DateOnly.MaxValue)
             return BadRequest();
 
-        return Ok(await repository.ListForDispensingAsync(partial, page, invoiceDate, ct));
+        return Ok(await repository.ListForDispensingAsync(page, invoiceDate, ct));
     }
 
     [HttpGet("prescription")]

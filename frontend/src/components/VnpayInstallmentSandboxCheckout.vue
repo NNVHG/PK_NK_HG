@@ -1,7 +1,7 @@
 <template>
   <section v-if="enabled" class="direct-installment" aria-labelledby="direct-installment-title">
     <h4 id="direct-installment-title">VNPAY Installment Sandbox</h4>
-    <p>Thử thanh toán trả góp trên cổng VNPAY với hồ sơ thử. Giao dịch này không cập nhật công nợ.</p>
+    <p>Thử thanh toán trả góp trên cổng VNPAY với hồ sơ thử. Giao dịch này không cập nhật trạng thái hóa đơn hoặc doanh thu.</p>
     <button v-if="!plans.length" class="app-btn app-btn--outline" type="button" :disabled="disabled || busy" @click="loadPlans">
       {{ busy ? 'Đang tải…' : 'Xem ngân hàng và kỳ hạn' }}
     </button>

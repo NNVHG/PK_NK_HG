@@ -553,7 +553,7 @@ async function save() {
  finally { if (alive(ticket, actor)) busy.value = false; }
 }
 function money(value: string) { return formatVndBigInt(value, '—'); }
-const invoiceStatuses: Record<string, string> = { Draft: 'Nháp', Pending: 'Chờ thanh toán', Unpaid: 'Chờ thanh toán', PendingPayment: 'Chờ thanh toán', PartiallyPaid: 'Thanh toán một phần', Partial: 'Thanh toán một phần', Paid: 'Đã thanh toán', Cancelled: 'Đã hủy', Canceled: 'Đã hủy', PartiallyRefunded: 'Đã hoàn một phần', Refunded: 'Đã hoàn toàn bộ' };
+const invoiceStatuses: Record<string, string> = { Draft: 'Nháp', Pending: 'Chờ thanh toán', Unpaid: 'Chờ thanh toán', PendingPayment: 'Chờ thanh toán', Paid: 'Đã thanh toán', Cancelled: 'Đã hủy', Canceled: 'Đã hủy', PartiallyRefunded: 'Đã hoàn một phần', Refunded: 'Đã hoàn toàn bộ' };
 function formatVisitStatus(status: string | null | undefined) { return formatVisitStatusLabel(status, 'Chưa rõ'); }
 function formatInvoiceStatus(status: string | null | undefined) { return status ? (invoiceStatuses[status] ?? status) : 'Chưa lập'; }
 function visitStatusClass(status: string | null | undefined) {

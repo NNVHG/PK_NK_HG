@@ -89,20 +89,7 @@ export interface CallNextPayload {
   dentistId?: number | null;
 }
 
-export interface TransferDentistPayload {
-  targetDentistId: number;
-  expectedDentistId: number;
-  expectedStatus: number;
-  confirmed: boolean;
-  reason: string | null;
-}
-
 export interface CallingDentist { dentistId: number; dentistName: string; chairNumber: string | null; roomName: string | null; }
-
-export interface OutstandingDebtResponse {
-  totalOutstandingDebt: number;
-  invoiceCodes: string[];
-}
 
 export const queueService = {
   async getMyUnfinishedVisits() {
@@ -110,9 +97,6 @@ export const queueService = {
   },
   async getCallingDentists(): Promise<CallingDentist[]> {
     return (await apiClient.get<CallingDentist[]>('/queue/call-dentists')).data;
-  },
-  async transferDentist(queueEntryId: number, payload: TransferDentistPayload): Promise<QueueEntryResponse> {
-    return (await apiClient.post<QueueEntryResponse>(`/queue/${queueEntryId}/transfer`, payload)).data;
   },
   async getToday(page = 1, status?: number, dentistId?: number): Promise<PagedResult<QueueEntryResponse>> {
     const response = await apiClient.get<PagedResult<QueueEntryResponse>>('/queue', {
@@ -172,20 +156,6 @@ export const queueService = {
     return response.data;
   },
 
-  async pauseVisit(queueEntryId: number, reason: string | null): Promise<QueueEntryResponse> {
-    const response = await apiClient.post<QueueEntryResponse>(`/queue/${queueEntryId}/pause`, {
-      confirmed: true, reason
-    });
-    return response.data;
-  },
-
-  async resumeVisit(queueEntryId: number, dentistId: number | null, reason: string | null): Promise<QueueEntryResponse> {
-    const response = await apiClient.post<QueueEntryResponse>(`/queue/${queueEntryId}/resume`, {
-      confirmed: true, dentistId, reason
-    });
-    return response.data;
-  },
-
   async getPublicDisplay(signal: AbortSignal): Promise<PublicQueueMonitorResponse> {
     const response = await apiClient.get<PublicQueueMonitorResponse>('/queue/display', { signal, timeout: 4000 });
     return response.data;
@@ -214,11 +184,6 @@ export const queueService = {
     const params = new URLSearchParams();
     for (const id of new Set(patientIds)) params.append('patientIds', String(id));
     return (await apiClient.get<OpenCheckInEntry[]>('/queue/check-in/open-entries', { params })).data;
-  },
-
-  async getOutstandingDebt(patientId: number): Promise<OutstandingDebtResponse> {
-    const response = await apiClient.get<OutstandingDebtResponse>(`/queue/check-in/${patientId}/outstanding-debt`);
-    return response.data;
   },
 
   async getOvernightInProgress(): Promise<OvernightVisit[]> {

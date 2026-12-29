@@ -212,7 +212,7 @@
             <span class="val">{{ money(invoice.paidAmount) }}</span>
           </div>
           <div class="summary-line remaining">
-            <span class="lbl">Còn lại cần thu:</span>
+            <span class="lbl">Cần thanh toán:</span>
             <span class="val due-val">{{ money(invoice.remainingAmount) }}</span>
           </div>
         </div>
@@ -255,7 +255,7 @@
         :invoice-id="invoice.id" :remaining-amount="invoice.remainingAmount" :status="invoice.status" @paid="onPaymentReceived" />
       <InvoiceManualBankTransfer v-if="!discountBusy && (auth.role === 'ADMIN' || auth.role === 'RECEPTIONIST') && invoice.status !== 4"
         :invoice-id="invoice.id" @paid="onBankReceived" />
-      <InvoiceBankTransfer v-if="!discountBusy && (auth.role === 'ADMIN' || auth.role === 'RECEPTIONIST') && [1, 2, 5].includes(invoice.status) && invoice.remainingAmount > 0"
+      <InvoiceBankTransfer v-if="!discountBusy && (auth.role === 'ADMIN' || auth.role === 'RECEPTIONIST') && invoice.status === 1 && invoice.remainingAmount > 0"
         :invoice-id="invoice.id" @paid="onBankReceived" />
     </section>
     <InvoiceRefundProposalPanel v-if="invoice && invoice.status !== 4 && (auth.role === 'ADMIN' || auth.role === 'RECEPTIONIST')" :invoice="invoice" @changed="load" />
@@ -396,7 +396,7 @@ const unlockHistory = ref<VisitUnlockHistory[]>([]);
 const canUnlock = computed(() => ready.value && auth.role === 'ADMIN' && visit.value?.status === 'Completed' && visit.value.isLocked &&
   (!invoice.value || invoice.value.paidAmount === 0 && [0, 1].includes(invoice.value.status)));
 const canCancelDraft = computed(() => auth.role === 'ADMIN' && invoice.value?.status === 0 && invoice.value.paidAmount === 0);
-const statuses: Record<number, string> = { 0: 'Nháp', 1: 'Chờ thanh toán', 2: 'Thanh toán một phần', 3: 'Đã thanh toán', 4: 'Đã hủy', 5: 'Đã hoàn một phần', 6: 'Đã hoàn toàn bộ' };
+const statuses: Record<number, string> = { 0: 'Nháp', 1: 'Chờ thanh toán', 2: 'Không hỗ trợ', 3: 'Đã thanh toán', 4: 'Đã hủy', 5: 'Đã hoàn một phần', 6: 'Đã hoàn toàn bộ' };
 function visitStatusClass(status: string): string {
   if (status === 'Correcting') return 'status-correcting';
   if (status === 'Completed') return 'status-completed';

@@ -86,7 +86,7 @@ public sealed class VnpaySandboxService(
         if (invoice is null) return Result<VnpaySandboxCheckout>.Fail(Error.NotFound);
 
         var amount = invoice.FinalAmount - invoice.PaidAmount;
-        if (invoice.Status is not (InvoiceStatus.PendingPayment or InvoiceStatus.PartiallyPaid or InvoiceStatus.PartiallyRefunded) ||
+        if (invoice.Status != InvoiceStatus.PendingPayment ||
             !invoice.Visit.IsLocked || invoice.Visit.Status != VisitStatuses.Completed ||
             amount < 1 || amount > 9_999_999_999m || amount != decimal.Truncate(amount))
             return Result<VnpaySandboxCheckout>.Fail("BIL_VNPAY_AMOUNT", "Hóa đơn chưa có số tiền hợp lệ để thử thanh toán VNPAY.");
